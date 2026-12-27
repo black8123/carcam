@@ -35,3 +35,6 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } .dayhead { min-hei
 @media (orientation: landscape) and (max-height: 520px) { main, main.closed, main.web { flex-direction: row-reverse; } #sheet { width: 46%; height: auto; border-radius: 0; margin: 0; } #sheet.low { width: 30px; } #ptabs button, #ptabs button[aria-selected=true] { height: 42px; flex-direction: row; } }
 .leaflet-control-attribution { font-size: 10px; line-height: 1.4; }
 .pstrip:has(> .note) { height: auto; } .leaflet-right .mebtn { margin: 0 10px 8px 0; }
+/* 左右に払ってタブを替えたとき、払った向きへ少し流す */
+#panel { touch-action: pan-y; } @keyframes inr { from { transform: translateX(40px); opacity: .3; } } @keyframes inl { from { transform: translateX(-40px); opacity: .3; } }
+@media (prefers-reduced-motion: no-preference) { #panel.inr { animation: inr .18s ease-out; } #panel.inl { animation: inl .18s ease-out; } }

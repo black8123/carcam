@@ -38,6 +38,17 @@
   grip.onclick = () => { if (moved) { moved = false; return; } raised = null; setSheet(size === 'base' ? 'high' : 'base'); };
   // 選んでいるタブをもう一度押すと、地図を広げる・元の高さに戻す
   tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; raised = null; setSheet(size === 'low' ? last : b.getAttribute('aria-selected') === 'true' ? 'low' : last); }, true);
+  // 下の画面を左右に払うと、旅程作成とスポット検索を切り替える。スライダーや横に動かせる表の上と、画面の端（スマホの「戻る」）は除く
+  let sw = null; const sideways = e => { for (let n = e; n && n !== panel; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
+  panel.addEventListener('touchstart', e => { const t = e.touches[0]; sw = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest('input[type=range], .rvslide, .suggest') || sideways(e.target) ? null : { x: t.clientX, y: t.clientY, at: e.timeStamp }; }, { passive: true });
+  panel.addEventListener('touchcancel', () => { sw = null; });
+  panel.addEventListener('touchend', e => {
+    if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, slow = e.timeStamp - sw.at > 700; sw = null;
+    if (slow || Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    const now = tabs.querySelector('[aria-selected=true]').dataset.tab, to = dx < 0 && now === 'plan' ? 'find' : dx > 0 && now === 'find' ? 'plan' : null; if (!to) return;
+    e.preventDefault(); tabs.querySelector(`[data-tab=${to}]`).click(); // 払い終わりの指で、下のボタンが押されないようにする
+    panel.classList.remove('inl', 'inr'); void panel.offsetWidth; panel.classList.add(dx < 0 ? 'inr' : 'inl');
+  });
   // 文字を入れる間だけ広げて、終わったら元の高さに戻す
   const typing = e => e && e.matches('input:not([type=checkbox]):not([type=range]):not([type=date]):not([type=time])');
   const settle = () => { if (!raised) return; const k = raised; raised = null; setSheet(k); if (k === 'base') panel.scrollTop = 0; };

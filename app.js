@@ -255,8 +255,24 @@
   function openCharge(x) { x.station ? openEv(x.station) : popup([x.pos.lat, x.pos.lon], `<h3>この付近で充電が必要</h3><p>残量 ${pct(x.from)}</p>${gLink(x.pos, true)}`); }
   function evLabel(e) { return e.type === 'chademo' ? '急速充電（CHAdeMO）' + (e.kw ? ' ' + e.kw + 'kW' : '') : e.type === 'tesla' ? 'テスラ専用の可能性が高い充電器' : '急速・普通の種類が未登録。事前に確認。'; }
   // 吹き出しが出ているときに地図の何もない所を押したら、閉じるだけにする（閉じる前に呼ばれる preclick で覚える）
-  let wasOpen = false; map.on('preclick', () => { wasOpen = !!openPop; });
+  let wasOpen = false, wasAt = null; map.on('preclick', () => { wasOpen = !!openPop; wasAt = openPop && openPop.getLatLng(); });
+  // 指では小さな印を正確に押せないので、印の縁から24px以内を押したら、いちばん近い印を押したことにする
+  const byFinger = matchMedia('(pointer: coarse)').matches || L.Browser.mobile;
+  function nearMark(e) {
+    const { x, y } = e.containerPoint, box = map.getContainer().getBoundingClientRect(); let best = null, min = 24;
+    map.eachLayer(l => {
+      if (!l.options.interactive || !l.listens('click')) return; let d;
+      if (l instanceof L.CircleMarker) { const c = map.latLngToContainerPoint(l.getLatLng()); d = Math.hypot(c.x - x, c.y - y) - l.getRadius(); }
+      else if (l instanceof L.Marker && l.getElement()) { const r = l.getElement().getBoundingClientRect(), px = x + box.left, py = y + box.top; d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)); }
+      else return;
+      if (d < min) { min = d; best = l; }
+    });
+    return best;
+  }
   map.on('click', e => {
+    const mark = byFinger && nearMark(e);
+    // 開いていた吹き出しの印の近くなら、閉じるだけにする
+    if (mark) { if (!(wasOpen && wasAt.distanceTo(mark.getLatLng()) < 1)) mark.fire('click', { latlng: mark.getLatLng(), originalEvent: e.originalEvent }); return; }
     const { lat, lng } = e.latlng, p = point(lat, lng), pos = `data-lat="${lat.toFixed(5)}" data-lon="${lng.toFixed(5)}"`;
     if (fillArmed(p) || wasOpen) return;
     popup(e.latlng, `<p>この地点を使う</p><div class="actions"><button data-act="ptDest" ${pos}>目的地に追加</button><button data-act="ptStart" ${pos}>出発地にする</button><button data-act="ptAdd" ${pos}>スポットとして登録</button></div>${gLink(p, true)}`);
