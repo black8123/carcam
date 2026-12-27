@@ -9,26 +9,40 @@
   [['saved', '保存した旅', '<path d="M6 3h12v18l-6-4-6 4z"/>'], ['car', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].forEach(([k, n, d]) => { const b = document.querySelector(`#head [data-tab=${k}]`); b.innerHTML = svg(d) + n; tabs.append(b); });
   document.body.append(tabs);
 
-  // 地図の下の画面。つまみで3段階に変える（low: 地図を広く、mid: 半分ずつ、high: 下を広く）
+  // 地図の下の画面。最初は出発地と目的地までの高さ（base）。つまみのドラッグで好きな高さ（free）にできる
   const grip = document.createElement('button'); grip.type = 'button'; grip.id = 'grip'; grip.setAttribute('aria-label', '下の画面の大きさ');
   const sheet = document.createElement('div'); sheet.id = 'sheet'; panel.before(sheet); sheet.append(grip, panel);
-  let size = 'mid', refit = () => {}, map = null;
-  const height = k => { const h = main.clientHeight; return Math.round(k === 'low' ? 30 : k === 'mid' ? h * .56 : h - 96); };
-  function setSheet(k) { const at = map && map.getCenter(); size = k; main.style.setProperty('--sh', height(k) + 'px'); sheet.classList.toggle('low', k === 'low'); sheet.classList.toggle('high', k === 'high'); grip.setAttribute('aria-expanded', String(k !== 'low')); refit(); if (at && !document.querySelector('.leaflet-popup')) map.setView(at, map.getZoom(), { animate: false }); }
-  setSheet('mid'); window.addEventListener('resize', () => setSheet(size));
+  const LOW = 30, route = $('route');
+  let size = 'base', px = 0, last = 'base', raised = null, top = 200, refit = () => {}, map = null;
+  const full = () => main.clientHeight - 96;
+  function height(k) {
+    if (route.offsetHeight) top = route.offsetHeight; // 別のタブにいる間は、直前に測った高さを使う
+    return Math.round(k === 'low' ? LOW : k === 'high' ? full() : k === 'free' ? Math.max(LOW, Math.min(full(), px)) : Math.min(main.clientHeight * .6, LOW + top + 12));
+  }
+  const look = h => { sheet.classList.toggle('low', h <= LOW); sheet.classList.toggle('high', main.clientHeight - h < 170); main.style.setProperty('--sh', h + 'px'); };
+  function setSheet(k) {
+    const at = map && map.getCenter(); size = k; if (k !== 'low' && !raised) last = k;
+    look(height(k)); grip.setAttribute('aria-expanded', String(k !== 'low')); refit();
+    if (at && !document.querySelector('.leaflet-popup')) map.setView(at, map.getZoom(), { animate: false });
+  }
+  setSheet('base'); window.addEventListener('resize', () => setSheet(size));
+  new ResizeObserver(() => { if (size === 'base' && !down && height('base') !== sheet.offsetHeight) setSheet('base'); }).observe(route); // 目的地が増えたとき
   let y0 = 0, h0 = 0, moved = false, down = false;
   grip.onpointerdown = e => { down = true; moved = false; y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (!down) return; const d = y0 - e.clientY; if (Math.abs(d) > 6) moved = true; if (moved) { sheet.classList.remove('low', 'high'); main.style.setProperty('--sh', Math.max(30, Math.min(height('high'), h0 + d)) + 'px'); } };
+  grip.onpointermove = e => { if (!down) return; const d = y0 - e.clientY; if (Math.abs(d) > 6) moved = true; if (moved) look(Math.max(LOW, Math.min(full(), h0 + d))); };
   grip.onpointerup = grip.onpointercancel = () => {
     if (!down) return; down = false; if (!moved) return;
-    const h = sheet.offsetHeight, up = h > h0, order = ['low', 'mid', 'high'], near = order.slice().sort((a, b) => Math.abs(height(a) - h) - Math.abs(height(b) - h))[0];
-    // 少しだけ動かしたときも、動かした向きへ1段進める
-    setSheet(near === size && Math.abs(h - h0) > 30 ? order[Math.max(0, Math.min(2, order.indexOf(size) + (up ? 1 : -1)))] : near);
+    const h = sheet.offsetHeight; raised = null; if (h < 70) return setSheet('low'); // ほとんど閉じたら、つまみだけにする
+    px = h; setSheet('free');
   };
-  grip.onclick = () => { if (moved) { moved = false; return; } setSheet(size === 'mid' ? 'high' : 'mid'); };
-  // 選んでいるタブをもう一度押すと、地図を広げる・戻す
-  tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; setSheet(b.getAttribute('aria-selected') === 'true' ? (size === 'low' ? 'mid' : 'low') : size === 'low' ? 'mid' : size); }, true);
-  panel.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]):not([type=range]):not([type=date]):not([type=time])')) setSheet('high'); });
+  grip.onclick = () => { if (moved) { moved = false; return; } raised = null; setSheet(size === 'base' ? 'high' : 'base'); };
+  // 選んでいるタブをもう一度押すと、地図を広げる・元の高さに戻す
+  tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; raised = null; setSheet(size === 'low' ? last : b.getAttribute('aria-selected') === 'true' ? 'low' : last); }, true);
+  // 文字を入れる間だけ広げて、終わったら元の高さに戻す
+  const typing = e => e && e.matches('input:not([type=checkbox]):not([type=range]):not([type=date]):not([type=time])');
+  const settle = () => { if (!raised) return; const k = raised; raised = null; setSheet(k); if (k === 'base') panel.scrollTop = 0; };
+  panel.addEventListener('focusin', e => { if (typing(e.target) && !raised && size !== 'high') { raised = size === 'low' ? last : size; setSheet('high'); } });
+  panel.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) settle(); }, 250));
 
   // 現在地。旅程は町内の精度で足りるので、約100mに丸めて使う
   const where = document.createElement('button'); where.type = 'button'; where.className = 'link'; where.id = 'here'; where.textContent = '現在地を出発地にする'; $('startReset').after(where);
@@ -49,7 +63,7 @@
 
   window.addEventListener('load', () => {
     map = window.APP.map; refit = window.APP.refit; setSheet(size);
-    map.on('popupopen', () => { if (size !== 'low') setTimeout(() => setSheet('low')); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
+    map.on('popupopen', () => { if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
     // いまいる場所を地図に出すボタン。出発地は変えない
     const me = L.control({ position: 'bottomright' }); let dot = null;
@@ -57,12 +71,12 @@
       b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
     me.addTo(map);
     // 目的地を選んだら、地図とまわりの入浴施設が見えるようにする
-    new MutationObserver(l => { if (size === 'high' && l.some(x => x.addedNodes.length)) setSheet('mid'); }).observe($('destList'), { childList: true });
+    new MutationObserver(l => { if (l.some(x => x.addedNodes.length)) settle(); }).observe($('destList'), { childList: true });
     // 旅程を消したら、出発地も現在地に戻す
     $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (!window.APP.plan() && !(s && s.here)) startHere(); }));
     // 旅程ができたら、結果の先頭を見せる
     let asked = false; $('planForm').addEventListener('submit', () => { asked = true; document.activeElement && document.activeElement.blur(); });
-    new MutationObserver(() => { if (!asked || !$('planOut').firstChild) return; asked = false; if (size !== 'mid') setSheet('mid'); $('planOut').scrollIntoView({ block: 'start' }); }).observe($('planOut'), { childList: true });
+    new MutationObserver(() => { if (!asked || !$('planOut').firstChild) return; asked = false; settle(); if (size === 'low') setSheet(last); $('planOut').scrollIntoView({ block: 'start' }); }).observe($('planOut'), { childList: true });
     const inst = matchMedia('(display-mode: standalone)').matches || navigator.standalone, end = (window.UPDATE || {}).end;
     $('updOut').innerHTML = `<p class="note">${end ? '収録している情報: ' + end + ' 時点。' : ''}新しい情報は、公開しているファイルを入れ替えると、次に開いたときに届きます。</p>${inst ? '' : '<h3>ホーム画面に置く</h3><p class="note">iPhone: Safariの共有ボタンから「ホーム画面に追加」。<br>Android: Chromeの右上のメニューから「ホーム画面に追加」。</p>'}`;
     // 前回の旅程がなければ、現在地を出発地にする
