@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#125a43">
+<meta name="apple-mobile-web-app-title" content="CarCamPlanner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon/app-180.png">
+<title>CarCamPlanner</title>
+<link rel="icon" type="image/svg+xml" href="icon/icon-small.svg">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="phone.css">
+</head>
+<body class="nohead">
+<header id="head">
+  <h1><img src="icon/icon.svg" alt="" width="32" height="32">CarCamPlanner</h1>
+  <nav role="tablist" aria-label="保存と設定">
+    <button role="tab" data-tab="saved" aria-selected="false">保存した旅</button>
+    <button role="tab" data-tab="car" aria-selected="false">設定</button>
+  </nav>
+</header>
+<div id="hsplit" role="separator" aria-orientation="horizontal" aria-label="上の行の表示" aria-controls="head" tabindex="0"></div>
+<main>
+  <div id="panel">
+    <nav id="ptabs" role="tablist" aria-label="画面の切り替え">
+      <button role="tab" data-tab="plan" aria-selected="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="19" r="2.5"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H13"/><path d="M18 9.5s-3.2-2.7-3.2-5a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5-3.2 5z"/></svg>旅程作成</button>
+      <button role="tab" data-tab="find" aria-selected="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/><path d="M10.5 14.5s-3-2.6-3-4.8a3 3 0 0 1 6 0c0 2.2-3 4.8-3 4.8z"/></svg>スポット検索</button>
+    </nav>
+    <p id="updBar" role="status" hidden></p>
+    <section data-view="plan">
+      <div id="route">
+        <div class="field">
+          <label for="startInput">出発地</label>
+          <div class="combo"><input id="startInput" form="planForm" autocomplete="off" placeholder="地名や住所"><ul class="suggest" hidden></ul></div>
+          <button type="button" class="link" id="startReset" hidden>いつもの出発地に戻す</button>
+        </div>
+        <div class="field">
+          <div class="labrow"><label for="destInput">目的地（訪ねる順に追加）</label><span class="labtools"><button type="button" class="link" id="destMore" aria-expanded="false" aria-controls="destBox" hidden>追加</button><button type="button" class="link" id="clearPlan" hidden>旅程をクリア</button></span></div>
+          <ol id="destList"></ol>
+          <div class="combo" id="destBox"><input id="destInput" form="planForm" autocomplete="off"><ul class="suggest" hidden></ul></div>
+        </div>
+      </div>
+      <form id="planForm">
+        <div class="whenbox"><div class="row when">
+          <div class="field"><label for="nights">泊数</label><select id="nights"></select></div>
+          <div class="field"><label for="date">出発日</label><input type="date" id="date"></div>
+          <div class="field"><label for="depart">出発時間</label><input type="time" id="depart" value="09:00" required></div>
+        </div></div>
+        <fieldset>
+          <legend>泊まる場所</legend>
+          <div class="checks" id="kindChecks"></div>
+          <p class="note" id="kindNote" role="status"></p>
+        </fieldset>
+        <details>
+          <summary>こだわり条件</summary>
+          <div class="row">
+            <div class="field"><label for="maxH">1日の運転の上限</label><select id="maxH"><option value="3">3時間</option><option value="4">4時間</option><option value="5" selected>5時間</option><option value="6">6時間</option><option value="8">8時間</option></select></div>
+            <div class="field"><label for="stay">目的地での滞在</label><select id="stay"><option value="60">1時間</option><option value="120" selected>2時間</option><option value="180">3時間</option><option value="300">5時間</option></select></div>
+            <div class="field"><label for="detour">寄り道の範囲</label><select id="detour"><option value="8">8km</option><option value="15" selected>15km</option><option value="30">30km</option></select></div>
+          </div>
+          <label class="check"><input type="checkbox" id="onsen" checked> 近くに温泉・銭湯がある場所を優先</label>
+            <label class="check"><input type="checkbox" id="noToll">有料道路を使わない</label>
+        </details>
+        <label class="check"><input type="checkbox" id="round" checked> 出発地に戻る</label>
+        <button class="primary" id="go">旅程を提案</button>
+      </form>
+      <p id="planMsg" class="msg" role="status" aria-live="polite"></p>
+      <div id="planOut"></div>
+    </section>
+
+    <section data-view="find" hidden>
+      <div id="findTop">
+      <div class="field"><label for="q">名前で探す</label><input id="q" type="search" placeholder="例: 姫路城、奈良 道の駅"></div>
+      <div class="row">
+        <div class="field"><label for="pref">都道府県</label><select id="pref"></select></div>
+        <div class="field"><label for="near">並び順</label><select id="near"><option value="start">出発地から近い順</option><option value="map">地図の中心から近い順</option><option value="name">名前順</option></select></div>
+      </div>
+      </div>
+      <div id="findKinds"></div>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="favOnly"> お気に入りだけ</label>
+        <label class="check"><input type="checkbox" id="showEv"> 充電器を地図に表示</label>
+      </div>
+      <p class="note" id="rvNote">RVパークの規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認し、気に入った場所は追加してください。</p>
+      <button type="button" id="addSpot">自分のスポットを追加</button>
+      <p class="count" id="count" role="status"></p>
+      <ul id="results" class="spots"></ul>
+      <p class="note" id="webFind" hidden></p>
+      <button type="button" id="more" hidden>さらに表示</button>
+    </section>
+
+    <section data-view="saved" hidden>
+      <ul id="savedList" class="spots"></ul>
+      <h2>データの控え</h2>
+      <p class="note">保存した旅、お気に入り、追加スポットは、このブラウザの中にだけあります。PC版で「書き出す」としたファイルを「読み込む」と、PCの旅を開けます。履歴を消す前にも書き出してください。</p>
+      <div class="actions"><button type="button" id="export">書き出す</button><button type="button" id="import">読み込む</button><input type="file" id="importFile" accept=".json" hidden></div>
+    </section>
+
+    <section data-view="car" hidden>
+      <h2>情報の更新</h2>
+      <div id="updOut"></div>
+      <h2>Googleマップを使う</h2>
+      <form id="gForm">
+        <div class="field"><label for="gKey">Google Map Tiles APIのキー</label><input id="gKey" type="password" autocomplete="off" spellcheck="false" placeholder="貼り付けて「使う」を押す"></div>
+        <div class="actions"><button class="primary">使う</button><button type="button" id="gOff">使わない</button><button type="button" id="gDel" hidden>キーを削除</button></div>
+        <p class="note" id="gMsg" role="status"></p>
+        <div class="field"><label for="gCap">1日の上限（枚）</label><input type="number" id="gCap" min="100" max="3000" step="100" required></div>
+        <p class="note" id="gUse"></p>
+        <p class="note" id="gRate"></p>
+      </form>
+      <p class="note">キーは<a href="https://developers.google.com/maps/documentation/tile/get-api-key" target="_blank" rel="noopener">Googleの手順</a>で作れます。請求先の登録が必要で、地図画像は月10万枚まで無料、超えると有料です。キーの使い道は「Map Tiles API」「Maps JavaScript API」「Places UI Kit」の3つに制限してください。キーはこのブラウザの中だけに保存し、「使わない」にしても残ります。書き出しファイルには含めません。</p>
+      <p class="note">クリックした場所のGoogleの評価（星の数）と、手元にURLがない場所の公式サイトは「Places UI Kit」で表示します。使うには、Google Cloudで「Maps JavaScript API」と「Places UI Kit」を有効にし、キーの使い道に加えてください。</p>
+      <h2>写真</h2>
+      <label class="check"><input type="checkbox" id="photoOn"> 場所を選んだら、地図の下に写真を出す</label>
+      <h2>車と電池</h2>
+      <form id="carForm">
+        <div class="field"><label for="real">カタログ航続に対する実走の割合 <output id="realOut"></output></label><input type="range" id="real" min="40" max="100" step="5"></div>
+        <label class="check"><input type="checkbox" id="season"> 出発月に合わせて自動で決める</label>
+        <div class="row">
+          <div class="field"><label for="startSoc">出発時の残量（%）</label><input type="number" id="startSoc" min="20" max="100" required></div>
+          <div class="field"><label for="reserve">残しておく量（%）</label><input type="number" id="reserve" min="5" max="50" required></div>
+          <div class="field"><label for="chargeKw">急速充電の平均（kW）</label><input type="number" id="chargeKw" min="10" max="150" required></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="acHours">夜のエアコン（時間）</label><input type="number" id="acHours" min="0" max="14" required></div>
+          <div class="field"><label for="acKw">平均消費（kW）</label><input type="number" id="acKw" min="0" max="5" step="0.1" required></div>
+        </div>
+      </form>
+      <div id="carOut"></div>
+    </section>
+  </div>
+  <div id="split" role="separator" aria-orientation="vertical" aria-label="左の画面の幅" aria-controls="panel" tabindex="0" title="ドラッグで幅を変更。左端まで動かすか、ダブルクリックで隠す"></div>
+  <div id="mapWrap"><div id="map" aria-label="地図"></div><div id="mapNotes"><p id="pickNote" role="status" hidden></p></div>
+    <section id="photos" aria-label="写真" hidden>
+      <div class="phead"><b id="phName"></b><a id="phWeb" target="_blank" rel="noopener">Webの画像を検索</a><button type="button" id="phOff">写真を隠す</button></div>
+      <div class="pstrip" id="phStrip" tabindex="0"></div>
+    </section>
+  </div>
+  <div id="wsplit" role="separator" aria-orientation="vertical" aria-label="サイトの画面の幅" aria-controls="web" tabindex="0" title="ドラッグで幅を変更。右端まで動かすと閉じる" hidden></div>
+  <section id="web" aria-label="公式サイト" hidden>
+    <div class="phead"><b id="webName"></b><a id="webOut" target="_blank" rel="noopener" title="右側に出ないときは、こちらで開いてください">別のタブで開く</a><button type="button" id="webClose">閉じる</button></div>
+    <div id="webBody"></div>
+  </section>
+</main>
+<dialog id="spotDialog">
+  <form id="spotForm" method="dialog">
+    <h2>スポットを追加</h2>
+    <div class="field"><label for="sName">名前</label><input id="sName" required maxlength="80"></div>
+    <div class="field"><label for="sKind">種類</label><select id="sKind"></select></div>
+    <div class="field"><label for="sPlace">場所（住所や地名で検索）</label><div class="combo"><input id="sPlace" autocomplete="off"><ul class="suggest" hidden></ul></div><p class="note" id="sPos"></p></div>
+    <div class="field"><label for="sUrl">公式ページ（任意）</label><input id="sUrl" type="url" placeholder="https://"></div>
+    <div class="field"><label for="sMemo">メモ（任意）</label><input id="sMemo" maxlength="200" placeholder="料金、電源の有無など"></div>
+    <p class="msg" id="sMsg" role="alert"></p>
+    <div class="actions"><button class="primary" value="ok">追加する</button><button type="button" id="sCancel">やめる</button></div>
+  </form>
+</dialog>
+<script src="phone.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/leaflet-maplibre-gl.js"></script>
+<script src="data/spots.js"></script>
+<script src="data/lawson.js"></script>
+<script src="data/rvparks.js"></script>
+<script src="data/camps.js"></script>
+<script src="data/sights.js"></script>
+<script src="data/sites.js"></script><script src="data/guides.js"></script>
+<script src="data/noframe.js"></script>
+<script src="data/update.js"></script>
+<script src="data/tolls.js"></script>
+<script src="planner.js"></script>
+<script src="basemap.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
