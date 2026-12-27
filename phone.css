@@ -1,7 +1,7 @@
 /* スマホ版だけの見た目。style.css の後に読み込む */
 html { -webkit-text-size-adjust: 100%; } html, body { overscroll-behavior: none; }
 body { padding-top: env(safe-area-inset-top); }
-#head, #hsplit, #split, #wsplit, #web, [data-act=print] { display: none !important; }
+#head, #hsplit, #split, #wsplit, [data-act=print] { display: none !important; }
 main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #mapWrap { order: 0; flex: 1; min-height: 0; }
 #sheet { order: 1; flex: none; height: var(--sh, 56%); display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-radius: 14px 14px 0 0; margin-top: -12px; position: relative; z-index: 2; box-shadow: 0 -2px 10px #0003; }
@@ -10,6 +10,10 @@ main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direct
 #sheet.low #panel { visibility: hidden; } main:has(#sheet.high) .leaflet-control-container { display: none; }
 #panel, main.closed #panel { display: block; flex: 1; min-height: 0; overflow: hidden auto; padding: 0 14px 28px; -webkit-overflow-scrolling: touch; }
 #route, #findTop { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; }
+
+/* 下の画面に出す公式サイト・Googleマップ */
+#sheet.webon #panel { display: none; } #sheet #web { display: flex; flex: 1; min-height: 0; } main:has(#sheet.webon) .mebtn { display: none; } #sheet:not(.webon) #web { display: none; }
+#web .phead { padding: 0 8px 6px 14px; gap: 8px; } #web .phead a { font-size: 13px; white-space: nowrap; } #webClose { min-height: 40px; } #webName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 下のタブ */
 #ptabs { position: static; margin: 0; flex: none; background: var(--bg); border: 0; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 3; }

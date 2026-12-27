@@ -2,6 +2,7 @@
    このファイルは app.js より先に読み込む（tools/build_phone.py）。 */
 (() => {
   'use strict';
+  window.PHONE = true;
   const $ = id => document.getElementById(id), svg = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
   // 下のタブ。4つとも1か所に並べる
@@ -11,33 +12,33 @@
 
   // 地図の下の画面。最初は出発地と目的地までの高さ（base）。つまみのドラッグで好きな高さ（free）にできる
   const grip = document.createElement('button'); grip.type = 'button'; grip.id = 'grip'; grip.setAttribute('aria-label', '下の画面の大きさ');
-  const sheet = document.createElement('div'); sheet.id = 'sheet'; panel.before(sheet); sheet.append(grip, panel);
+  const sheet = document.createElement('div'); sheet.id = 'sheet'; panel.before(sheet); sheet.append(grip, panel, $('web'));
   const LOW = 30, route = $('route');
-  let size = 'base', px = 0, last = 'base', raised = null, top = 200, refit = () => {}, map = null;
+  let size = 'base', px = 0, webPx = 0, last = 'base', prev = null, keepTop = 0, raised = null, top = 200, refit = () => {}, map = null;
   const full = () => main.clientHeight - 96;
   function height(k) {
     if (route.offsetHeight) top = route.offsetHeight; // 別のタブにいる間は、直前に測った高さを使う
-    return Math.round(k === 'low' ? LOW : k === 'high' ? full() : k === 'free' ? Math.max(LOW, Math.min(full(), px)) : Math.min(main.clientHeight * .6, LOW + top + 12));
+    return Math.round(k === 'low' ? LOW : k === 'high' ? full() : k === 'free' ? Math.max(LOW, Math.min(full(), px)) : k === 'web' ? Math.min(full(), webPx || main.clientHeight * .6) : Math.min(main.clientHeight * .6, LOW + top + 12));
   }
   const look = h => { sheet.classList.toggle('low', h <= LOW); sheet.classList.toggle('high', main.clientHeight - h < 170); main.style.setProperty('--sh', h + 'px'); };
   function setSheet(k) {
-    const at = map && map.getCenter(); size = k; if (k !== 'low' && !raised) last = k;
+    const at = map && map.getCenter(); size = k; if (k !== 'low' && k !== 'web' && !raised) last = k;
     look(height(k)); grip.setAttribute('aria-expanded', String(k !== 'low')); refit();
     if (at && !document.querySelector('.leaflet-popup')) map.setView(at, map.getZoom(), { animate: false });
   }
   setSheet('base'); window.addEventListener('resize', () => setSheet(size));
   new ResizeObserver(() => { if (size === 'base' && !down && height('base') !== sheet.offsetHeight) setSheet('base'); }).observe(route); // 目的地が増えたとき
   let y0 = 0, h0 = 0, moved = false, down = false;
-  grip.onpointerdown = e => { down = true; moved = false; y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
+  grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
   grip.onpointermove = e => { if (!down) return; const d = y0 - e.clientY; if (Math.abs(d) > 6) moved = true; if (moved) look(Math.max(LOW, Math.min(full(), h0 + d))); };
   grip.onpointerup = grip.onpointercancel = () => {
-    if (!down) return; down = false; if (!moved) return;
-    const h = sheet.offsetHeight; raised = null; if (h < 70) return setSheet('low'); // ほとんど閉じたら、つまみだけにする
+    if (!down) return; down = false; document.body.classList.remove('resizing'); if (!moved) return;
+    const h = sheet.offsetHeight; raised = null; if (prev) { if (h < 70) return shutWeb(); webPx = h; return setSheet('web'); } if (h < 70) return setSheet('low'); // ほとんど閉じたら、つまみだけにする
     px = h; setSheet('free');
   };
-  grip.onclick = () => { if (moved) { moved = false; return; } raised = null; setSheet(size === 'base' ? 'high' : 'base'); };
+  grip.onclick = () => { if (moved) { moved = false; return; } raised = null; if (prev) { webPx = webPx >= full() ? 0 : full(); return setSheet('web'); } setSheet(size === 'base' ? 'high' : 'base'); };
   // 選んでいるタブをもう一度押すと、地図を広げる・元の高さに戻す
-  tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; raised = null; setSheet(size === 'low' ? last : b.getAttribute('aria-selected') === 'true' ? 'low' : last); }, true);
+  tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; raised = null; if (prev) return shutWeb(last); setSheet(size === 'low' ? last : b.getAttribute('aria-selected') === 'true' ? 'low' : last); }, true);
   // 下の画面を左右に払うと、旅程作成とスポット検索を切り替える。スライダーや横に動かせる表の上と、画面の端（スマホの「戻る」）は除く
   let sw = null; const sideways = e => { for (let n = e; n && n !== panel; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
   panel.addEventListener('touchstart', e => { const t = e.touches[0]; sw = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest('input[type=range], .rvslide, .suggest') || sideways(e.target) ? null : { x: t.clientX, y: t.clientY, at: e.timeStamp }; }, { passive: true });
@@ -49,6 +50,15 @@
     e.preventDefault(); tabs.querySelector(`[data-tab=${to}]`).click(); // 払い終わりの指で、下のボタンが押されないようにする
     panel.classList.remove('inl', 'inr'); void panel.offsetWidth; panel.classList.add(dx < 0 ? 'inr' : 'inl');
   });
+  // 公式サイトとGoogleマップは下の画面に出す。その間は条件などの欄をたたみ、閉じたら元の欄と高さに戻す
+  const web = $('web'); $('webOut').textContent = '別の画面で開く'; $('webOut').title = '下に出ないときは、こちらで開いてください';
+  function syncWeb() {
+    if (!web.hidden === !!prev) return;
+    if (!web.hidden) { prev = raised || size; raised = null; webPx = 0; keepTop = panel.scrollTop; sheet.classList.add('webon'); setSheet('web'); }
+    else { const k = prev; prev = null; sheet.classList.remove('webon'); setSheet(k); panel.scrollTop = keepTop; }
+  }
+  const shutWeb = k => { if (k) prev = k; $('webClose').click(); syncWeb(); };
+  new MutationObserver(syncWeb).observe(web, { attributes: true, attributeFilter: ['hidden'] });
   // 文字を入れる間だけ広げて、終わったら元の高さに戻す
   const typing = e => e && e.matches('input:not([type=checkbox]):not([type=range]):not([type=date]):not([type=time])');
   const settle = () => { if (!raised) return; const k = raised; raised = null; setSheet(k); if (k === 'base') panel.scrollTop = 0; };
@@ -75,7 +85,7 @@
 
   window.addEventListener('load', () => {
     map = window.APP.map; refit = window.APP.refit; setSheet(size);
-    map.on('popupopen', () => { if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
+    map.on('popupopen', () => { if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
     // いまいる場所を地図に出すボタン。出発地は変えない
     const me = L.control({ position: 'bottomright' }); let dot = null;

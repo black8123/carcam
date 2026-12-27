@@ -130,7 +130,8 @@
   const siteText = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + decodeURI(x.pathname + x.search).replace(/\/$/, ''); } catch (e) { return u; } };
   // URLのない場所は何も出さない（Googleの部品が出すサイトのリンクは右側に出せず、別のタブで開いてしまうため）
   // 右側に出すことをサイトが断っている所は、ふつうのリンクにして別のタブで直接開く（Googleマップでは代用しない）
-  const siteHtml = p => { const { u, guide } = siteOf(p), out = NOFRAME.has(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a>${out ? '<small>（別のタブ）</small>' : ''}</p>` : ''; };
+  const mixed = u => location.protocol === 'https:' && /^http:/i.test(u); // https で公開したアプリの中には、http のページを出せない
+  const siteHtml = p => { const { u, guide } = siteOf(p), out = NOFRAME.has(u) || mixed(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a>${out ? `<small>（別の${window.PHONE ? '画面' : 'タブ'}）</small>` : ''}</p>` : ''; };
   const gbox = (p, q) => googleOn && q ? `<div class="grate" data-q="${esc(q)}" data-lat="${p.lat}" data-lon="${p.lon}"></div>` : '';
   const popMax = () => Math.max(200, map.getSize().y - 130);
   // 開くときの移動の途中で呼ぶと、Leafletは移動を止めて何もしない。印を消してから位置を直す
@@ -884,8 +885,9 @@
   let webSeq = 0; // 右側の中身を変えるたびに増やし、遅れて届いた前の表示を捨てる
   function closeWeb() { webSeq++; $('web').hidden = $('wsplit').hidden = true; $('webBody').textContent = ''; refit(); }
   // 開けたら true。false のときは、ふつうのリンクとして別のタブで開く
+  const narrow = () => window.innerWidth <= 860 && !window.PHONE; // スマホ版は下の画面に出す（mobile/phone.js）
   function showWeb(url, name, embed) {
-    if (window.innerWidth <= 860) return false;
+    if (narrow() || (!embed && mixed(url))) return false;
     webSeq++; const f = document.createElement('iframe'); // 毎回作り直し、「戻る」の履歴を増やさない
     // サイトの側から、このアプリの画面ごと移動させることは許さない
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer'; f.title = name + (embed ? 'のGoogleマップ' : 'の公式サイト');
@@ -910,7 +912,7 @@
     body.append(d);
   }
   document.addEventListener('click', e => {
-    const a = e.target.closest('a[data-embed]'); if (!a || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey || window.innerWidth <= 860 || !openPop || !openPop.getElement().contains(a) || !openPop.getElement().querySelector('.grate')) return;
+    const a = e.target.closest('a[data-embed]'); if (!a || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey || narrow() || !openPop || !openPop.getElement().contains(a) || !openPop.getElement().querySelector('.grate')) return;
     e.preventDefault(); e.stopImmediatePropagation(); showPlace(a, openPop);
   });
   document.addEventListener('click', e => { const a = e.target.closest('a[data-web]'); if (a && !e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey && showWeb(a.href, a.dataset.web, a.dataset.embed)) e.preventDefault(); });
