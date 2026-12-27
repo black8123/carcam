@@ -45,8 +45,9 @@
   panel.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) settle(); }, 250));
 
   // 現在地。旅程は町内の精度で足りるので、約100mに丸めて使う
-  const where = document.createElement('button'); where.type = 'button'; where.className = 'link'; where.id = 'here'; where.textContent = '現在地を出発地にする'; $('startReset').after(where);
-  const why = document.createElement('p'); why.className = 'note'; why.id = 'hereNote'; why.setAttribute('role', 'status'); why.hidden = true; where.after(why);
+  const where = document.createElement('button'); where.type = 'button'; where.id = 'here'; where.innerHTML = svg('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') + '現在地を取得';
+  const row = document.createElement('div'), lab = document.querySelector('label[for=startInput]'); row.className = 'labrow'; lab.before(row); row.append(lab, where);
+  const why = document.createElement('p'); why.className = 'note'; why.id = 'hereNote'; why.setAttribute('role', 'status'); why.hidden = true; $('startReset').after(why);
   const note = t => { why.hidden = !t; why.textContent = t || ''; };
   const spot = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { timeout: 15000, maximumAge: 60000 }) : no(new Error('none')));
   const reason = e => e && e.code === 1 ? '現在地の利用が許可されていません。スマホの設定で許可するか、出発地を入力してください。' : '現在地が分かりませんでした。出発地を入力するか、もう一度お試しください。';

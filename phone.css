@@ -25,7 +25,7 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } .dayhead { min-hei
 #destList li { flex-wrap: wrap; padding: 6px 8px 6px 10px; } #destList span:not(.viatag) { flex: 1 1 60%; }
 .row { flex-wrap: wrap; } .row .field { flex: 1 1 120px; } .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .field:first-child { grid-column: 1 / -1; }
 .suggest { max-height: 40vh; } .suggest li { padding: 11px 10px; }
-#here { display: block; } #hereNote { margin: 0; }
+#here { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; font-size: 14px; color: var(--sign); margin-bottom: 4px; } #here svg { width: 17px; height: 17px; } #hereNote { margin: 0; }
 .leaflet-top { top: 0; } .leaflet-bottom { bottom: 12px; } .leaflet-control-zoom { display: none; }
 .mebtn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; color: var(--sign); box-shadow: 0 1px 5px #0006; border-color: transparent; }
 .gostart { min-height: 40px; } .mapswitch button { padding: 8px 11px; min-height: 40px; }
