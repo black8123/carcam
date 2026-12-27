@@ -92,6 +92,17 @@
     me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.setAttribute('aria-label', 'いまいる場所を表示'); b.innerHTML = svg('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'); L.DomEvent.disableClickPropagation(b);
       b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
     me.addTo(map);
+    // 「泊まる場所」などの種類の欄は、見出しを押すとたためる。たたんでいる間は、選んだものを見出しの横に出す
+    const FOLD = 'carcam.fold'; let folded = []; try { folded = JSON.parse(localStorage.getItem(FOLD)) || []; } catch (e) { /* すべて開いた状態で始める */ }
+    const sets = () => [$('kindChecks').closest('fieldset'), ...$('findKinds').querySelectorAll('fieldset')];
+    const picked = fs => { const l = [...new Set([...fs.querySelectorAll('input:checked')].map(x => x.value.startsWith('rv') ? 'RVパーク' : x.closest('label').textContent.trim().replace(/（.*/, '')))]; return l.length > 3 ? `${l.slice(0, 2).join('・')} など${l.length}種類` : l.join('・') || '未選択'; };
+    const drawFold = fs => { const b = fs.querySelector('.fold'), shut = folded.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); b.lastElementChild.textContent = shut ? picked(fs) : ''; };
+    const setFold = (fs, shut) => { const k = fs.querySelector('.fold').dataset.fold; folded = folded.filter(x => x !== k); if (shut) folded.push(k); drawFold(fs); try { localStorage.setItem(FOLD, JSON.stringify(folded)); } catch (e) { /* 次回は開いた状態になるだけ */ } };
+    const addFolds = () => sets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i><b>${n}</b><span></span></button>`; } drawFold(fs); });
+    addFolds(); new MutationObserver(addFolds).observe($('findKinds'), { childList: true });
+    panel.addEventListener('click', e => { const b = e.target.closest('.fold'); if (b) setFold(b.closest('fieldset'), b.getAttribute('aria-expanded') === 'true'); else setTimeout(() => sets().forEach(drawFold)); });
+    // 何も選ばずに「旅程を提案」を押したときは、選べるように開く
+    $('planForm').addEventListener('submit', () => { const fs = sets()[0]; if (!fs.querySelector('input:checked')) setFold(fs, false); });
     // 目的地を選んだら、地図とまわりの入浴施設が見えるようにする
     new MutationObserver(l => { if (l.some(x => x.addedNodes.length)) settle(); }).observe($('destList'), { childList: true });
     // 旅程を消したら、出発地も現在地に戻す
@@ -102,7 +113,7 @@
     const inst = matchMedia('(display-mode: standalone)').matches || navigator.standalone, end = (window.UPDATE || {}).end;
     $('updOut').innerHTML = `<p class="note">${end ? '収録している情報: ' + end + ' 時点。' : ''}新しい情報は、公開しているファイルを入れ替えると、次に開いたときに届きます。</p>${inst ? '' : '<h3>ホーム画面に置く</h3><p class="note">iPhone: Safariの共有ボタンから「ホーム画面に追加」。<br>Android: Chromeの右上のメニューから「ホーム画面に追加」。</p>'}`;
     // 前回の旅程がなければ、現在地を出発地にする
-    window.APP.ready.then(() => { if (!window.APP.plan()) startHere(); });
+    window.APP.ready.then(() => { sets().forEach(drawFold); if (!window.APP.plan()) startHere(); });
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { /* 圏外で開けないだけ */ });
   });
 })();
