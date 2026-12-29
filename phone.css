@@ -25,7 +25,7 @@ input:not([type=checkbox]):not([type=range]), select, #destList select, .sights 
 input[type=checkbox]:not([role=switch]) { width: 22px; height: 22px; } .check { min-height: 40px; }
 .actions button, .actions a, #destList button, .sights .see, .alts button { min-height: 40px; } .actions a { display: inline-flex; align-items: center; }
 button.link { min-height: 36px; } .tl button.link, .leaflet-popup-content p button.link { min-height: 30px; }
-input[type=range] { height: 34px; } #go { min-height: 50px; } .dayhead { min-height: 48px; flex-wrap: wrap; gap: 0 10px; } .dayhead span { text-align: left; }
+input[type=range] { height: 34px; } #go { min-height: 50px; position: sticky; bottom: -20px; z-index: 3; } /* 目的地が多くて下に隠れるときも、画面の下端に出す */ .dayhead { min-height: 48px; flex-wrap: wrap; gap: 0 10px; } .dayhead span { text-align: left; }
 #destList li { flex-wrap: wrap; padding: 6px 8px 6px 10px; } #destList span:not(.viatag) { flex: 1 1 60%; } #destList .grab { width: 40px; margin: -4px 0 -4px -10px; padding: 0; }
 .row { flex-wrap: wrap; } .row .field { flex: 1 1 120px; } .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .field:first-child { grid-column: 1 / -1; }
 .suggest { max-height: 40vh; } .suggest li { padding: 11px 10px; }

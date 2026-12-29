@@ -43,6 +43,8 @@
           <ol id="destList"></ol>
           <div class="combo" id="destBox"><input id="destInput" form="planForm" autocomplete="off"><ul class="suggest" hidden></ul></div>
         </div>
+        <button class="primary" id="go" form="planForm">旅程を提案</button>
+        <p id="planMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
       <form id="planForm">
         <div class="whenbox"><div class="row when">
@@ -66,9 +68,7 @@
             <label class="check"><input type="checkbox" id="noToll">有料道路を使わない</label>
         </details>
         <label class="check"><input type="checkbox" id="round" checked> 出発地に戻る</label>
-        <button class="primary" id="go">旅程を提案</button>
       </form>
-      <p id="planMsg" class="msg" role="status" aria-live="polite"></p>
       <div id="planOut"></div>
     </section>
 

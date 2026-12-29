@@ -509,8 +509,8 @@
     const { all, list } = suggest(), close = around(), vias = dests.filter(d => d.via), row = (n, sub, attr, on) => `<li><button type="button" class="pick ${on ? 'on' : ''}" data-act="via" ${attr}><span><b>${esc(n)}</b><small>${sub}</small></span><em>${on ? '外す' : '＋ 追加'}</em></button>`;
     box.innerHTML = `<details class="sights" ${sightOpen ? 'open' : ''}><summary>周辺と途中の名所（押すと経由地に追加）</summary>
       <select id="sightGroup" aria-label="名所の種類"><option value="">すべての種類</option>${Object.keys(GROUPS).map(g => `<option ${g === sightGroup ? 'selected' : ''}>${g}</option>`).join('')}</select>
-      ${vias.length ? '<h4>追加した経由地</h4><ul>' : ''}${vias.map(d => row(d.name, '経由地に追加済み', `data-lat="${d.lat}" data-lon="${d.lon}"`, true) + '</li>').join('')}${vias.length ? '</ul>' : ''}${close.map(({ d, all, list }, i) => `<h4>${esc(d.name)}の周辺</h4>${list.length ? `<ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・約${c.d < 1 ? '1km以内' : Math.round(c.d) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>` : `<p class="note">${AROUND}km以内に候補がありません。</p>`}${all > list.length ? `<button type="button" class="more" data-act="moreAround" data-n="${i}">さらに表示（あと${all - list.length}か所）</button>` : ''}`).join('')}
-      <h4>途中</h4><ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・ルートから約${c.off < 1 ? '1km以内' : Math.round(c.off) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>
+      ${vias.length ? '<h4 class="hvia">追加した経由地</h4><ul>' : ''}${vias.map(d => row(d.name, '経由地に追加済み', `data-lat="${d.lat}" data-lon="${d.lon}"`, true) + '</li>').join('')}${vias.length ? '</ul>' : ''}${close.map(({ d, all, list }, i) => `<h4>${esc(d.name)}の周辺</h4>${list.length ? `<ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・約${c.d < 1 ? '1km以内' : Math.round(c.d) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>` : `<p class="note">${AROUND}km以内に候補がありません。</p>`}${all > list.length ? `<button type="button" class="more" data-act="moreAround" data-n="${i}">さらに表示（あと${all - list.length}か所）</button>` : ''}`).join('')}
+      <h4 class="hway">途中</h4><ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・ルートから約${c.off < 1 ? '1km以内' : Math.round(c.off) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>
       ${list.length ? '' : '<p class="note">ルートの近くに候補がありません。「こだわり条件」の「寄り道の範囲」を広げると増えます。</p>'}${all > list.length ? '<button type="button" class="more" data-act="moreSights">さらに表示</button>' : ''}</details>`;
     box.querySelector('details').ontoggle = e => { sightOpen = e.target.open; }; $('sightGroup').onchange = e => { sightGroup = e.target.value; sightMax = 6; aroundMax.clear(); drawSights(); };
     [...new Map([...list, ...close.flatMap(o => o.list), ...spares.flatMap(o => o.list)].map(c => [c.spot.i, c])).values()].forEach(c => L.marker([c.spot.lat, c.spot.lon], { title: '名所: ' + c.spot.name, zIndexOffset: 500, icon: L.divIcon({ className: '', html: '<div class="star">★</div>', iconSize: [26, 26] }) }).on('click', () => { if (!fillArmed(c.spot)) openSight(c.spot); }).addTo(sightLayer));
@@ -532,7 +532,7 @@
       dests.splice(bi, 0, copy({ ...s, via: true, stay: 60 }));
     }
     if (!dests.length) { dests = before; say('経由地だけが残っています。先に目的地を追加してください。'); return; }
-    map.closePopup(); drawDests(); $('go').disabled = true; say(at >= 0 ? '経由地を外して、旅程を直しています。' : '経由地を加えて、旅程を直しています。'); $('planOut').setAttribute('aria-busy', 'true');
+    map.closePopup(); drawDests(); $('go').disabled = true; $('go').textContent = '旅程を直しています'; say(''); $('planOut').setAttribute('aria-busy', 'true');
     const undo = t => { dests = before; drawDests(); drawSights(); say(t); };
     try {
       const p = await P.revise(plan, { ...plan.req, start, dests: dests.slice(), round: $('round').checked }, data, $('round').checked === plan.req.round ? legs : null); if (my !== busy) return;
@@ -549,13 +549,15 @@
     const c = store.car, range = GRADE.range * realRate(date) / 100;
     return { batteryKwh: BATT, whPerKm: BATT * 1000 / range, startSoc: c.startSoc, reserve: c.reserve, chargeKw: c.chargeKw, acKw: c.acKw, acHours: c.acHours };
   }
+  // ボタンは上に固定した欄にあるので、できた旅程の先頭をその欄のすぐ下まで送る（スマホ版は phone.js で送る）
+  const seePlan = () => { const p = $('panel'), r = $('route'); p.scrollTop += $('planOut').getBoundingClientRect().top - p.getBoundingClientRect().top - $('ptabs').offsetHeight - (r.classList.contains('tall') ? 0 : r.offsetHeight) - 8; };
   const say = t => $('planMsg').textContent = t;
   $('planForm').onsubmit = e => { e.preventDefault(); return makePlan(false); };
   // auto は、目的地の順番を変えたときの自動の作り直し。見ている位置は動かさない
   async function makePlan(auto) {
     if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('date').focus(); return; }
     if (!$('depart').value) $('depart').value = '09:00';
-    const my = ++busy; $('go').disabled = true; $('go').textContent = '道のりを調べています'; say(auto ? '順番を変えたので、旅程を直しています。' : ''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
+    const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
       const st = $('startInput').value.trim();
       if (st && (!start || st !== start.name)) { const s = await resolveStart(); if (s === 'many') { say('出発地の候補が複数あります。一覧から選んでください。'); return; } if (!s) { say('出発地が見つかりません。別の書き方で入れるか、地図をクリックして選んでください。'); return; } setStart(s); }
@@ -568,7 +570,7 @@
       const req = { start, dests: dests.slice(), round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), maxMin: $('maxH').value * 60, stayMin: +$('stay').value, detourKm: +$('detour').value, onsen: $('onsen').checked, noToll: $('noToll').checked, favs: new Set(store.favs), car: carFor(date) };
       const p = await P.plan(req, data); if (my !== busy) return;
       if (p.error) { say(p.error); $('planMsg').insertAdjacentHTML('beforeend', fixBtn(p.fix)); return; }
-      const pos = $('panel').scrollTop; showPlan(p, true); if (auto) $('panel').scrollTop = pos;
+      const pos = $('panel').scrollTop; showPlan(p, true); if (auto) $('panel').scrollTop = pos; else if (!window.PHONE) seePlan();
     } catch (err) { console.error(err); if (my === busy) say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
     finally { if (my === busy) { $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
   }
