@@ -473,17 +473,31 @@
   });
   const resolveDest = combo($('destInput'), d => { addDest(d); map.setView([d.lat, d.lon], Math.max(map.getZoom(), 12), { animate: false }); }); // 選んだ目的地と、まわりの入浴施設を見せる
 
-  /* ---- 途中の名所 ---- */
+  /* ---- 目的地の周辺と、途中の名所 ---- */
   const GROUPS = { 自然: '滝 岬 峡谷 湖 砂丘 海岸 洞窟 湿原 高原 景勝地', 歴史: '世界遺産 古い町並み 城 神社 寺 史跡', 温泉: '温泉', 遊ぶ: '展望塔 橋 公園 水族館 動物園 遊園地 美術館 博物館 名所' };
   const groupOf = {}; Object.entries(GROUPS).forEach(([g, l]) => l.split(' ').forEach(k => { groupOf[k] = g; }));
   const sights = (window.SIGHTS || []).map((a, i) => ({ i, name: a[0], kind: a[1], lat: a[2], lon: a[3], fame: a[4], pref: a[5] || '' }));
   const sightLayer = L.layerGroup().addTo(map), destNames = l => (l.some(d => !d.via) ? l.filter(d => !d.via) : l).map(d => d.name).join('・');
-  let sightMax = 6, sightGroup = '', sightOpen = true, spares = [];
+  const AROUND = 15; // 目的地の周辺とみなす距離（km）
+  let sightMax = 6, aroundMax = new Map(), sightGroup = '', sightOpen = true, spares = [];
   const isVia = s => dests.some(d => d.via && samePt(d, s));
+  const inGroup = s => !sightGroup || groupOf[s.kind] === sightGroup, mainDests = () => plan.req.dests.filter((d, i, a) => !d.via && a.findIndex(x => samePt(x, d)) === i);
+  // 目的地そのもの。検索で入れた目的地は、名所の登録と少し場所がずれることがあるので、名前でも見分ける
+  const isDest = (s, d, k) => { const a = norm(s.name), b = norm(d.name); return k < .1 || (k < 1.5 && (a.includes(b) || b.includes(a))); };
+  // 目的地ごとの周辺の名所。有名さと近さで選ぶ。二つの目的地に近いものは、近い方にだけ出す
+  function around() {
+    const ds = mainDests().map(d => ({ d, l: [] }));
+    sights.forEach(s => {
+      if (!inGroup(s) || isVia(s) || P.overSea(s, plan.req.dests)) return;
+      const near = ds.map(o => ({ o, k: P.km(o.d.lat, o.d.lon, s.lat, s.lon) })).sort((a, b) => a.k - b.k)[0];
+      if (near && near.k <= AROUND && !plan.req.dests.some(d => isDest(s, d, P.km(d.lat, d.lon, s.lat, s.lon)))) near.o.l.push({ spot: s, d: near.k, score: Math.log(s.fame) * 10 - near.k * 1.2 });
+    });
+    return ds.map(({ d, l }) => ({ d, all: l.length, list: l.sort((a, b) => b.score - a.score).slice(0, aroundMax.get(d.lat + ',' + d.lon) || 5) }));
+  }
   // 有名なものに偏って一か所に固まらないよう、道のりを10に分けて順に選ぶ
   function suggest() {
     const r = plan.req, best = new Map();
-    P.along(plan.baseLegs, sights.filter(s => !sightGroup || groupOf[s.kind] === sightGroup), r.detourKm).forEach(c => { const o = best.get(c.spot.i); if (!o || c.off < o.off - .5) best.set(c.spot.i, c); });
+    P.along(plan.baseLegs, sights.filter(s => inGroup(s) && !mainDests().some(d => P.km(d.lat, d.lon, s.lat, s.lon) <= AROUND)), r.detourKm).forEach(c => { const o = best.get(c.spot.i); if (!o || c.off < o.off - .5) best.set(c.spot.i, c); });
     const l = [...best.values()].filter(c => !isVia(c.spot) && !P.overSea(c.spot, r.dests) && P.km(r.start.lat, r.start.lon, c.spot.lat, c.spot.lon) > 8 && !r.dests.some(d => P.km(d.lat, d.lon, c.spot.lat, c.spot.lon) < .7));
     l.forEach(c => { c.score = Math.log(c.spot.fame) * 10 - c.off * .7; });
     const bins = Array.from({ length: 10 }, () => []); l.sort((a, b) => b.score - a.score).forEach(c => bins[Math.min(9, Math.floor(c.t / plan.total * 10))].push(c));
@@ -492,13 +506,14 @@
   }
   function drawSights() {
     sightLayer.clearLayers(); const box = $('sightBox'); if (!plan || !box) return;
-    const { all, list } = suggest(), vias = dests.filter(d => d.via), row = (n, sub, attr, on) => `<li><button type="button" class="pick ${on ? 'on' : ''}" data-act="via" ${attr}><span><b>${esc(n)}</b><small>${sub}</small></span><em>${on ? '外す' : '＋ 追加'}</em></button>`;
-    box.innerHTML = `<details class="sights" ${sightOpen ? 'open' : ''}><summary>途中の名所（押すと経由地に追加）</summary>
+    const { all, list } = suggest(), close = around(), vias = dests.filter(d => d.via), row = (n, sub, attr, on) => `<li><button type="button" class="pick ${on ? 'on' : ''}" data-act="via" ${attr}><span><b>${esc(n)}</b><small>${sub}</small></span><em>${on ? '外す' : '＋ 追加'}</em></button>`;
+    box.innerHTML = `<details class="sights" ${sightOpen ? 'open' : ''}><summary>周辺と途中の名所（押すと経由地に追加）</summary>
       <select id="sightGroup" aria-label="名所の種類"><option value="">すべての種類</option>${Object.keys(GROUPS).map(g => `<option ${g === sightGroup ? 'selected' : ''}>${g}</option>`).join('')}</select>
-      <ul>${vias.map(d => row(d.name, '経由地に追加済み', `data-lat="${d.lat}" data-lon="${d.lon}"`, true) + '</li>').join('')}${list.map(c => row(c.spot.name, `${c.spot.kind}・ルートから約${c.off < 1 ? '1km以内' : Math.round(c.off) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>
+      ${vias.length ? '<h4>追加した経由地</h4><ul>' : ''}${vias.map(d => row(d.name, '経由地に追加済み', `data-lat="${d.lat}" data-lon="${d.lon}"`, true) + '</li>').join('')}${vias.length ? '</ul>' : ''}${close.map(({ d, all, list }, i) => `<h4>${esc(d.name)}の周辺</h4>${list.length ? `<ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・約${c.d < 1 ? '1km以内' : Math.round(c.d) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>` : `<p class="note">${AROUND}km以内に候補がありません。</p>`}${all > list.length ? `<button type="button" class="more" data-act="moreAround" data-n="${i}">さらに表示（あと${all - list.length}か所）</button>` : ''}`).join('')}
+      <h4>途中</h4><ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・ルートから約${c.off < 1 ? '1km以内' : Math.round(c.off) + 'km'}`, `data-s="${c.spot.i}"`, false) + `<button type="button" class="see" data-act="sight" data-s="${c.spot.i}">見る</button></li>`).join('')}</ul>
       ${list.length ? '' : '<p class="note">ルートの近くに候補がありません。「こだわり条件」の「寄り道の範囲」を広げると増えます。</p>'}${all > list.length ? '<button type="button" class="more" data-act="moreSights">さらに表示</button>' : ''}</details>`;
-    box.querySelector('details').ontoggle = e => { sightOpen = e.target.open; }; $('sightGroup').onchange = e => { sightGroup = e.target.value; sightMax = 6; drawSights(); };
-    [...list, ...spares.flatMap(o => o.list).filter(x => !list.some(c => c.spot.i === x.spot.i))].forEach(c => L.marker([c.spot.lat, c.spot.lon], { title: '名所: ' + c.spot.name, zIndexOffset: 500, icon: L.divIcon({ className: '', html: '<div class="star">★</div>', iconSize: [26, 26] }) }).on('click', () => { if (!fillArmed(c.spot)) openSight(c.spot); }).addTo(sightLayer));
+    box.querySelector('details').ontoggle = e => { sightOpen = e.target.open; }; $('sightGroup').onchange = e => { sightGroup = e.target.value; sightMax = 6; aroundMax.clear(); drawSights(); };
+    [...new Map([...list, ...close.flatMap(o => o.list), ...spares.flatMap(o => o.list)].map(c => [c.spot.i, c])).values()].forEach(c => L.marker([c.spot.lat, c.spot.lon], { title: '名所: ' + c.spot.name, zIndexOffset: 500, icon: L.divIcon({ className: '', html: '<div class="star">★</div>', iconSize: [26, 26] }) }).on('click', () => { if (!fillArmed(c.spot)) openSight(c.spot); }).addTo(sightLayer));
   }
   function openSight(s) {
     const id = places[s.i].id, fav = store.favs.includes(id), act = (a, t) => `<button data-act="${a}" data-id="${esc(id)}">${t}</button>`;
@@ -507,7 +522,7 @@
   // 経由地を足す・外す。足すときは、いちばん遠回りにならない順番に入れる
   // day を渡すと、その日のうちに寄る順番で入れる（at は目的地の並びの位置）
   async function toggleVia(s, day, spot) {
-    if (!plan) return; const my = ++busy, before = dests.slice(), at = dests.findIndex(d => d.via && samePt(d, s)), pos = $('panel').scrollTop;
+    if (!plan) return; const my = ++busy, before = dests.slice(), at = dests.findIndex(d => d.via && samePt(d, s)), pos = $('panel').scrollTop, boxAt = () => $('sightBox').getBoundingClientRect().top, top0 = boxAt(), inBox = top0 < $('panel').getBoundingClientRect().top + $('panel').clientHeight / 2; // 名所の一覧から押したときは、上の旅程が伸び縮みしても一覧の位置を保つ
     let legs = null;
     if (at >= 0) { dests.splice(at, 1); if (plan.req.dests.length === before.length) legs = plan.chosen.map(c => c.leg > at ? c.leg - 1 : c.leg); }
     else if (day != null) { dests.splice(spot, 0, copy({ ...s, via: true, stay: 60 })); legs = plan.chosen.map((c, i) => i < day ? c.leg : c.leg + 1); }
@@ -523,7 +538,7 @@
       const p = await P.revise(plan, { ...plan.req, start, dests: dests.slice(), round: $('round').checked }, data, $('round').checked === plan.req.round ? legs : null); if (my !== busy) return;
       if (p.error) return undo(p.error);
       if (p.days.length !== plan.days.length) folded.clear();
-      showPlan(p, false); $('panel').scrollTop = pos;
+      showPlan(p, false); $('panel').scrollTop = pos; if (inBox) $('panel').scrollTop += boxAt() - top0;
     } catch (e) { console.error(e); if (my === busy) undo('旅程を直せませんでした。もう一度お試しください。'); }
     finally { $('planOut').removeAttribute('aria-busy'); if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
   }
@@ -620,14 +635,14 @@
       </div></article>`;
   }
   function showPlan(p, fit) {
-    if (fit) { folded.clear(); sightMax = 6; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
+    if (fit) { folded.clear(); sightMax = 6; aroundMax.clear(); } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
     $('planOut').innerHTML = `<div class="summary"><p><strong>${esc(destNames(p.req.dests))}</strong></p>${p.req.dests.some(d => d.via) ? `<p class="meta">経由: ${esc(p.req.dests.filter(d => d.via).map(d => d.name).join('・'))}</p>` : ''}<p>${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}・${Math.round(p.km)}km・運転${dur(p.min)}${p.shipMin ? '・船' + dur(p.shipMin) : ''}</p>${p.approx ? '' : p.yen ? `<p>高速・有料道路 約${p.yen.toLocaleString()}円<small>（普通車・ETC・割引なしの目安${p.shipMin ? '。船の運賃は別' : ''}）</small></p>` : `<p>有料道路は使いません${p.shipMin ? '（船の運賃は別）' : ''}</p>`}
       <p class="meta">電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算。時刻に渋滞は含みません。</p></div>
       ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
       ${p.widened ? `<p class="warn">近くに候補が少なく、ルートから${p.widened}kmまで広げて探しました。</p>` : ''}
-      <div class="actions">${p.chosen.length ? (p.dayOk ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '') : '<button data-act="nights" data-n="1">1泊2日にする</button>'}<button data-act="save">この旅を保存</button><button data-act="print">印刷</button></div><div id="sightBox"></div>${p.days.map(dayHtml).join('')}`;
+      <div class="actions">${p.chosen.length ? (p.dayOk ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '') : '<button data-act="nights" data-n="1">1泊2日にする</button>'}<button data-act="save">この旅を保存</button><button data-act="print">印刷</button></div>${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
     drawPlan(fit);
   }
   function drawPlan(fit) {
@@ -873,6 +888,7 @@
     if (a === 'sight') { const g = sights[+b.dataset.s]; map.setView([g.lat, g.lon], Math.max(map.getZoom(), 11), { animate: false }); openSight(g); }
     if (a === 'goto' && plan) goTo(plan.days[+b.dataset.d], b.dataset.k);
     if (a === 'widen') { const l = b.dataset.k.split(' '); $('kindChecks').querySelectorAll('input[type=checkbox]').forEach(x => { if (l.includes(x.value)) x.checked = true; }); $('kindChecks').onchange(); $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
+    if (a === 'moreAround') { const d = mainDests()[+b.dataset.n], k = d.lat + ',' + d.lon; aroundMax.set(k, (aroundMax.get(k) || 5) + 10); drawSights(); }
     if (a === 'moreSights') { sightMax += 10; drawSights(); }
     if (a === 'swap') { map.closePopup(); doSwap(+b.dataset.night, b.dataset.id); }
     if (a === 'del' && s && confirm('「' + s.name + '」を削除しますか？')) { store.custom = store.custom.filter(x => x.id !== s.id); store.favs = store.favs.filter(x => x !== s.id); save(); refreshSpots(); map.closePopup(); if (current === 'find') refind(); }

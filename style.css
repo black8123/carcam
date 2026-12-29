@@ -117,6 +117,7 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .sights .pick { flex: 1; min-width: 0; border: 0; border-radius: 4px; background: none; text-align: left; padding: 7px 4px; display: flex; gap: 8px; align-items: center; }
 .sights .pick:hover { background: var(--soft); } .sights .pick > span { flex: 1; min-width: 0; } .sights .pick b { font-weight: 700; } .sights .pick small { display: block; color: var(--sub); font-size: 13px; }
 .sights .pick em { font-style: normal; font-weight: 700; font-size: 13px; color: var(--sight); white-space: nowrap; } .sights .on em { color: var(--sub); }
+.sights h4 { margin: 14px 0 4px; font-size: 15px; } .sights .more + h4 { margin-top: 18px; }
 .spare { border-color: var(--sight); } .spare p { margin: 2px 0 6px; font-size: 14px; }
 .sights .see { align-self: center; padding: 3px 9px; font-size: 13px; } .sights select { width: auto; padding: 4px 8px; margin: 2px 0 8px; } .sights .more { margin-top: 8px; }
 .bath { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #d6281f; border: 2px solid #d6281f; box-shadow: 0 1px 4px #0006; font-size: 17px; line-height: 1; }
