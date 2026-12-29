@@ -121,6 +121,10 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .sights .see { align-self: center; padding: 3px 9px; font-size: 13px; } .sights select { width: auto; padding: 4px 8px; margin: 2px 0 8px; } .sights .more { margin-top: 8px; }
 .bath { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #d6281f; border: 2px solid #d6281f; box-shadow: 0 1px 4px #0006; font-size: 17px; line-height: 1; }
 .star { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sight); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; font-size: 14px; line-height: 1; }
+#destList .grab { order: -1; align-self: stretch; width: 26px; min-height: 28px; margin-left: -8px; padding: 0; border: 0; background: none; display: grid; place-items: center; touch-action: none; cursor: grab; }
+#destList .grab::before { content: ""; width: 12px; height: 18px; background: radial-gradient(circle at 3px 3px, #6f7f77 1.7px, transparent 2.1px) 0 0 / 6px 6px; }
+#destList.sorting { user-select: none; } #destList.sorting li { transition: transform .15s; } #destList.sorting .held { transition: none; position: relative; z-index: 2; background: #fff; box-shadow: 0 3px 12px #0005; cursor: grabbing; } #destList.sorting * { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { #destList.sorting li { transition: none; } }
 #destList .viatag { flex: none; font-size: 12px; font-weight: 700; color: #fff; background: var(--sight); border-radius: 4px; padding: 0 6px; }
 .day { margin-top: 22px; }
 .dayhead { width: 100%; text-align: left; border: 0; display: flex; align-items: center; gap: 10px; background: var(--dc); color: #fff; border-radius: 8px 8px 0 0; padding: 7px 12px; }

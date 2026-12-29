@@ -430,7 +430,7 @@
     });
   }
   { let was = map.getZoom() >= 10; map.on('zoomend', () => { const z = map.getZoom() >= 10; if (z !== was) { was = z; drawBaths(); } }); }
-  const drawDests = () => { drawPicks(); drawBaths(); drawClear(); destBox(destOpen); $('destList').innerHTML = dests.map((d, i) => `<li>${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}${i ? `<button type="button" data-up="${i}" aria-label="${esc(d.name)}を前へ">前へ</button>` : ''}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す">外す</button></li>`).join(''); };
+  const drawDests = () => { drawPicks(); drawBaths(); drawClear(); destBox(destOpen); $('destList').innerHTML = dests.map((d, i) => `<li>${dests.length > 1 ? `<button type="button" class="grab" data-grab="${i}" aria-label="${esc(d.name)}の順番を変える。ドラッグか上下の矢印キーで動かせます" title="ドラッグで順番を変更"></button>` : ''}${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}${i ? `<button type="button" data-up="${i}" aria-label="${esc(d.name)}を前へ">前へ</button>` : ''}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す">外す</button></li>`).join(''); };
   // 目的地・経由地と旅程をまとめて消す。次の目的地を入れるまでは、同じボタンで取り消せる
   let cleared = null;
   function drawClear() { const any = dests.length > 0 || !!plan; if (any) cleared = null; $('clearPlan').hidden = !any && !cleared; $('clearPlan').textContent = any ? '旅程をクリア' : 'クリアを取り消す'; }
@@ -444,7 +444,33 @@
   // 目的地が多く、固定すると下の旅程がほとんど見えなくなるときは、固定を外す
   const fitRoute = () => $('route').classList.toggle('tall', $('route').offsetHeight > $('panel').clientHeight - 140);
   { const o = new ResizeObserver(fitRoute); o.observe($('route')); o.observe($('panel')); }
-  $('destList').onclick = e => { const b = e.target.dataset; if (b.rm && dests[+b.rm].via && plan) { toggleVia(dests[+b.rm]); return; } if (b.rm) dests.splice(+b.rm, 1); else if (b.up) dests.splice(+b.up - 1, 0, dests.splice(+b.up, 1)[0]); else return; drawDests(); stale(); };
+  $('destList').onclick = e => { const b = e.target.dataset; if (b.rm && dests[+b.rm].via && plan) { toggleVia(dests[+b.rm]); return; } if (b.rm) dests.splice(+b.rm, 1); else if (b.up) return moveDest(+b.up, +b.up - 1); else return; drawDests(); stale(); };
+  /* ---- 目的地の並べ替え ---- 順番が変わったら、旅程があれば自動で作り直す */
+  function moveDest(from, to) {
+    if (from === to || to < 0 || to >= dests.length) return;
+    const again = !!plan || busyPlan(); dests.splice(to, 0, dests.splice(from, 1)[0]); drawDests(); if (again) makePlan(true);
+  }
+  $('destList').addEventListener('keydown', e => {
+    const g = e.target.closest('.grab'), by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!g || !by) return;
+    e.preventDefault(); const to = +g.dataset.grab + by; moveDest(to - by, to); const n = $('destList').querySelector(`[data-grab="${Math.max(0, Math.min(dests.length - 1, to))}"]`); if (n) n.focus();
+  });
+  // つまみは指でもマウスでも、行の名前はマウスのときだけ持てる（指では画面のスクロールになるため）
+  $('destList').addEventListener('pointerdown', e => {
+    const li = e.target.closest('li'), grab = e.target.closest('.grab'); if (!li || dests.length < 2 || e.button || !(grab || (e.pointerType === 'mouse' && !e.target.closest('button, select')))) return;
+    e.preventDefault(); const ol = $('destList'), panel = $('panel'), rows = [...ol.children], from = rows.indexOf(li), top0 = ol.getBoundingClientRect().top, box = rows.map(r => { const b = r.getBoundingClientRect(); return { y: b.top, h: b.height }; });
+    const step = rows.length > 1 ? (box[1].y - box[0].y - box[0].h) + box[from].h : 0; let y = e.clientY, to = from, on = false, tick = 0;
+    const draw = () => {
+      const dy = y - e.clientY - (ol.getBoundingClientRect().top - top0), mid = box[from].y + box[from].h / 2 + dy; // 画面が送られた分も足す
+      to = from; rows.forEach((r, i) => { const m = box[i].y + box[i].h / 2; if (i < from && mid < m) to = Math.min(to, i); if (i > from && mid > m) to = i; });
+      rows.forEach((r, i) => { r.style.transform = i === from ? `translateY(${dy}px)` : i > from && i <= to ? `translateY(${-step}px)` : i < from && i >= to ? `translateY(${step}px)` : ''; });
+    };
+    // 端まで持っていったら、画面を送る
+    const roll = () => { const b = panel.getBoundingClientRect(), d = y < b.top + 30 ? -6 : y > b.bottom - 30 ? 6 : 0; if (d) { panel.scrollTop += d; draw(); } tick = requestAnimationFrame(roll); };
+    const move = ev => { if (ev.pointerId !== e.pointerId) return; if (!li.isConnected) return end(false); y = ev.clientY; if (!on && Math.abs(y - e.clientY) > 4) { on = true; li.classList.add('held'); ol.classList.add('sorting'); tick = requestAnimationFrame(roll); } if (on) draw(); };
+    const end = ok => { cancelAnimationFrame(tick); ['pointermove', 'pointerup', 'pointercancel'].forEach(k => window.removeEventListener(k, k === 'pointermove' ? move : up)); document.removeEventListener('keydown', esc1, true); ol.classList.remove('sorting'); li.classList.remove('held'); rows.forEach(r => { r.style.transform = ''; }); if (ok && on && li.isConnected) moveDest(from, to); };
+    const up = ev => { if (ev.pointerId === e.pointerId) end(ev.type === 'pointerup'); }, esc1 = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); end(false); } };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); document.addEventListener('keydown', esc1, true);
+  });
   const resolveDest = combo($('destInput'), d => { addDest(d); map.setView([d.lat, d.lon], Math.max(map.getZoom(), 12), { animate: false }); }); // 選んだ目的地と、まわりの入浴施設を見せる
 
   /* ---- 途中の名所 ---- */
@@ -509,15 +535,17 @@
     return { batteryKwh: BATT, whPerKm: BATT * 1000 / range, startSoc: c.startSoc, reserve: c.reserve, chargeKw: c.chargeKw, acKw: c.acKw, acHours: c.acHours };
   }
   const say = t => $('planMsg').textContent = t;
-  $('planForm').onsubmit = async e => {
-    e.preventDefault(); if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('date').focus(); return; }
+  $('planForm').onsubmit = e => { e.preventDefault(); return makePlan(false); };
+  // auto は、目的地の順番を変えたときの自動の作り直し。見ている位置は動かさない
+  async function makePlan(auto) {
+    if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('date').focus(); return; }
     if (!$('depart').value) $('depart').value = '09:00';
-    const my = ++busy; $('go').disabled = true; $('go').textContent = '道のりを調べています'; say('');
+    const my = ++busy; $('go').disabled = true; $('go').textContent = '道のりを調べています'; say(auto ? '順番を変えたので、旅程を直しています。' : ''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
       const st = $('startInput').value.trim();
       if (st && (!start || st !== start.name)) { const s = await resolveStart(); if (s === 'many') { say('出発地の候補が複数あります。一覧から選んでください。'); return; } if (!s) { say('出発地が見つかりません。別の書き方で入れるか、地図をクリックして選んでください。'); return; } setStart(s); }
       if (!start) { say('出発地を入れてください。'); return; }
-      if ($('destInput').value.trim()) { const d = await resolveDest(); if (d === 'many') { say('目的地の候補が複数あります。一覧から選んでください。'); return; } if (!d) { say('目的地が見つかりません。別の書き方で入れるか、地図をクリックして追加してください。'); return; } addDest(d); }
+      if (!auto && $('destInput').value.trim()) { const d = await resolveDest(); if (d === 'many') { say('目的地の候補が複数あります。一覧から選んでください。'); return; } if (!d) { say('目的地が見つかりません。別の書き方で入れるか、地図をクリックして追加してください。'); return; } addDest(d); }
       if (!dests.length) { say('目的地を1つ以上追加してください。'); return; }
       const kinds = [...$('kindChecks').querySelectorAll(':checked')].map(x => x.value);
       if (!kinds.length && +$('nights').value > 0) { say('泊まる場所の種類を1つ以上選んでください。'); return; }
@@ -525,10 +553,10 @@
       const req = { start, dests: dests.slice(), round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), maxMin: $('maxH').value * 60, stayMin: +$('stay').value, detourKm: +$('detour').value, onsen: $('onsen').checked, noToll: $('noToll').checked, favs: new Set(store.favs), car: carFor(date) };
       const p = await P.plan(req, data); if (my !== busy) return;
       if (p.error) { say(p.error); $('planMsg').insertAdjacentHTML('beforeend', fixBtn(p.fix)); return; }
-      showPlan(p, true);
-    } catch (err) { console.error(err); say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
-    finally { if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
-  };
+      const pos = $('panel').scrollTop; showPlan(p, true); if (auto) $('panel').scrollTop = pos;
+    } catch (err) { console.error(err); if (my === busy) say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
+    finally { if (my === busy) { $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
+  }
 
   const clock = m => { m = Math.round(m / 5) * 5; const o = Math.floor(m / 1440); m %= 1440; return (o > 1 ? o + '日後 ' : o ? '翌' : '') + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
   const dur = m => { m = Math.round(m / 5) * 5; return (m >= 60 ? Math.floor(m / 60) + '時間' : '') + (m % 60 || m < 60 ? m % 60 + '分' : ''); };

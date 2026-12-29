@@ -41,7 +41,7 @@
   tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; raised = null; if (prev) return shutWeb(last); setSheet(size === 'low' ? last : b.getAttribute('aria-selected') === 'true' ? 'low' : last); }, true);
   // 下の画面を左右に払うと、旅程作成とスポット検索を切り替える。スライダーや横に動かせる表の上と、画面の端（スマホの「戻る」）は除く
   let sw = null; const sideways = e => { for (let n = e; n && n !== panel; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
-  panel.addEventListener('touchstart', e => { const t = e.touches[0]; sw = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest('input[type=range], .rvslide, .suggest') || sideways(e.target) ? null : { x: t.clientX, y: t.clientY, at: e.timeStamp }; }, { passive: true });
+  panel.addEventListener('touchstart', e => { const t = e.touches[0]; sw = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest('input[type=range], .rvslide, .suggest, .grab') || sideways(e.target) ? null : { x: t.clientX, y: t.clientY, at: e.timeStamp }; }, { passive: true });
   panel.addEventListener('touchcancel', () => { sw = null; });
   panel.addEventListener('touchend', e => {
     if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, slow = e.timeStamp - sw.at > 700; sw = null;
