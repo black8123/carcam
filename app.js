@@ -835,7 +835,6 @@
     d.stops.slice(0, -1).filter(s => !s.slept).forEach(s => via.push(ll(s)));
     return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + ll(d.from) + '&destination=' + ll(d.last) + (via.length ? '&waypoints=' + encodeURIComponent(via.slice(0, 9).join('|')) : '');
   }
-  const tl = (t, a, b, big) => `<li><time>${t}</time><div><p class="${big ? 'big' : ''}">${a}</p>${b ? `<p class="meta">${b}</p>` : ''}</div></li>`;
   const spotBtn = s => `<button class="link" data-act="open" data-id="${esc(s.id)}">${esc(s.name)}</button>`;
   // 旅程の中の場所。押すと地図をそこへ動かして吹き出しを開く。k は出発・到着、または出来事の番号
   const goBtn = (d, k, text) => `<button type="button" class="link" data-act="goto" data-d="${d.index}" data-k="${k}">${text}</button>`;
@@ -869,19 +868,30 @@
   const folded = new Set(); // 折りたたんだ日。宿を変えても保ち、新しい旅程では全部開く
   function dayHtml(d) {
     const c = DAYC[d.index % DAYC.length], n = d.night, night = d.off + d.ship; // 宿に泊まる日
-    let h = tl(clock(plan.req.departMin), goBtn(d, 'from', esc(d.from.name)) + 'を出発', '', true);
+    // 乗換案内のように、場所を1本の縦線でつなぐ。場所の行（着く時刻と出る時刻）の間に、走る時間・距離・高速道路の行をはさむ
+    const segKm = t => { let k = 0, s = 0; for (const l of d.legs) { if (t < s + l.min - .01) { const p = l.pts.filter(p => p.t <= t - s).pop(); return k + (p ? p.d : 0); } s += l.min; k += l.km; } return k; };
+    let h = '', at = 0, tolls = [], row = null;
+    const flush = goes => { if (!row) return; const { from, to, came, cls, mark, html, sub, plain } = row; row = null;
+      const time = plain ? plain : to == null ? clock(from) + (came ? '着' : '') : `${clock(from)}${came ? '着' : goes ? '〜' : ''}<br>${goes ? '' : '〜'}${clock(to)}${goes ? '発' : ''}`;
+      h += `<li class="stop"><time>${time}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}</div></li>`; };
+    const drive = t => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(true); at = t;
+      h += `<li class="go"><span class="circ">${dur(Math.max(5, m)).replace('時間', '時間<br>')}</span><span class="ln"></span><div><p>車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
+    const stop = (t, r) => { const came = drive(t); flush(false); row = { ...r, came }; };
+    row = { from: plan.req.departMin, plain: clock(plan.req.departMin), cls: '', mark: '発', html: goBtn(d, 'from', esc(d.from.name)), sub: '' };
     d.events.forEach((e, k) => {
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) h += tl(e.stop.bath ? '' : clock(e.clock), (e.stop.bath ? '入浴: ' : e.stop.via ? '経由: ' : '') + goBtn(d, k, esc(e.name)), (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d), true);
-      if (e.type === 'ferry') h += tl(clock(e.clock), '船: ' + goBtn(d, k, esc(e.ship.name || 'フェリー')), `約${dur(e.stay)}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。`);
-      if (e.type === 'toll') h += tl(clock(e.clock), (e.toll.k === 'L' ? '有料道路: ' : '高速: ') + goBtn(d, k, esc(e.toll.name || '高速道路')), `<b>約${e.toll.yen.toLocaleString()}円</b>（${Math.round(e.toll.km)}km）`);
-      if (e.type === 'lunch') h += tl(clock(e.clock), '昼食', dur(e.stay) + (e.place ? `（${esc(e.place)}の周辺で）` : ''), true);
-      if (e.type === 'rest') h += tl(clock(e.clock), '休憩: ' + spotBtn(e.spot), KINDS[e.spot.kind].n);
-      if (e.type === 'charge') { const x = e.charge; h += x.station ? tl(clock(e.clock), '充電: ' + goBtn(d, k, esc(x.station.name)), `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}、約${dur(x.min)}`) : tl(clock(e.clock), goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>`); }
+      const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { plain: `${clock(e.clock)}<br>〜${clock(e.clock + e.stay)}` };
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '湯' : '', html: (e.stop.bath ? '入浴: ' : e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
+      if (e.type === 'ferry') stop(e.t, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${dur(e.stay)}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。` });
+      if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
+      if (e.type === 'lunch') stop(e.t, { ...range, cls: 'eat', mark: '食', html: '昼食', sub: dur(e.stay) + (e.place ? `（${esc(e.place)}の周辺で）` : '') });
+      if (e.type === 'rest') stop(e.t, { ...range, cls: 'rest', mark: '休', html: spotBtn(e.spot), sub: `${KINDS[e.spot.kind].n}で休憩　${dur(e.stay)}` });
+      if (e.type === 'charge') { const x = e.charge; stop(e.t, x.station ? { ...range, cls: 'plug', mark: '電', html: goBtn(d, k, esc(x.station.name)), sub: `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}、約${dur(x.min)}` } : { plain: clock(e.clock), cls: 'plug', mark: '電', html: goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), sub: `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>` }); }
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      h += tl(clock(d.arriveClock), '宿泊: ' + (s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}`, true);
-    } else h += tl(clock(d.arriveClock), goBtn(d, 'last', esc(d.last.name)) + 'に到着', '', true);
+      stop(d.min, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}` });
+    } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
+    flush(false);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
     const low = d.socEnd < plan.req.car.reserve - .5, left = n ? d.morning : d.socEnd;
     const alts = n ? P.alternatives(plan.cands, plan.chosen, d.last.night, plan.total, plan.req.date, night) : [];
