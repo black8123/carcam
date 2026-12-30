@@ -15,6 +15,7 @@
     auto: { n: 'オートキャンプ場', rule: '車を横付けできる区画があるキャンプ場。営業期間と予約を確認。' },
     camp: { n: 'キャンプ場', rule: '車の乗り入れや車中泊の可否は施設ごとに違うため、予約時に確認。' },
     other: { n: 'その他の車中泊できる場所', s: 'その他', rule: '温泉や道の駅などが、車中泊を公式に受け付けている場所。予約と料金は変わることがあるので、行く前に公式サイトで確認。' },
+    hotel: { n: '有名・高級ホテル', s: 'ホテル', rule: '有名なホテルと、2名1室で1泊5万円以上がおおよその目安の高級な宿。料金は日によって大きく変わるので、公式サイトで確認。' },
     parking: { n: '駐車場（自分で追加）', rule: '自分で追加した場所。' }, // 今は選べない。以前に追加した場所があるときだけ使う
     michi: { n: '道の駅', rule: '' },
     sapa: { n: 'SA・PA', rule: '高速道路の休憩施設。仮眠のみ。' },
@@ -70,13 +71,13 @@
   const RV = window.RVPARKS || { spots: [], old: {}, stop: [] };
   // 手で足したキャンプ場（data/camps.js）。OpenStreetMap に後から同じ名前で登録されたら、そちらを使う
   const CAMPS = window.CAMPS || { spots: [], guide: {}, rename: {} }, osmCamps = D.spots.filter(a => a[1] === 'auto' || a[1] === 'camp'), addCamps = CAMPS.spots.filter(c => !osmCamps.some(a => a[2] === c[2] && Math.abs(a[4] - c[4]) < .03 && Math.abs(a[5] - c[5]) < .03));
-  const base = D.spots.filter(a => !RV.stop.includes(a[0])).map(a => { const r = CAMPS.rename[a[0]]; return r ? [a[0], r[1], r[0], ...a.slice(3)] : a; }).concat((window.LAWSON || { spots: [] }).spots, RV.spots, (window.OTHERS || { spots: [] }).spots, addCamps).map(a => ({ id: a[0], kind: a[1], name: a[2], pref: a[3], lat: a[4], lon: a[5], f: a[6], url: a[7], tel: a[8], cap: a[9] || '', about: !!a[10], open: a[11], note: a[12] })); // open: 開いている月。手で足したキャンプ場だけにある
+  const base = D.spots.filter(a => !RV.stop.includes(a[0])).map(a => { const r = CAMPS.rename[a[0]]; return r ? [a[0], r[1], r[0], ...a.slice(3)] : a; }).concat((window.LAWSON || { spots: [] }).spots, RV.spots, (window.OTHERS || { spots: [] }).spots, (window.HOTELS || { spots: [] }).spots, addCamps).map(a => ({ id: a[0], kind: a[1], name: a[2], pref: a[3], lat: a[4], lon: a[5], f: a[6], url: a[7], tel: a[8], cap: a[9] || '', about: !!a[10], open: a[11], note: a[12] })); // open: 開いている月。手で足したキャンプ場だけにある
   base.forEach(s => { const m = (CAMPS.season || {})[s.id], u = (CAMPS.site || {})[s.id]; if (m) s.open = m; if (u) { s.url = u; if (window.SITES) window.SITES[s.id] = u; } }); // 公式サイトで確かめた営業月とサイト
   // 定休日。「水曜・木曜休み」「土曜だけ」の一言から、休みの曜日を読む
   base.forEach(s => { const w = (CAMPS.week || {})[s.id]; if (w) s.cap = [s.cap, w].filter(Boolean).join('・'); const only = /([日月火水木金土])曜だけ/.exec(s.cap), m = /((?:[日月火水木金土]曜・?)+)(?:定休|休み)/.exec(s.cap), n = [...'日月火水木金土']; if (only) s.wk = n.map((x, i) => i).filter(i => n[i] !== only[1]); else if (m) s.wk = n.map((x, i) => i).filter(i => m[1].includes(n[i] + '曜')); });
   base.forEach(s => { if (s.kind === 'rv') { const o = RV.old[s.id]; s.kind = 'rv' + (o ? o[0] : 0); if (o) { s.cap = o[1]; s.url = o[2]; if (window.SITES) window.SITES[s.id] = o[2]; } } });
   const data = {
-    onsen: D.onsen.filter(a => !/廃業|閉店|閉館|閉鎖|休業|休館|病院|小学校/.test(a[0]) && !(/福祉|老福|介護|(?<!寿)老人|高齢者|ライフケア/.test(a[0]) && !/温泉|の湯/.test(a[0]))).map(a => ({ name: a[0], lat: a[1], lon: a[2] })),
+    onsen: D.onsen.filter(a => !/廃業|閉店|閉館|閉鎖|休業|休館|病院|小学校/.test(a[0]) && !/^堺浜楽天温泉/.test(a[0]) && !(/福祉|老福|介護|(?<!寿)老人|高齢者|ライフケア/.test(a[0]) && !/温泉|の湯/.test(a[0]))).map(a => ({ name: a[0], lat: a[1], lon: a[2] })),
     ev: D.ev.map((a, i) => ({ id: 'e' + i, name: a[0], lat: a[1], lon: a[2], type: a[3], kw: a[4] })).filter(e => e.type !== 'tesla'), // テスラ専用は使えないので出さない
     restSpots: base.filter(s => s.kind === 'michi' || s.kind === 'sapa'), spots: base
   };
@@ -453,7 +454,7 @@
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
-  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'subaru', 'other', 'parking'], on); }; // ここのボタンは、泊まる場所の全部に効く
+  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'subaru', 'other', 'hotel', 'parking'], on); }; // ここのボタンは、泊まる場所の全部に効く
   drawKinds();
   // SA・PA（仮眠だけ）とスバルのお店は、地図と一覧に出すだけで、宿の候補（planKinds）には入れない
   const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa' && k !== 'subaru')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
@@ -470,7 +471,7 @@
   const stale = () => { if (plan) say('旅程を作り直すには「旅程を作成」を押してください。'); };
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
-  function addDest(p) { const d = copy(p); if (/^(rv|conv|auto|camp|other|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
+  function addDest(p) { const d = copy(p); if (/^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
   $('startReset').onclick = () => setStart(home);
   $('startInput').addEventListener('focus', () => $('startInput').select());
   $('startInput').addEventListener('blur', () => { if (!$('startInput').value.trim() && start) $('startInput').value = start.name; });
@@ -869,7 +870,7 @@
   const seasonTag = (s, i) => (restText(s, i) ? `<br><span class="ask">${restText(s, i)}</span>` : '') + monthTag(s, i);
   const monthTag = (s, i) => { const v = P.season(s, monthOf(i)); return v === 'ask' ? '<br><span class="ask">冬の営業は未確認</span>' : v === 'closed' ? '<br><span class="ask">この月は休みの予定</span>' : v === 'ok' && (monthOf(i) === 12 || monthOf(i) <= 3) ? '<br>この月の営業を確認済み' : ''; };
   // 宿が足りないとき、足せばよい種類をまとめて選んで作り直すボタン
-  const kindNames = l => [l.some(isRv) && 'RVパークの全規模', l.includes('conv') && 'コンビニ', l.includes('auto') && 'オートキャンプ場', l.includes('camp') && 'キャンプ場', l.includes('other') && 'その他', l.includes('michi') && '道の駅'].filter(Boolean).join('・');
+  const kindNames = l => [l.some(isRv) && 'RVパークの全規模', l.includes('conv') && 'コンビニ', l.includes('auto') && 'オートキャンプ場', l.includes('camp') && 'キャンプ場', l.includes('other') && 'その他', l.includes('hotel') && 'ホテル', l.includes('michi') && '道の駅'].filter(Boolean).join('・');
   const fixBtn = l => l && l.length ? `<button type="button" data-act="widen" data-k="${l.join(' ')}">${kindNames(l)}も含めて作り直す</button>` : '';
   const overHtml = p => {
     const bad = p.days.filter(d => d.min > p.req.maxMin * 1.2); if (!bad.length) return '';
@@ -878,7 +879,7 @@
   };
   const spareHtml = d => { const o = spares.find(x => x.day === d.index); return !o ? '' : `<details class="sights spare" data-d="${d.index}" ${spareShut.has(d.index) ? '' : 'open'}><summary>時間に余裕があります（約${dur(Math.floor(o.free / 30) * 30)}）</summary><p>この日に寄れる名所です。見学は1か所60分で計算します。</p><ul>${o.list.map(x => `<li><button type="button" class="pick" data-act="sight" data-s="${x.spot.i}"><span><b>${esc(x.spot.name)}</b><small>${x.spot.kind}・移動が約${Math.max(5, Math.round(x.extra / 5) * 5)}分増える</small></span></button><button type="button" class="add" data-act="spare" data-s="${x.spot.i}" data-d="${d.index}" data-at="${bathSlot(d.index).cur < 0 ? x.at : Math.min(x.at, bathSlot(d.index).cur)}" aria-label="${esc(x.spot.name)}を経由地に追加">＋ 追加</button></li>`).join('')}</ul></details>`; };
   // 宿の近くの入浴施設の候補。名所の候補と同じく、カーソルを合わせると地図に名前、押すと詳しい吹き出し
-  const bathsHtml = d => !d.night || !d.onsen.length ? '' : `<details class="sights baths" data-d="${d.index}" ${bathShut.has(d.index) ? '' : 'open'}><summary>近くの入浴場所の候補（${d.onsen.length}件）</summary><p>${esc(d.night.spot.name)}からの直線距離です。選ぶと、その日の最後の入浴として旅程に入ります。入浴の時間は、到着時刻などの計算に含めません。</p><ul>${d.onsen.map(o => ({ ...o, on: d.stops.some(s => s.bath && samePt(s, o.x)) })).map(o => `<li class="${o.on ? 'on' : ''}"><button type="button" class="pick" data-act="bath" data-n="${esc(o.x.name)}" data-la="${o.x.lat}" data-lo="${o.x.lon}" data-lat="${o.x.lat}" data-lon="${o.x.lon}" data-id="${esc(d.night.spot.id)}"><span><b>${esc(o.x.name)}</b><small>宿から約${o.d.toFixed(1)}km</small></span></button><button type="button" class="add" data-act="bathPick" data-d="${d.index}" aria-pressed="${o.on}" aria-label="${esc(o.x.name)}を${o.on ? '旅程から外す' : '旅程に入れる'}"${o.on ? '' : ` data-n="${esc(o.x.name)}" data-la="${o.x.lat}" data-lo="${o.x.lon}"`}>${o.on ? '✓ 選択中' : '選択'}</button></li>`).join('')}</ul></details>`;
+  const bathsHtml = d => !d.night || !d.onsen.length || (d.night.spot.kind === 'hotel' && !d.stops.some(s => s.bath)) ? '' : `<details class="sights baths" data-d="${d.index}" ${bathShut.has(d.index) ? '' : 'open'}><summary>近くの入浴場所の候補（${d.onsen.length}件）</summary><p>${esc(d.night.spot.name)}からの直線距離です。選ぶと、その日の最後の入浴として旅程に入ります。入浴の時間は、到着時刻などの計算に含めません。</p><ul>${d.onsen.map(o => ({ ...o, on: d.stops.some(s => s.bath && samePt(s, o.x)) })).map(o => `<li class="${o.on ? 'on' : ''}"><button type="button" class="pick" data-act="bath" data-n="${esc(o.x.name)}" data-la="${o.x.lat}" data-lo="${o.x.lon}" data-lat="${o.x.lat}" data-lon="${o.x.lon}" data-id="${esc(d.night.spot.id)}"><span><b>${esc(o.x.name)}</b><small>宿から約${o.d.toFixed(1)}km</small></span></button><button type="button" class="add" data-act="bathPick" data-d="${d.index}" aria-pressed="${o.on}" aria-label="${esc(o.x.name)}を${o.on ? '旅程から外す' : '旅程に入れる'}"${o.on ? '' : ` data-n="${esc(o.x.name)}" data-la="${o.x.lat}" data-lo="${o.x.lon}"`}>${o.on ? '✓ 選択中' : '選択'}</button></li>`).join('')}</ul></details>`;
   const bathShut = new Set(), spareShut = new Set(); // 入浴場所の候補と、時間に余裕のある日の候補をたたんだ日
   $('planOut').addEventListener('toggle', e => { const x = e.target, how = x.open ? 'delete' : 'add'; if (!x.isConnected) return; if (x.matches('.baths')) bathShut[how](+x.dataset.d); if (x.matches('.spare')) spareShut[how](+x.dataset.d); if (x.matches('.nearby')) nearShut[how](x.dataset.k); }, true);
   const folded = new Set(); // 折りたたんだ日。宿を変えても保ち、新しい旅程では全部開く
@@ -911,7 +912,7 @@
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
     const low = d.socEnd < plan.req.car.reserve - .5, left = n ? d.morning : d.socEnd;
     const alts = n ? P.alternatives(plan.cands, plan.chosen, d.last.night, plan.total, plan.req.date, night) : [];
-    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${n ? `<wbr>（エアコンで約${pct(d.acPct)}使用）` : ''}<em class="bar"><i class="${low ? 'low' : ''}" style="width:${Math.max(0, left)}%"></i>${n ? `<i class="ac" style="width:${Math.max(0, Math.min(d.acPct, d.socEnd))}%"></i>` : ''}</em></i></span></button></h3><div class="daybody">
+    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${n && d.acPct ? `<wbr>（エアコンで約${pct(d.acPct)}使用）` : ''}<em class="bar"><i class="${low ? 'low' : ''}" style="width:${Math.max(0, left)}%"></i>${n ? `<i class="ac" style="width:${Math.max(0, Math.min(d.acPct, d.socEnd))}%"></i>` : ''}</em></i></span></button></h3><div class="daybody">
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
       <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${spareHtml(d)}
       <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a></div>
@@ -1136,7 +1137,7 @@
 
   /* ---- 自分のスポット ---- */
   let sPos = null;
-  $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'michi', 'other']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
+  $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'michi', 'other', 'hotel']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
   const setSPos = p => { sPos = p; $('sPos').textContent = p ? '位置: ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) : '地図をクリックして登録することもできます。'; };
   const resolveS = combo($('sPlace'), p => { $('sPlace').value = p.name; setSPos(p); });
   $('sPlace').addEventListener('input', () => setSPos(null));

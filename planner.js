@@ -161,7 +161,7 @@
   // 泊まる夜がかかる月
   function nightMonths(date, nights) { const [y, m, d] = String(date).split('-').map(Number), out = new Set(); for (let i = 0; i < nights; i++) out.add(new Date(y, m - 1, d + i).getMonth() + 1); return [...out]; }
 
-  const KIND_COST = { rv1: 0, rv2: 1, rv0: 2, rv3: 3, conv: 3, other: 3, parking: 4, auto: 6, camp: 16, michi: 34 };
+  const KIND_COST = { rv1: 0, rv2: 1, rv0: 2, rv3: 3, conv: 3, other: 3, parking: 4, auto: 6, camp: 16, michi: 34, hotel: 60 }; // ホテルは高いので、ほかの種類も選んでいるときは後回し
   function baseCost(c, o) {
     return KIND_COST[c.spot.kind] + c.off * 1.6 - (c.spot.url ? 3 : 0) - (o.favs.has(c.spot.id) ? 18 : 0)
       - (o.onsen && c.onsen ? 9 : 0) + (c.beforeDest ? 5 : 0)
@@ -303,9 +303,9 @@
   }
 
   /* 目的地にそのまま泊まるときの宿。登録済みの施設ならその情報を、なければ目的地の名前と位置を使う */
-  const LODGE = /^(rv|conv|auto|camp|other|parking|michi)/;
+  const LODGE = /^(rv|conv|auto|camp|other|hotel|parking|michi)/; // ホテルは街なかに多いので、ほぼ同じ位置のときだけ
   function lodge(d, spots) {
-    const s = spots.filter(s => LODGE.test(s.kind) && Math.abs(s.lat - d.lat) < .003 && Math.abs(s.lon - d.lon) < .004).map(s => ({ s, d: km(s.lat, s.lon, d.lat, d.lon) })).filter(x => x.d < .25).sort((a, b) => a.d - b.d)[0];
+    const s = spots.filter(s => LODGE.test(s.kind) && Math.abs(s.lat - d.lat) < .003 && Math.abs(s.lon - d.lon) < .004).map(s => ({ s, d: km(s.lat, s.lon, d.lat, d.lon) })).filter(x => x.d < (x.s.kind === 'hotel' ? .03 : .25)).sort((a, b) => a.d - b.d)[0];
     return s ? s.s : { id: 'dest:' + d.lat + ',' + d.lon, dest: true, kind: 'dest', name: d.name, pref: '', lat: d.lat, lon: d.lon, f: '', cap: '' };
   }
   // 泊まる目的地。日帰りのときと、片道の最後の目的地（そこで旅が終わる）は除く
@@ -364,7 +364,7 @@
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
       day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin }); } });
       const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = lunchAt(order(ev.slice()), req.departMin, day.min, home);
-      const run = () => { const stops = lunch ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, req.car, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0)); }; let e = run();
+      const run = () => { const stops = lunch ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, night && night.spot.kind === 'hotel' ? { ...req.car, acHours: 0 } : req.car, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0)); }; let e = run();
       // 充電の分だけ時刻がずれるので、昼食の所を選び直す。変わったら、充電器の開いている時間も確かめ直す
       const again = lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.min }))]), req.departMin, day.min, home);
       if ((again && again.t) !== (lunch && lunch.t)) { lunch = again; e = run(); } else lunch = again;
