@@ -968,9 +968,13 @@
   let festPref = '';
   const FESTPREFS = ['奈良県', '京都府', '大阪府', '滋賀県', '和歌山県', '三重県']; // 情報がまだない県も、タブはいつも出す（本人の希望）
   const TAGPIC = { 行事: '<path d="M4 5c5 1.5 11 1.5 16 0M6 9.5h12M8 6v14M16 6v14"/>', 展覧会: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="m4 16 5-5 4 4 3-2.5 4 3.5"/><circle cx="15.5" cy="9" r="1.2"/>', 夜: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>', 自然: '<path d="M5 19c0-9 5-14 15-14 0 10-5 14-12 14M5 20c2-5 5-8 9-9.5"/>', 体験: '<path d="M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3"/>', グルメ: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2.5 1-4 4-4 7.5V13h4"/>', その他: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>' };
-  const drawFestTabs = () => document.querySelectorAll('#festTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fp === festPref)));
+  // 県のタブは横に流す（本人の希望）。続きがある側の端をぼかし、選んだタブは見える所へ寄せる
+  const tabEdge = () => { const t = $('festTabs'); if (!t) return; t.classList.toggle('l', t.scrollLeft > 2); t.classList.toggle('r', t.scrollLeft + t.clientWidth < t.scrollWidth - 2); };
+  const tabSeen = () => { const t = $('festTabs'), b = t && t.querySelector('[aria-pressed=true]'); if (b && t.clientWidth) { const l = b.offsetLeft - t.offsetLeft, g = 24; if (l < t.scrollLeft + g) t.scrollLeft = l - g; else if (l + b.offsetWidth > t.scrollLeft + t.clientWidth - g) t.scrollLeft = l + b.offsetWidth - t.clientWidth + g; } tabEdge(); };
+  const tabFirst = () => { const t = $('festTabs'); if (t && t.clientWidth && !t.seen) { t.seen = true; tabSeen(); } else tabEdge(); }; // 寄せるのは最初に見えたときだけ。手で動かした位置は変えない
+  const drawFestTabs = () => document.querySelectorAll('#festTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fp === festPref))) || tabSeen();
   // 何も選んでいないときと、選んだ県に情報がないときの案内
-  const festHint = () => { const h = $('festHint'); if (!h) return; const now = iso(new Date()), t = festPref && !fests.some(e => e.pref === festPref && e.dates.some(d => d >= now)) ? `${festPref}のイベントの情報は、まだありません。` : $('findKinds').querySelector('[value^=ed]:checked, [value^=et]:checked') ? '' : '県のタブか日付を押すと、地図と一覧に出ます。'; h.textContent = t; h.hidden = !t; };
+  const festHint = () => { const h = $('festHint'); if (!h) return; const now = iso(new Date()), t = festPref && !fests.some(e => e.pref === festPref && e.dates.some(d => d >= now)) ? `${festPref}のイベントの情報は、まだありません。` : $('findKinds').querySelector('[value^=ed]:checked, [value^=et]:checked') ? '' : '県のタブか日付を押すと、地図と一覧に出ます。'; h.textContent = t; h.hidden = !t; tabFirst(); };
   // イベントは日付と種類で選ぶ。片方だけ選んだときは、もう片方はすべてとみなす
   function festKinds(on) {
     const now = iso(new Date()), days = [...new Set(fests.flatMap(e => e.dates))].filter(d => d >= now).sort(), n = {}; fests.forEach(e => { n[e.tag] = (n[e.tag] || 0) + 1; });
@@ -986,6 +990,14 @@
     const fp = ws.length ? pf : festPref || pf; // 名前で探すときは、隠れているタブを使わない
     return fests.filter(e => (!fp || e.pref === fp) && e.dates.some(d => d >= now && (ws.length || !ds.length || ds.includes(d))) && (ws.length ? hitRank(e, ws) < 9 : !ts.length || ts.includes(e.tag)));
   }
+  // マウスでもタブの列をつかんで動かせる。動かしたあとの「押した」は無視する。指は画面の標準の動きに任せる
+  { const k = $('findKinds'); let x0 = 0, s0 = 0, held = null, moved = false;
+    k.addEventListener('scroll', e => { if (e.target.id === 'festTabs') tabEdge(); }, true);
+    k.addEventListener('pointerdown', e => { moved = false; const t = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('#festTabs'); if (t) { held = t; x0 = e.clientX; s0 = t.scrollLeft; } });
+    addEventListener('pointermove', e => { if (!held) return; if (!(e.buttons & 1)) { held = null; return; } const d = e.clientX - x0; if (Math.abs(d) > 5) moved = true; if (moved) held.scrollLeft = s0 - d; });
+    addEventListener('pointerup', () => { held = null; });
+    k.addEventListener('click', e => { if (moved && e.target.closest('#festTabs')) { e.preventDefault(); e.stopImmediatePropagation(); } moved = false; }, true);
+    new ResizeObserver(tabFirst).observe(k); }
   $('findKinds').onclick = e => {
     const b = e.target.closest('[data-fp]'); if (!b) { if (pickAll(e)) { drawEv(); refind(); } return; }
     // 日付も種類も選んでいなければ、全部の日付を選んで、その県のイベントをすぐ出す
