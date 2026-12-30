@@ -260,7 +260,9 @@
       const reach = Math.max(d, Math.min(total, d + (soc - car.reserve) / perKm));
       const ok = m => m.d >= d + (charges.length ? 20 : 0) && m.d <= reach && soc - (m.d - d) * perKm <= 72 && open(m);
       const best = list => list.filter(ok).sort((a, b) => score(b) - score(a))[0];
-      const fit = best(known) || best(guess), at = fit ? fit.d : reach;
+      // 選ぶ順番（本人の希望）: ディーラー以外の急速 → スバルのお店 → ほかのディーラー → 種類の分からない充電器。電池が多すぎて少ししか入らない所は後回し
+      const rank = s => s.type !== 'chademo' ? 3 : s.sb ? 1 : s.dl ? 2 : 0, room = m => 80 - (soc - (m.d - d) * perKm) >= Math.min(lack, 12) - .01;
+      const fit = [0, 1, 2, 3].reduce((f, r) => f || best(known.filter(m => rank(m.spot) === r && room(m))), null) || best(known) || best(guess), at = fit ? fit.d : reach;
       const from = soc - (at - d) * perKm, to = Math.max(from, Math.min(80, from + gain(fit && fit.spot), from + lack)), kwh = (to - from) / 100 * car.batteryKwh;
       if (kwh < 1) break;
       charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / rate(fit && fit.spot) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), pos: pointAt(legs, at) });

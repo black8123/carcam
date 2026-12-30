@@ -1,7 +1,7 @@
 :root {
   --sign: #125a43; --sign-deep: #0c4131; --moon: #f6c544; --ink: #1c2622; --sub: #56635d;
   --line: #d5ddd8; --bg: #fff; --soft: #eff4f1; --warn: #a63a12; --warn-bg: #fdf0e8;
-  --rv: #14804f; --conv: #6a3fb5; --auto: #c4500a; --camp: #8a6a00; --michi: #1b5fc1; --parking: #8b2fa0; --sapa: #66716c; --ev: #0a7d95; --sight: #b3246b; --bath: #0b6fb3; --fest: #1f3a93;
+  --rv: #14804f; --conv: #6a3fb5; --auto: #c4500a; --camp: #8a6a00; --michi: #1b5fc1; --parking: #8b2fa0; --sapa: #66716c; --subaru: #002b5c; --ev: #0a7d95; --sight: #b3246b; --bath: #0b6fb3; --fest: #1f3a93;
   font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); font-size: 15px; line-height: 1.6;
 }
 * { box-sizing: border-box; }
@@ -215,3 +215,4 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 @media (forced-colors: active) { .pick { border-color: ButtonText; } .pick:has(:checked) { border-color: Highlight; outline: 2px solid Highlight; } }
 .leaflet-tooltip.peek { padding: 6px 10px; border: 2px solid #d6281f; border-radius: 8px; color: #1c2622; font-size: 14px; line-height: 1.4; white-space: normal; width: max-content; max-width: 270px; box-shadow: 0 2px 8px #0005; } .peek b, .peek span { display: block; } .peek span { font-size: 12px; color: #4b5a53; } .peek::before { display: none; }
 .pick.sat { color: #1558b8; } .pick.sun { color: #c3261c; } .tagpic { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--fest); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bolt { width: 24px; height: 24px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; background: var(--subaru); color: #ffd84a; font-size: 13px; line-height: 20px; text-align: center; box-shadow: 0 1px 4px #0007; } .bolt.fav { border-color: #ffc21a; }

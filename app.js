@@ -17,6 +17,7 @@
     parking: { n: '駐車場（自分で追加）', rule: '自分で追加した場所。' }, // 今は選べない。以前に追加した場所があるときだけ使う
     michi: { n: '道の駅', rule: '' },
     sapa: { n: 'SA・PA', rule: '高速道路の休憩施設。仮眠のみ。' },
+    subaru: { n: 'スバルのお店', rule: '' }, // 泊まる場所ではない。「スポット検索」だけに出す
     // 観光名所の区分。k は data/sights.js の種類
     v1: { n: '自然・景勝地', k: '景勝地 滝 岬 峡谷 湖 砂丘 海岸 洞窟 湿原 高原', rule: '' },
     v2: { n: '世界遺産', k: '世界遺産', rule: '' },
@@ -90,15 +91,24 @@
   });
   // 充電網の公式一覧（data/emp.js）。ほかの資料の同じ場所は、こちらに置き換える
   const EMP = window.EMP || { at: '', hours: [], list: [] }, near = new Map(), cell = (a, b) => Math.floor(a * 100) + ',' + Math.floor(b * 100), mix = t => t.split(' ').map(x => x.replace('x', 'kW×')).join('・');
-  const emp = EMP.list.map((a, i) => ({ id: 'p' + i, name: a[0], lat: a[1], lon: a[2], type: a[4] ? 'chademo' : 'ac', kw: a[3] || parseFloat(a[5]), quick: a[4], slow: a[5], hours: EMP.hours[a[6]] || '', rough: !!(a[7] & 1), hw: !!(a[7] & 2), src: 'p' }));
+  const emp = EMP.list.map((a, i) => ({ id: 'p' + i, name: a[0], lat: a[1], lon: a[2], type: a[4] ? 'chademo' : 'ac', kw: a[3] || parseFloat(a[5]), quick: a[4], slow: a[5], hours: EMP.hours[a[6]] || '', rough: !!(a[7] & 1), hw: !!(a[7] & 2), dl: !!(a[7] & 4), src: 'p' }));
   emp.forEach(e => { const k = cell(e.lat, e.lon); if (!near.has(k)) near.set(k, []); near.get(k).push(e); });
   data.ev = data.ev.filter(o => {
     let hit = null; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) (near.get(cell(o.lat + i / 100, o.lon + j / 100)) || []).forEach(e => { if (P.km(o.lat, o.lon, e.lat, e.lon) < (o.src === 'a' || o.src === 'm' || e.rough ? .4 : .2) && !(o.type === 'chademo' && e.type === 'ac')) hit = hit && hit.type === 'chademo' ? hit : e; });
     if (hit && o.src === 'a') Object.assign(hit, { url: o.url, info: o.info }); return !hit;
   }).concat(emp);
+  // スバル以外の自動車ディーラー。公式一覧は分類（dl）で、ほかの資料は名前で見分ける
+  const DEALER = /日産|トヨタ|トヨペット|ネッツ|カローラ|レクサス|ホンダ|Honda|三菱自動車|スズキ|マツダ|ダイハツ|BMW|メルセデス|ベンツ|アウディ|Audi|ポルシェ|Porsche|フォルクスワーゲン|Volkswagen|ボルボ|Volvo|BYD|ヒョンデ|Hyundai|ジャガー|プジョー|Jeep/i;
+  data.ev.forEach(e => { if (e.src !== 'p' && e.src !== 'm') e.dl = DEALER.test(e.name); });
+  // スバルのお店（data/subaru.js）。充電器があると発表された店は、充電器としても使う
+  const SUB = (window.SUBARU || { list: [] }).list.map(a => ({ id: 'sb:' + a[0] + '|' + a[2], kind: 'subaru', sub: 'スバルのお店', name: a[0], pref: a[1], lat: a[2], lon: a[3], url: a[4], qc: a[5], hours: a[6], memo2: a[7], from: a[8], rough: a[9] === 1, osm: a[9] === 2, cap: a[5] ? '急速充電' + (a[5] > 0 ? ' ' + a[5] + 'kW' : 'あり') : '' }));
+  data.ev = data.ev.concat(SUB.filter(s => s.qc).map(s => ({ id: 'q' + s.id, name: s.name, lat: s.lat, lon: s.lon, type: 'chademo', sb: true, kw: Math.max(s.qc, 0), hours: s.hours, src: 'a', info: (s.hours ? '利用時間 ' + s.hours + '。' : '') + s.memo2 + (s.rough ? '位置はおおよそです。' : ''), url: s.from })));
+  // 「スバル以外のディーラーを除く」の間は、地図にも旅程の充電にも出さない
+  const evAll = data.ev, evMine = evAll.filter(e => !e.dl);
+  Object.defineProperty(data, 'ev', { get: () => evIn('evdl').checked ? evMine : evAll });
   // 観光名所。宿の候補には混ぜず、「スポット検索」だけに出す
   const seeOf = {}; SEES.forEach(v => KINDS[v].k.split(' ').forEach(k => { seeOf[k] = v; }));
-  const places = (window.SIGHTS || []).map((a, i) => ({ id: 's:' + a[0] + '|' + a[2], sight: i, kind: seeOf[a[1]] || 'v8', sub: a[1], wh: a[6] === 1, name: a[0], pref: a[5] || '', lat: a[2], lon: a[3] }));
+  const places = (window.SIGHTS || []).map((a, i) => ({ id: 's:' + a[0] + '|' + a[2], sight: i, kind: seeOf[a[1]] || 'v8', sub: a[1], wh: a[6] === 1, name: a[0], pref: a[5] || '', lat: a[2], lon: a[3] })).concat(SUB); // 名所の番号（sight）は並び順なので、お店は後ろに足す
   const byId = new Map();
   function refreshSpots() { data.spots = base.concat(store.custom); byId.clear(); data.spots.concat(places).forEach(s => byId.set(s.id, s)); }
   refreshSpots();
@@ -117,7 +127,7 @@
   // 種類のチェック欄。RVパークは規模もコンビニも1つの枠にまとめる
   const ALLBTN = '<button type="button" class="link" data-all="1">すべて選ぶ</button><button type="button" class="link" data-all="">すべて外す</button>';
   // 押したボタンのある枠の中だけを、まとめて選ぶ・外す
-  const pickAll = e => { const b = e.target.closest('[data-all]'); if (b) (b.closest('.kgroup, fieldset') || b.closest('#findKinds')).querySelectorAll('input').forEach(x => { x.checked = !!b.dataset.all; }); return !!b; };
+  const pickAll = e => { const b = e.target.closest('[data-all]'); if (b) (b.closest('.kgroup, fieldset') || b.closest('#findKinds')).querySelectorAll('input:not([value=evdl])').forEach(x => { x.checked = !!b.dataset.all; }); return !!b; };
   // 最初は何も選んでいない。on は、描き直しても残す選択
   const kindChecks = (l, on) => {
     const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDS[k].s || KINDS[k].n}</label>`;
@@ -134,7 +144,7 @@
   // 充電器の出力もつまみで選ぶ。選択は隠したチェックに持たせるので、「すべて選ぶ」や次に開いたときの復元はほかの種類と同じに働く
   const EVS = ['ev150', 'ev90', 'ev50', 'ev30', 'ev0'], EVTEXT = ['出さない', '150kW以上', '90kW以上', '50kW以上', '出力が分かる急速の全部', '種類や出力が不明の所も含む'];
   const evKind = e => e.type === 'ac' ? 'evac' : e.type !== 'chademo' || !e.kw ? 'ev0' : e.kw >= 150 ? 'ev150' : e.kw >= 90 ? 'ev90' : e.kw >= 50 ? 'ev50' : 'ev30';
-  $('evPick').innerHTML = `<div class="evrow"><p class="rvtop"><span aria-live="polite"></span></p><div class="rvslide evslide"><div class="rvticks" aria-hidden="true">${['なし', '150', '90', '50', '30', '不明'].map((n, i) => `<span data-lv="${i}">${n}${+n ? '<small>kW</small>' : ''}</span>`).join('')}</div><input type="range" class="rvrange evrange" min="0" max="5" step="1" value="0" aria-label="急速充電器の出力"></div></div><div hidden>${EVS.map(k => `<input type="checkbox" value="${k}">`).join('')}</div><div class="checks"><label class="pick" style="--c:var(--ev)"><input type="checkbox" value="evac"><i class="dot evac"></i>普通充電（6kW以下）</label></div>`;
+  $('evPick').innerHTML = `<div class="evrow"><p class="rvtop"><span aria-live="polite"></span></p><div class="rvslide evslide"><div class="rvticks" aria-hidden="true">${['なし', '150', '90', '50', '30', '不明'].map((n, i) => `<span data-lv="${i}">${n}${+n ? '<small>kW</small>' : ''}</span>`).join('')}</div><input type="range" class="rvrange evrange" min="0" max="5" step="1" value="0" aria-label="急速充電器の出力"></div></div><div hidden>${EVS.map(k => `<input type="checkbox" value="${k}">`).join('')}</div><div class="checks"><label class="pick" style="--c:var(--ev)"><input type="checkbox" value="evac"><i class="dot evac"></i>普通充電（6kW以下）</label></div><label class="sw evdl" title="日産やトヨタなど、スバル以外の自動車ディーラーにある充電器を、地図と旅程の充電の候補から外す"><span>スバル以外のディーラーを除く</span><input type="checkbox" role="switch" value="evdl"></label>`;
   $('evAt').textContent = EMP.at.replace(/-0?/g, '/');
   const evIn = k => $('evBox').querySelector(`[value=${k}]`);
   const evCount = () => { const lv = EVS.map(k => evIn(k).checked).lastIndexOf(true) + 1, sl = $('evBox').querySelector('.rvslide'), r = sl.querySelector('.rvrange'); r.value = lv; r.setAttribute('aria-valuetext', EVTEXT[lv]); $('evBox').querySelector('.rvtop span').textContent = EVTEXT[lv]; sl.title = '急速充電器: ' + EVTEXT[lv]; sl.style.setProperty('--lv', lv); sl.querySelectorAll('[data-lv]').forEach((x, i) => { x.className = i === lv ? 'now' : i && i < lv ? 'in' : ''; }); };
@@ -248,17 +258,24 @@
     popup([o.lat, o.lon], `<h3>${esc(o.name)}</h3><p>入浴施設${from ? '・' + esc(from.name) + 'から約' + P.km(from.lat, from.lon, o.lat, o.lon).toFixed(1) + 'km（直線）' : ''}</p>${siteHtml(g, true)}${gLink(g)}${gbox(g, g.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${from && from.id ? `<button data-act="open" data-id="${esc(from.id)}">${esc(from.name)}に戻る</button>` : ''}</div>`, g);
     openPop.geo = g; const m = L.circleMarker([o.lat, o.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#d6281f', fillOpacity: 1, interactive: false }).addTo(map); openPop.on('remove', () => m.remove());
   }
+  // スバルのお店の充電器。分かっている店は内容と出どころ、分からない店は公式の一覧と近くの急速を出す
+  function shopHtml(s) {
+    const n = s.qc ? null : P.nearest(data.ev.filter(e => e.type === 'chademo'), s, 5, 1)[0], web = (u, t) => `<a href="${esc(u)}" ${NOFRAME.has(u) || mixed(u) ? '' : `data-web="${esc(s.name)}" `}target="_blank" rel="noopener">${t}</a>`;
+    return (s.qc ? `<p><b>⚡ 急速充電（CHAdeMO）${s.qc > 0 ? ' ' + s.qc + 'kW' : ''}</b>${s.hours ? '<br>利用時間 ' + esc(s.hours) : ''}${s.memo2 ? '<br>' + esc(s.memo2) : ''}<br>${web(s.from, '充電器の発表を見る')}</p>`
+      : `${s.memo2 ? `<p>${esc(s.memo2)}</p>` : ''}<p>この店の充電器は、確かめた情報がありません。${web('https://www.subaru.jp/bev/charging/', 'スバル公式の設置店一覧')}で確認できます。</p>${n ? `<p>近くの急速: ${esc(n.x.name)}${n.x.kw ? ' ' + n.x.kw + 'kW' : ''}（約${n.d.toFixed(1)}km）</p>` : ''}`)
+      + (s.rough ? '<p class="meta">位置はおおよそです。ナビでは店名で探してください。</p>' : s.osm ? '<p class="meta">地図の登録をもとにした店です。営業しているかは、行く前に確かめてください。</p>' : '');
+  }
   function popupHtml(s) {
     const on = P.nearest(data.onsen, s, 12, 3), fav = store.favs.includes(s.id);
     return `<h3>${esc(s.name)}</h3><p>${kindDot(s.kind)} ${kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>
-      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${caution(s)}${s.about ? '<p>地図の位置は町名までの目安です。行く前に公式サイトで場所を確認してください。</p>' : ''}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
+      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${s.about ? '<p>地図の位置は町名までの目安です。行く前に公式サイトで場所を確認してください。</p>' : ''}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
       ${on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''}
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
       ${gbox(s, s.name)}
       <div class="actions"><button data-act="fav" data-id="${esc(s.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り済み' : '☆ お気に入り'}</button>
       <button data-act="dest" data-id="${esc(s.id)}">目的地に追加</button><button data-act="start" data-id="${esc(s.id)}">出発地にする</button>
-      ${plan && s.kind !== 'sapa' && !isSee(s.kind) ? plan.days.filter(d => d.night && !d.night.fixed).map(d => `<button data-act="swap" data-night="${d.last.night}" data-id="${esc(s.id)}">${d.index + 1}泊目にする</button>`).join('') : ''}
+      ${plan && s.kind !== 'sapa' && s.kind !== 'subaru' && !isSee(s.kind) ? plan.days.filter(d => d.night && !d.night.fixed).map(d => `<button data-act="swap" data-night="${d.last.night}" data-id="${esc(s.id)}">${d.index + 1}泊目にする</button>`).join('') : ''}
       ${s.custom ? `<button data-act="del" data-id="${esc(s.id)}">削除</button>` : ''}</div>`;
   }
   function openSpot(s, zoom) {
@@ -274,6 +291,9 @@
     // お気に入りは、印の外側に金色の縁を付ける。まとめ表示にも入れない
     const fv = new Set(store.favs), z = map.getZoom(), groups = new Map(), one = (s, top) => (fv.has(s.id) && L.circleMarker([s.lat, s.lon], { radius: (KINDS[s.kind].r || 7) + 5, weight: 1.5, color: '#5c4300', fillColor: '#ffc21a', fillOpacity: 1, interactive: false, ...(top === true ? { renderer: bigRv } : {}) }).addTo(spotLayer), L.circleMarker([s.lat, s.lon], { radius: KINDS[s.kind].r || 7, weight: s.kind === 'rv0' ? 3 : 2, color: s.kind === 'rv0' ? KINDS.rv0.c : '#fff', fillColor: s.kind === 'rv0' ? '#fff' : KINDS[s.kind].c, fillOpacity: 1, ...(top === true ? { renderer: bigRv } : {}) })
       .on('click', e => { L.DomEvent.stopPropagation(e); if (!fillArmed(s)) openSpot(s); }).bindTooltip((fv.has(s.id) ? '★ ' : '') + esc(s.name)).addTo(spotLayer));
+    // 充電器のあるスバルのお店は、⚡の印にして、まとめ表示にも入れない
+    list.filter(s => s.kind === 'subaru' && s.qc).forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 400, icon: L.divIcon({ className: '', html: `<div class="bolt${fv.has(s.id) ? ' fav' : ''}">⚡</div>`, iconSize: [24, 24] }) }).on('click', () => { if (!fillArmed(s)) openSpot(s); }).bindTooltip(`${esc(s.name)}（${esc(s.cap)}）`).addTo(spotLayer));
+    list = list.filter(s => s.kind !== 'subaru' || !s.qc);
     if (z >= 10 || list.length < 150) { list.forEach(s => one(s)); return; }
     // 引いた地図では件数にまとめる。第一規模だけは単独で上に出す
     list.forEach(s => { if (s.kind === 'rv1' || fv.has(s.id)) return void one(s, true); const p = map.project([s.lat, s.lon], z), k = Math.floor(p.x / 58) + ',' + Math.floor(p.y / 58); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); });
@@ -442,7 +462,9 @@
     $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を提案」を押してください。' : sa.length ? `SA・PAは${plan ? 'ルート沿いだけを' : ''}地図に出します。仮眠だけの場所なので、宿の候補には入りません。` : '';
   }
   $('kindChecks').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
-  $('kindChecks').onchange = () => { rvCount(); if (current === 'plan') drawPlanSpots(); };
+  // 泊まる場所の選択は、「旅程作成」と「スポット検索」でいつも同じにする。from は、いま操作した方の欄
+  const share = from => { const a = $(from); $(from === 'kindChecks' ? 'findKinds' : 'kindChecks').querySelectorAll('input[type=checkbox]').forEach(x => { const y = a.querySelector(`[value=${x.value}]`); if (y) x.checked = y.checked; }); rvCount(); };
+  $('kindChecks').onchange = () => { share('kindChecks'); if (current === 'plan') drawPlanSpots(); };
   const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
   const drawStart = () => { $('startInput').value = start ? start.name : ''; $('startReset').hidden = !home || samePt(start, home); drawPicks(); };
   const stale = () => { if (plan) say('旅程を作り直すには「旅程を提案」を押してください。'); };
@@ -973,7 +995,7 @@
     $('more').hidden = l.length <= limit;
     if (redraw) { drawSpots(l.filter(s => !s.ev)); drawFests(l.filter(s => s.ev)); }
   }
-  const refind = () => { rvCount(); limit = 60; drawFind(true); };
+  const refind = () => { share('findKinds'); limit = 60; drawFind(true); };
   $('q').oninput = e => { $('panel').scrollTop = 0; geo = []; geoSeq++; refind(); if (!e.isComposing) lookGeo(); }; $('q').addEventListener('compositionend', () => { refind(); lookGeo(); });
   $('q').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const b = $('results').querySelector('.name'); if (b) b.click(); } };
   ['near', 'findKinds'].forEach(i => $(i).onchange = refind); $('favOnly').onchange = () => { map.closePopup(); $('panel').scrollTop = 0; refind(); lookGeo(); const l = filtered(); if ($('favOnly').checked && l.length) map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); };
@@ -1278,7 +1300,7 @@
     const old = s.plan && clean({ plans: [s.plan] }).plans[0]; waiting = old && old.spots.every(x => x && (byId.has(x.id) || pt(x.spot))) ? old : null;
     FORM.forEach(i => { const x = s.v[i]; if (typeof x !== 'string' || (i === 'date' && !waiting && x < iso)) return; const was = $(i).value; $(i).value = x; if (!$(i).value && x) $(i).value = was; }); // 過ぎた出発日は戻さない
     FLAGS.forEach(i => { if (typeof s.v[i] === 'boolean') $(i).checked = s.v[i]; }); drawMore(); if (typeof s.festPref === 'string') { festPref = s.festPref; if (fests.length && !fests.some(e => e.pref === festPref)) festPref = ''; drawFestTabs(); }
-    [['kindChecks', s.kinds], ['findKinds', s.find]].forEach(([id, l]) => { if (Array.isArray(l)) $(id).querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = l.includes(x.value) || (EVS.includes(x.value) && l.includes('charger')); }); }); drawEv();
+    [['kindChecks', s.kinds], ['findKinds', s.find]].forEach(([id, l]) => { if (Array.isArray(l)) $(id).querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = l.includes(x.value) || (EVS.includes(x.value) && l.includes('charger')); }); }); share(checkedIn('kindChecks').length ? 'kindChecks' : 'findKinds'); drawEv();
     if (pt(s.start)) start = s.start; dests = (Array.isArray(s.dests) ? s.dests : []).filter(pt); drawStart(); drawDests(); rvCount(); drawPlanSpots();
     if (!waiting) return; const my = ++busy; say('前回の旅程を開いています。');
     try { const q = await rebuild(waiting, my); if (!q) return; if (q.error) { say('前回の旅程を開けませんでした。「旅程を提案」を押すと作り直せます。'); return; } showPlan(q, current === 'plan'); if (current === 'find') refind(); }
