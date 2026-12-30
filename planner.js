@@ -161,7 +161,7 @@
   // 泊まる夜がかかる月
   function nightMonths(date, nights) { const [y, m, d] = String(date).split('-').map(Number), out = new Set(); for (let i = 0; i < nights; i++) out.add(new Date(y, m - 1, d + i).getMonth() + 1); return [...out]; }
 
-  const KIND_COST = { rv1: 0, rv2: 1, rv0: 2, rv3: 3, conv: 3, parking: 4, auto: 6, camp: 16, michi: 34 };
+  const KIND_COST = { rv1: 0, rv2: 1, rv0: 2, rv3: 3, conv: 3, other: 3, parking: 4, auto: 6, camp: 16, michi: 34 };
   function baseCost(c, o) {
     return KIND_COST[c.spot.kind] + c.off * 1.6 - (c.spot.url ? 3 : 0) - (o.favs.has(c.spot.id) ? 18 : 0)
       - (o.onsen && c.onsen ? 9 : 0) + (c.beforeDest ? 5 : 0)
@@ -303,7 +303,7 @@
   }
 
   /* 目的地にそのまま泊まるときの宿。登録済みの施設ならその情報を、なければ目的地の名前と位置を使う */
-  const LODGE = /^(rv|conv|auto|camp|parking|michi)/;
+  const LODGE = /^(rv|conv|auto|camp|other|parking|michi)/;
   function lodge(d, spots) {
     const s = spots.filter(s => LODGE.test(s.kind) && Math.abs(s.lat - d.lat) < .003 && Math.abs(s.lon - d.lon) < .004).map(s => ({ s, d: km(s.lat, s.lon, d.lat, d.lon) })).filter(x => x.d < .25).sort((a, b) => a.d - b.d)[0];
     return s ? s.s : { id: 'dest:' + d.lat + ',' + d.lon, dest: true, kind: 'dest', name: d.name, pref: '', lat: d.lat, lon: d.lon, f: '', cap: '' };
@@ -429,7 +429,7 @@
     // 宿が足りないときは、どの種類を足せば無理のない旅程になるかを調べておく
     if (!got || got.lack) {
       const more = new Set(req.kinds);
-      for (const add of [['rv1', 'rv2', 'rv3', 'rv0', 'conv'], ['auto', 'camp'], ['michi']]) { add.forEach(k => more.add(k)); const g = pick(more); if (g && (!g.lack || (got && g.gap < got.gap * .6))) { fix = [...more].filter(k => !req.kinds.has(k)); if (!g.lack) break; } }
+      for (const add of [['rv1', 'rv2', 'rv3', 'rv0', 'conv', 'other'], ['auto', 'camp'], ['michi']]) { add.forEach(k => more.add(k)); const g = pick(more); if (g && (!g.lack || (got && g.gap < got.gap * .6))) { fix = [...more].filter(k => !req.kinds.has(k)); if (!g.lack) break; } }
     }
     if (!got) return { error: 'この条件ではルート沿いに泊まれる場所が足りませんでした。泊まる場所の種類を増やすか、泊数を減らしてください。', fix };
     let p = await finalize(req, got.chosen, data);

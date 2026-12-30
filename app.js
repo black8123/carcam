@@ -14,6 +14,7 @@
     conv: { n: 'RVパーク（コンビニ）', s: 'コンビニ', rule: 'コンビニの駐車場。1日1台、予約必須（カード払いのみ）。チェックイン15〜22時、チェックアウト10時まで。電源でのEV充電の可否は要確認。' },
     auto: { n: 'オートキャンプ場', rule: '車を横付けできる区画があるキャンプ場。営業期間と予約を確認。' },
     camp: { n: 'キャンプ場', rule: '車の乗り入れや車中泊の可否は施設ごとに違うため、予約時に確認。' },
+    other: { n: 'その他の車中泊できる場所', s: 'その他', rule: '温泉や道の駅などが、車中泊を公式に受け付けている場所。予約と料金は変わることがあるので、行く前に公式サイトで確認。' },
     parking: { n: '駐車場（自分で追加）', rule: '自分で追加した場所。' }, // 今は選べない。以前に追加した場所があるときだけ使う
     michi: { n: '道の駅', rule: '' },
     sapa: { n: 'SA・PA', rule: '高速道路の休憩施設。仮眠のみ。' },
@@ -69,7 +70,7 @@
   const RV = window.RVPARKS || { spots: [], old: {}, stop: [] };
   // 手で足したキャンプ場（data/camps.js）。OpenStreetMap に後から同じ名前で登録されたら、そちらを使う
   const CAMPS = window.CAMPS || { spots: [], guide: {}, rename: {} }, osmCamps = D.spots.filter(a => a[1] === 'auto' || a[1] === 'camp'), addCamps = CAMPS.spots.filter(c => !osmCamps.some(a => a[2] === c[2] && Math.abs(a[4] - c[4]) < .03 && Math.abs(a[5] - c[5]) < .03));
-  const base = D.spots.filter(a => !RV.stop.includes(a[0])).map(a => { const r = CAMPS.rename[a[0]]; return r ? [a[0], r[1], r[0], ...a.slice(3)] : a; }).concat((window.LAWSON || { spots: [] }).spots, RV.spots, addCamps).map(a => ({ id: a[0], kind: a[1], name: a[2], pref: a[3], lat: a[4], lon: a[5], f: a[6], url: a[7], tel: a[8], cap: a[9] || '', about: !!a[10], open: a[11] })); // open: 開いている月。手で足したキャンプ場だけにある
+  const base = D.spots.filter(a => !RV.stop.includes(a[0])).map(a => { const r = CAMPS.rename[a[0]]; return r ? [a[0], r[1], r[0], ...a.slice(3)] : a; }).concat((window.LAWSON || { spots: [] }).spots, RV.spots, (window.OTHERS || { spots: [] }).spots, addCamps).map(a => ({ id: a[0], kind: a[1], name: a[2], pref: a[3], lat: a[4], lon: a[5], f: a[6], url: a[7], tel: a[8], cap: a[9] || '', about: !!a[10], open: a[11], note: a[12] })); // open: 開いている月。手で足したキャンプ場だけにある
   base.forEach(s => { const m = (CAMPS.season || {})[s.id], u = (CAMPS.site || {})[s.id]; if (m) s.open = m; if (u) { s.url = u; if (window.SITES) window.SITES[s.id] = u; } }); // 公式サイトで確かめた営業月とサイト
   // 定休日。「水曜・木曜休み」「土曜だけ」の一言から、休みの曜日を読む
   base.forEach(s => { const w = (CAMPS.week || {})[s.id]; if (w) s.cap = [s.cap, w].filter(Boolean).join('・'); const only = /([日月火水木金土])曜だけ/.exec(s.cap), m = /((?:[日月火水木金土]曜・?)+)(?:定休|休み)/.exec(s.cap), n = [...'日月火水木金土']; if (only) s.wk = n.map((x, i) => i).filter(i => n[i] !== only[1]); else if (m) s.wk = n.map((x, i) => i).filter(i => m[1].includes(n[i] + '曜')); });
@@ -268,7 +269,7 @@
   function popupHtml(s) {
     const on = P.nearest(data.onsen, s, 12, 3), fav = store.favs.includes(s.id);
     return `<h3>${esc(s.name)}</h3><p>${kindDot(s.kind)} ${kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>
-      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${s.about ? '<p>地図の位置は町名までの目安です。行く前に公式サイトで場所を確認してください。</p>' : ''}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
+      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${s.about ? '<p>地図の位置は町名までの目安です。行く前に公式サイトで場所を確認してください。</p>' : ''}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
       ${on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''}
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
@@ -450,7 +451,7 @@
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
-  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'parking', 'michi', 'sapa', 'subaru'], on); }; // ここのボタンは、泊まる場所の全部に効く
+  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'other', 'parking', 'michi', 'sapa', 'subaru'], on); }; // ここのボタンは、泊まる場所の全部に効く
   drawKinds();
   // SA・PA（仮眠だけ）とスバルのお店は、地図と一覧に出すだけで、宿の候補（planKinds）には入れない
   const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa' && k !== 'subaru')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
@@ -467,7 +468,7 @@
   const stale = () => { if (plan) say('旅程を作り直すには「旅程を作成」を押してください。'); };
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
-  function addDest(p) { const d = copy(p); if (/^(rv|conv|auto|camp|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
+  function addDest(p) { const d = copy(p); if (/^(rv|conv|auto|camp|other|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
   $('startReset').onclick = () => setStart(home);
   $('startInput').addEventListener('focus', () => $('startInput').select());
   $('startInput').addEventListener('blur', () => { if (!$('startInput').value.trim() && start) $('startInput').value = start.name; });
@@ -853,7 +854,7 @@
   const seasonTag = (s, i) => (restText(s, i) ? `<br><span class="ask">${restText(s, i)}</span>` : '') + monthTag(s, i);
   const monthTag = (s, i) => { const v = P.season(s, monthOf(i)); return v === 'ask' ? '<br><span class="ask">冬の営業は未確認</span>' : v === 'closed' ? '<br><span class="ask">この月は休みの予定</span>' : v === 'ok' && (monthOf(i) === 12 || monthOf(i) <= 3) ? '<br>この月の営業を確認済み' : ''; };
   // 宿が足りないとき、足せばよい種類をまとめて選んで作り直すボタン
-  const kindNames = l => [l.some(isRv) && 'RVパークの全規模', l.includes('conv') && 'コンビニ', l.includes('auto') && 'オートキャンプ場', l.includes('camp') && 'キャンプ場', l.includes('michi') && '道の駅'].filter(Boolean).join('・');
+  const kindNames = l => [l.some(isRv) && 'RVパークの全規模', l.includes('conv') && 'コンビニ', l.includes('auto') && 'オートキャンプ場', l.includes('camp') && 'キャンプ場', l.includes('other') && 'その他', l.includes('michi') && '道の駅'].filter(Boolean).join('・');
   const fixBtn = l => l && l.length ? `<button type="button" data-act="widen" data-k="${l.join(' ')}">${kindNames(l)}も含めて作り直す</button>` : '';
   const overHtml = p => {
     const bad = p.days.filter(d => d.min > p.req.maxMin * 1.2); if (!bad.length) return '';
@@ -1098,7 +1099,7 @@
 
   /* ---- 自分のスポット ---- */
   let sPos = null;
-  $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'michi']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
+  $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'other', 'michi']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
   const setSPos = p => { sPos = p; $('sPos').textContent = p ? '位置: ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) : '地図をクリックして登録することもできます。'; };
   const resolveS = combo($('sPlace'), p => { $('sPlace').value = p.name; setSPos(p); });
   $('sPlace').addEventListener('input', () => setSPos(null));

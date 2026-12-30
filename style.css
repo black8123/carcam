@@ -1,7 +1,7 @@
 :root {
   --sign: #125a43; --sign-deep: #0c4131; --moon: #f6c544; --ink: #1c2622; --sub: #56635d;
   --line: #d5ddd8; --bg: #fff; --soft: #eff4f1; --warn: #a63a12; --warn-bg: #fdf0e8;
-  --rv: #14804f; --conv: #6a3fb5; --auto: #c4500a; --camp: #8a6a00; --michi: #1b5fc1; --parking: #8b2fa0; --sapa: #66716c; --subaru: #002b5c; --ev: #0a7d95; --sight: #b3246b; --bath: #0b6fb3; --fest: #1f3a93;
+  --rv: #14804f; --conv: #6a3fb5; --auto: #c4500a; --camp: #8a6a00; --michi: #1b5fc1; --other: #a1204f; --parking: #8b2fa0; --sapa: #66716c; --subaru: #002b5c; --ev: #0a7d95; --sight: #b3246b; --bath: #0b6fb3; --fest: #1f3a93;
   font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); font-size: 15px; line-height: 1.6;
 }
 * { box-sizing: border-box; }
