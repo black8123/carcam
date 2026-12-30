@@ -466,7 +466,7 @@
   const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${(d.stay && !STAYS.includes(d.stay) ? [...STAYS, d.stay].sort((a, b) => a - b) : STAYS).map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
   $('destList').addEventListener('change', e => { const i = e.target.dataset.stay; if (i != null) setStay(+i, e.target.value); });
   ['nights', 'round'].forEach(k => $(k).addEventListener('change', () => { drawDests(); stale(); }));
-  const drawMore = () => { const on = $('useMore').checked; $('moreSet').disabled = !on; $('moreNote').hidden = on; };
+  const drawMore = () => { $('moreSet').disabled = !$('useMore').checked; };
   $('useMore').addEventListener('change', () => { drawMore(); drawDests(); stale(); });
   $('stay').addEventListener('change', () => { drawDests(); if (!retime()) stale(); });
   function setStay(i, v) {
