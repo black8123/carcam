@@ -39,6 +39,6 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 @media (orientation: landscape) and (max-height: 520px) { main, main.closed, main.web { flex-direction: row-reverse; } #sheet { width: 46%; height: auto; border-radius: 0; margin: 0; } #sheet.low { width: 30px; } #ptabs button, #ptabs button[aria-selected=true] { height: 42px; flex-direction: row; } }
 .leaflet-control-attribution { font-size: 10px; line-height: 1.4; }
 .pstrip:has(> .note) { height: auto; } .leaflet-right .mebtn { margin: 0 10px 8px 0; }
-#festTabs button, .fold { min-height: 44px; }
+#festTabs button, .ktabs button, .fold { min-height: 44px; }
 #ptabs:has([data-tab=plan][aria-selected=true]) { display: flex; } #ptabs button svg { display: block; } #ptabs button span::before, #ptabs button span::after { content: none; }
 #findHead { margin: 24px -14px 10px; padding: 9px 14px; font-size: 16px; }
