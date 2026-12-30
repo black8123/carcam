@@ -193,6 +193,11 @@
     });
     if (!list.length) st.insertAdjacentHTML('beforeend', `<p class="note">${res.includes(null) ? '写真のサイトが混んでいるか、通信できません。少し待ってから開き直してください。' : '自由に使える写真は見つかりませんでした。「Webの画像を検索」で探せます。'}</p>`);
   }
+  // Googleは、同じ場所がないと近くの別の施設を返すことがある。地図の位置から離れているときは注意書きを出す
+  function doubt(p, la, lo) {
+    const l = p && p.location; if (!l) return p ? '名前と場所が合っているか確認してください。別の施設のことがあります。' : '';
+    const d = P.km(la, lo, typeof l.lat === 'function' ? l.lat() : +l.lat, typeof l.lng === 'function' ? l.lng() : +l.lng); return d > .4 ? `地図の位置から約${d.toFixed(1)}km離れた場所の情報です。別の施設かもしれません。名前を確認してください。` : '';
+  }
   // 星の数を出す。同じ名前の別の場所を拾わないよう、周り約3kmだけを探す
   async function rate(el, pop, again) {
     // pop.update() は中身を作り直して回数を使うので、高さと位置だけ直す
@@ -206,7 +211,7 @@
       const s = document.createElement('gmp-place-search'), c = document.createElement('gmp-place-all-content'), q = document.createElement('gmp-place-text-search-request'), la = +el.dataset.lat, lo = +el.dataset.lon;
       q.textQuery = again || el.dataset.q; q.maxResultCount = 1; q.locationRestriction = { south: la - .03, north: la + .03, west: lo - .036, east: lo + .036 };
       const timer = setTimeout(() => { if (el.isConnected) failed(); }, 15000);
-      s.addEventListener('gmp-load', () => { clearTimeout(timer); if (s.places && !s.places.length) { const b = bare(el.dataset.q); if (!again && b !== el.dataset.q) rate(el, pop, b); else note('Googleマップで、この名前の場所は見つかりませんでした。'); } else { pop.gid = (s.places && s.places[0] && s.places[0].id) || null; el.querySelector('.meta')?.remove(); setTimeout(fit, 300); } });
+      s.addEventListener('gmp-load', () => { clearTimeout(timer); if (s.places && !s.places.length) { const b = bare(el.dataset.q); if (!again && b !== el.dataset.q) rate(el, pop, b); else note('Googleマップで、この名前の場所は見つかりませんでした。'); } else { const p = s.places && s.places[0], w = doubt(p, la, lo); pop.gid = (p && p.id) || null; pop.gwarn = w; el.querySelector('.meta')?.remove(); if (w) el.insertAdjacentHTML('afterbegin', `<p class="gwarn">${w}</p>`); setTimeout(fit, 300); } });
       s.addEventListener('gmp-error', () => { clearTimeout(timer); failed(); });
       try { s.attributionPosition = 'BOTTOM'; } catch (e) { /* 位置を変えられない版では上に出る */ }
       s.append(c, q); el.append(s);
@@ -1111,7 +1116,7 @@
     timer = setTimeout(() => back('施設の情報を読み込めなかったため、地図を表示しています。'), 15000);
     d.addEventListener('gmp-load', () => { clearTimeout(timer); if (my === webSeq) body.querySelector('.note')?.remove(); });
     d.addEventListener('gmp-error', () => back('施設の情報を読み込めなかったため、地図を表示しています。'));
-    body.append(d);
+    if (pop.gwarn) body.insertAdjacentHTML('beforeend', `<p class="gwarn">${pop.gwarn}</p>`); body.append(d);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest('a[data-embed]'); if (!a || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey || narrow() || !openPop || !openPop.getElement().contains(a) || !openPop.getElement().querySelector('.grate')) return;
