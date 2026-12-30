@@ -76,7 +76,7 @@
   base.forEach(s => { const w = (CAMPS.week || {})[s.id]; if (w) s.cap = [s.cap, w].filter(Boolean).join('・'); const only = /([日月火水木金土])曜だけ/.exec(s.cap), m = /((?:[日月火水木金土]曜・?)+)(?:定休|休み)/.exec(s.cap), n = [...'日月火水木金土']; if (only) s.wk = n.map((x, i) => i).filter(i => n[i] !== only[1]); else if (m) s.wk = n.map((x, i) => i).filter(i => m[1].includes(n[i] + '曜')); });
   base.forEach(s => { if (s.kind === 'rv') { const o = RV.old[s.id]; s.kind = 'rv' + (o ? o[0] : 0); if (o) { s.cap = o[1]; s.url = o[2]; if (window.SITES) window.SITES[s.id] = o[2]; } } });
   const data = {
-    onsen: D.onsen.filter(a => !/廃業|閉店|閉館|閉鎖|休業|休館/.test(a[0])).map(a => ({ name: a[0], lat: a[1], lon: a[2] })),
+    onsen: D.onsen.filter(a => !/廃業|閉店|閉館|閉鎖|休業|休館|病院|小学校/.test(a[0]) && !(/福祉|老福|介護|(?<!寿)老人|高齢者|ライフケア/.test(a[0]) && !/温泉|の湯/.test(a[0]))).map(a => ({ name: a[0], lat: a[1], lon: a[2] })),
     ev: D.ev.map((a, i) => ({ id: 'e' + i, name: a[0], lat: a[1], lon: a[2], type: a[3], kw: a[4] })).filter(e => e.type !== 'tesla'), // テスラ専用は使えないので出さない
     restSpots: base.filter(s => s.kind === 'michi' || s.kind === 'sapa'), spots: base
   };
@@ -611,10 +611,17 @@
   }
   // 名所の一覧の行にマウスを合わせたら、地図は動かさずに、その場所へ小さな吹き出しと輪を出す。画面の外なら、端にその方向を示す
   const peekLayer = L.layerGroup().addTo(map); let peeked = null;
+  // 旅程の行（かその中の場所のリンク）と、目的地の欄の行が指す場所。候補の一覧の行なら null
+  function rowPlace(el) {
+    const r = el.closest('#destList li'); if (r) { const d = dests[+(r.querySelector('[data-rm]') || { dataset: {} }).dataset.rm]; return d ? { name: d.name, lat: d.lat, lon: d.lon, sub: d.via ? '経由地' : '目的地' } : null; }
+    const li = el.closest('.tl li'), b = li && (el.matches('button') ? el : li.querySelector('[data-act=goto],[data-act=open]')); if (!b || !plan) return null;
+    const p = b.dataset.act === 'open' ? byId.get(b.dataset.id) : goAt(plan.days[+b.dataset.d], b.dataset.k), t = li.querySelector('time'); if (!p) return null;
+    return { name: b.textContent, lat: p.lat, lon: p.lon, sub: b.closest('.soak') ? '入浴' : t ? t.innerText.trim().replace(/\s*\n\s*/g, ' ') : '有料道路に入る付近' };
+  }
   function peek(li) {
     if (li === peeked) return; peeked = li; peekLayer.clearLayers(); if (!li) return;
-    const b = li.querySelector('[data-s],[data-f],[data-lat],[data-id],[data-g]'); if (!b) return; const { s, f, lat, lon, id, g } = b.dataset, at = s ? sights[+s] : f && festById.get(f) || (g ? geo[+g] : !lat && id && byId.get(id)) || (lat ? { lat: +lat, lon: +lon } : null); if (!at || (openPop && openPop.getLatLng().distanceTo([at.lat, at.lon]) < 1)) return; // もう詳しい吹き出しが出ている
-    const name = at.name || (li.querySelector('b') || li).textContent, sub = (li.querySelector('small') || {}).textContent || ((li.querySelector('.meta') || {}).innerText || '').split('\n')[0], size = map.getSize(), p = map.latLngToContainerPoint([at.lat, at.lon]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y;
+    const own = rowPlace(li), b = own ? li : li.querySelector('[data-s],[data-f],[data-lat],[data-id],[data-g]'); if (!b) return; const { s, f, lat, lon, id, g } = b.dataset, at = own ? own : s ? sights[+s] : f && festById.get(f) || (g ? geo[+g] : !lat && id && byId.get(id)) || (lat ? { lat: +lat, lon: +lon } : null); if (!at || (openPop && openPop.getLatLng().distanceTo([at.lat, at.lon]) < 1)) return; // もう詳しい吹き出しが出ている
+    const name = at.name || (li.querySelector('b') || li).textContent, sub = own ? own.sub : (li.querySelector('small') || {}).textContent || ((li.querySelector('.meta') || {}).innerText || '').split('\n')[0], size = map.getSize(), p = map.latLngToContainerPoint([at.lat, at.lon]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y;
     const pos = out ? map.containerPointToLatLng([x, y]) : L.latLng(at.lat, at.lon), left = x > size.x - 200, right = x < 200;
     L.circleMarker(pos, { radius: out ? 7 : 17, weight: out ? 2 : 4, color: out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: out ? 1 : 0, interactive: false, renderer: bigRv }).addTo(peekLayer);
     const dir = left ? 'left' : right ? 'right' : y < 110 ? 'bottom' : 'top', o = out ? 10 : 20;
@@ -638,8 +645,9 @@
   if (matchMedia('(hover: hover)').matches) {
     ['mouseover', 'focusin'].forEach(t => $('map').addEventListener(t, e => { const b = e.target.closest('.leaflet-popup [data-act=bath]'); if (b) peekBath(b); }));
     ['mouseout', 'focusout'].forEach(t => $('map').addEventListener(t, e => { if (e.target.closest('.leaflet-popup [data-act=bath]')) peekBath(null); }));
-    $('planOut').addEventListener('mouseover', e => peek(e.target.closest('.sights li'))); $('planOut').addEventListener('mouseleave', () => peek(null));
+    $('planOut').addEventListener('mouseover', e => peek(e.target.closest('.tl [data-act=goto],.tl [data-act=open],.sights li,.tl li.stop'))); $('planOut').addEventListener('mouseleave', () => peek(null));
     $('results').addEventListener('mouseover', e => peek(e.target.closest('#results > li'))); $('results').addEventListener('mouseleave', () => peek(null));
+    $('destList').addEventListener('mouseover', e => peek(e.buttons ? null : e.target.closest('#destList li'))); ['mouseleave', 'pointerdown', 'click'].forEach(t => $('destList').addEventListener(t, () => peek(null)));
     map.on('movestart', () => peek(null));
   }
   function openSight(s) {
@@ -839,6 +847,11 @@
   const spotBtn = s => `<button class="link" data-act="open" data-id="${esc(s.id)}">${esc(s.name)}</button>`;
   // 旅程の中の場所。押すと地図をそこへ動かして吹き出しを開く。k は出発・到着、または出来事の番号
   const goBtn = (d, k, text) => `<button type="button" class="link" data-act="goto" data-d="${d.index}" data-k="${k}">${text}</button>`;
+  function goAt(d, k) {
+    if (!d) return null; const e = d.events[k];
+    if (k === 'from') { const n = d.index && plan.days[d.index - 1].night; return n ? n.spot : d.from; }
+    return k === 'last' ? d.last : !e ? null : e.type === 'dest' ? e.stop : e.type === 'ferry' ? e.ship : e.type === 'toll' ? e.toll : e.type === 'charge' ? e.charge.station || e.charge.pos : null;
+  }
   function goTo(d, k) {
     const see = (p, open) => { map.setView([p.lat, p.lon], Math.max(map.getZoom(), 12), { animate: false }); open(p); }, e = d.events[k];
     if (k === 'from') { const n = d.index && plan.days[d.index - 1].night; return n ? openSpot(n.spot, true) : see(d.from, openPlace); }
