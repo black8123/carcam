@@ -100,9 +100,9 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .suggest li small { color: var(--sub); margin-left: 6px; }
 .suggest li[aria-selected=true], .suggest li:hover { background: var(--soft); }
 #destList { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: d; }
-#destList li { counter-increment: d; display: flex; align-items: center; gap: 8px; background: var(--soft); border-radius: 6px; padding: 2px 6px 2px 10px; margin-bottom: 3px; }
+#destList li { counter-increment: d; display: flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 6px; padding: 2px 4px 2px 10px; margin-bottom: 3px; }
 #destList li::before { content: counter(d); font-weight: 700; color: var(--sign); }
-#destList span { flex: 1; min-width: 0; overflow-wrap: anywhere; } #destList select { flex: none; width: auto; padding: 3px 4px; font-size: 13px; } #destList button { flex: none; } #destList button { padding: 2px 9px; font-size: 13px; } #destList [data-rm] { width: 32px; padding: 0; font-size: 18px; line-height: 1; }
+#destList span { flex: 1; min-width: 0; overflow-wrap: anywhere; } #destList select { flex: none; width: auto; padding: 3px 0 3px 2px; font-size: 13px; } #destList button { flex: none; } #destList button { padding: 2px 9px; font-size: 13px; } #destList [data-rm] { width: 28px; padding: 0; font-size: 18px; line-height: 1; }
 
 .spots { list-style: none; margin: 0; padding: 0; }
 .spots li { border-bottom: 1px solid var(--line); padding: 10px 0; }
@@ -214,4 +214,3 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 @media (forced-colors: active) { .pick { border-color: ButtonText; } .pick:has(:checked) { border-color: Highlight; outline: 2px solid Highlight; } }
 .leaflet-tooltip.peek { padding: 6px 10px; border: 2px solid #d6281f; border-radius: 8px; color: #1c2622; font-size: 14px; line-height: 1.4; white-space: nowrap; box-shadow: 0 2px 8px #0005; } .peek b, .peek span { display: block; } .peek span { font-size: 12px; color: #4b5a53; } .peek::before { display: none; }
 .pick.sat { color: #1558b8; } .pick.sun { color: #c3261c; } .tagpic { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--fest); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.daysum { margin: 0 0 8px; font-size: 13px; color: var(--sub); }

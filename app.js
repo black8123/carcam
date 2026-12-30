@@ -459,11 +459,11 @@
   }
   $('destMore').onclick = () => { const o = $('destBox').hidden; destBox(o); if (o) { $('destInput').focus(); arm('destInput'); } };
   // 滞在時間。目的地ごとに変えられる。決めていなければ「こだわり条件」の時間を使う
-  const STAYS = [30, 60, 90, 120, 180, 240, 300, 360, 480], stayText = m => (m >= 60 ? Math.floor(m / 60) + '時間' : '') + (m % 60 ? m % 60 + '分' : '');
+  const STAYS = [30, 60, 120, 180, 240, 300, 360, 480], stayText = m => (m >= 60 ? Math.floor(m / 60) + '時間' : '') + (m % 60 ? m % 60 + '分' : '');
   // こだわり条件。「適用する」を切っている間は、標準の値で計算する
   const cond = () => $('useMore').checked ? { more: true, maxMin: $('maxH').value * 60, stayMin: +$('stay').value, detourKm: +$('detour').value, onsen: $('onsen').checked, noToll: $('noToll').checked } : { more: false, maxMin: 300, stayMin: 120, detourKm: 15, onsen: false, noToll: false };
   const canSleep = (d, i) => !d.via && ($('round').checked || i < dests.length - 1), sleepIdx = () => P.sleeps({ dests, round: $('round').checked, nights: +$('nights').value }).map(x => x.i);
-  const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${STAYS.map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
+  const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${(d.stay && !STAYS.includes(d.stay) ? [...STAYS, d.stay].sort((a, b) => a - b) : STAYS).map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
   $('destList').addEventListener('change', e => { const i = e.target.dataset.stay; if (i != null) setStay(+i, e.target.value); });
   ['nights', 'round'].forEach(k => $(k).addEventListener('change', () => { drawDests(); stale(); }));
   const drawMore = () => { const on = $('useMore').checked; $('moreSet').disabled = !on; $('moreNote').hidden = on; };
@@ -752,7 +752,7 @@
 
   const clock = m => { m = Math.round(m / 5) * 5; const o = Math.floor(m / 1440); m %= 1440; return (o > 1 ? o + '日後 ' : o ? '翌' : '') + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
   const dur = m => { m = Math.round(m / 5) * 5; return (m >= 60 ? Math.floor(m / 60) + '時間' : '') + (m % 60 || m < 60 ? m % 60 + '分' : ''); };
-  const dayText = (s, i) => { const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d + i); return `${t.getMonth() + 1}月${t.getDate()}日`; }, kanji = n => (n > 19 ? '〇一二三四五六七八九'[Math.floor(n / 10)] : '') + (n > 9 ? '十' : '') + (n % 10 ? '〇一二三四五六七八九'[n % 10] : '');
+  const dayText = (s, i) => { const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d + i); return `${t.getMonth() + 1}月${t.getDate()}日（${'日月火水木金土'[t.getDay()]}）`; };
   const dateOf = (s, i) => { const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d + i); return `${t.getMonth() + 1}/${t.getDate()}（${'日月火水木金土'[t.getDay()]}）`; };
   const pct = v => Math.round(v) + '%';
   function gdir(d) {
@@ -805,7 +805,7 @@
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
     const low = d.socEnd < plan.req.car.reserve - .5, left = n ? d.morning : d.socEnd;
     const alts = n ? P.alternatives(plan.cands, plan.chosen, d.last.night, plan.total, plan.req.date, night) : [];
-    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${kanji(d.off + 1)}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${Math.round(d.km)}km・運転${dur(d.min)}${d.shipMin ? '・船' + dur(d.shipMin) : ''}${d.yen ? `・${d.toll.every(x => x.k === 'L') ? '有料道路' : '高速'}約${d.yen.toLocaleString()}円` : ''}・<i>電池${pct(used)}（約${Math.round(used * BATT / 100)}kWh）使用</i></span></button></h3><div class="daybody"><p class="daysum">${/（(.)）/.exec(dateOf(plan.req.date, d.off))[1]}曜日</p>
+    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${Math.round(d.km)}km・運転${dur(d.min)}${d.shipMin ? '・船' + dur(d.shipMin) : ''}${d.yen ? `・${d.toll.every(x => x.k === 'L') ? '有料道路' : '高速'}約${d.yen.toLocaleString()}円` : ''}・<i>電池${pct(used)}（約${Math.round(used * BATT / 100)}kWh）使用</i></span></button></h3><div class="daybody">
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
       <ol class="tl">${h}</ol>${spareHtml(d)}
       <div class="batt">電池: 朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}（エアコンで約${pct(d.acPct)}使用）` : ''}<div class="bar"><i class="${low ? 'low' : ''}" style="width:${Math.max(0, left)}%"></i>${n ? `<i class="ac" style="width:${Math.max(0, Math.min(d.acPct, d.socEnd))}%"></i>` : ''}</div></div>
