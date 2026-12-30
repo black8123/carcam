@@ -225,8 +225,17 @@
     let t0 = 0, d0 = 0;
     const legInfo = legs.map(l => { const r = { t0, d0, k: l.min ? l.km / l.min : 0 }; t0 += l.min; d0 += l.km; return r; });
     const mark = (list, off, unsure) => along(legs, list, off).map(n => { const r = legInfo[n.leg]; return { ...n, unsure, d: r.d0 + (n.t - r.t0) * r.k }; });
-    const known = mark(evs, 4, false), guess = mark(maybe, 1.5, true), charges = [];
-    const score = m => m.d + (m.spot.type === 'chademo' ? 60 : 0) + (m.spot.kind === 'sapa' ? 30 : 0) - m.off * 5;
+    // 高速道路の中の充電器は、その道を通り、進む方向の左側にあるときだけ使える
+    const reachable = m => {
+      if (!m.spot.hw) return true; if (m.off > .6) return false; if (!/上り|下り|内回り|外回り|行き/.test(m.spot.name)) return true;
+      const pts = legs[m.leg].pts, s = m.spot, c = Math.cos(s.lat * Math.PI / 180); let i = 0, near = Infinity;
+      pts.forEach((p, j) => { const d = km(p.lat, p.lon, s.lat, s.lon); if (d < near) { near = d; i = j; } });
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const x = (b.lon - a.lon) * c, y = b.lat - a.lat; // 線からの距離。左がプラス。道の形は粗いので、40mまでのずれは許す
+      return (x * (s.lat - a.lat) - y * (s.lon - a.lon) * c) / (Math.hypot(x, y) || 1) * 111.2 > -.04;
+    };
+    const known = mark(evs, 4, false).filter(reachable), guess = mark(maybe, 1.5, true), charges = [];
+    const score = m => m.d + (m.spot.type === 'chademo' ? (m.spot.kw && m.spot.kw < 50 ? 30 : 60) + (m.spot.hours === '24時間' ? 20 : 0) : 0) + (m.spot.kind === 'sapa' ? 30 : 0) - m.off * 5;
     let d = 0, soc = soc0;
     for (let guard = 0; guard < 12; guard++) {
       if (soc - (total - d) * perKm >= endFloor - 0.01) break;
@@ -236,7 +245,7 @@
       const fit = best(known) || best(guess), at = fit ? fit.d : reach;
       const from = soc - (at - d) * perKm, to = Math.max(80, from), kwh = (to - from) / 100 * car.batteryKwh;
       if (kwh < 1) break;
-      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / car.chargeKw * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), pos: pointAt(legs, at) });
+      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / Math.min(car.chargeKw, fit && fit.spot.type === 'chademo' && fit.spot.kw || car.chargeKw) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), pos: pointAt(legs, at) });
       soc = to; d = at;
     }
     const arrive = soc - (total - d) * perKm;
@@ -300,7 +309,7 @@
     });
     if (cur.legs.length) days.push(cur);
     let soc = req.car.startSoc, from = 0;
-    const evs = data.ev.filter(e => e.type !== 'tesla' && e.type !== 'ac');
+    const evs = data.ev.filter(e => e.type !== 'ac');
     const maybe = data.restSpots.filter(s => s.kind === 'michi' || /SA|ＳＡ|サービスエリア/.test(s.name));
     days.forEach((day, di) => {
       const last = day.stops[day.stops.length - 1], night = last.role === 'night' ? chosen[last.night] : null;
