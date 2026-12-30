@@ -181,11 +181,19 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { bord
 .kall { display: flex; flex: 1 0 60%; gap: 16px; font-size: 14px; white-space: nowrap; }
 .planall { flex: 0 0 100%; margin: 0; }
 .findall { display: flex; gap: 16px; align-items: baseline; margin: 0 0 10px; font-size: 14px; }
-.kgroup { display: block; margin-bottom: 4px; } .rvtop { display: flex; justify-content: space-between; align-items: baseline; margin: 0; font-size: 14px; } .rvtop span { color: var(--sub); }
-input.rvrange { display: block; width: calc(80% + 16px); margin: 8px 0 2px calc(10% - 8px); accent-color: var(--rv); cursor: pointer; }
-.rvticks { display: grid; grid-template-columns: repeat(5, 1fr); font-size: 13px; text-align: center; } .rvticks span { display: flex; flex-direction: column; align-items: center; cursor: pointer; white-space: nowrap; } .rvticks .dot { margin: 4px 0; } .rvticks .dot:not(.rv1) { margin: 6px 0; } .rvticks .dot.rv3 { margin: 7.5px 0; } .dot.none { visibility: hidden; }
+/* RVパークの規模。帯の中に区分の名前を入れ、透明なつまみ（幅は1区分ぶん）を重ねる */
+.kgroup { display: block; margin-bottom: 4px; } .rvrow { display: flex; align-items: center; gap: 10px; } .rvtop { margin: 0; font-size: 14px; white-space: nowrap; } .rvtop span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rvslide { position: relative; flex: 1; min-width: 0; height: 34px; border-radius: 17px; background: #e3e9e6; container-type: inline-size; } .rvslide::before { content: ""; position: absolute; inset: 0 auto 0 calc(var(--lv, 0) * 20%); width: 20%; border-radius: 17px; background: #fff; border: 2px solid var(--rv); box-shadow: 0 1px 4px #0005; transition: left .15s; }
+.rvticks { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); font-size: 14px; } .rvticks span { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; } .rvticks .now { font-weight: 700; } .rvticks .in { font-weight: 700; color: var(--rv); } .rvticks .dot.rv1 { width: 13px; height: 13px; }
+input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .rvrange::-webkit-slider-thumb { appearance: none; width: 20cqw; height: 34px; } .rvslide:has(:focus-visible) { outline: 3px solid #1b5fc1; outline-offset: 1px; }
+/* 種類の見出し。色の帯で区切る */
+.fgroup { margin-top: 14px; } .fgroup legend { box-sizing: border-box; width: 100%; padding: 7px 12px; border-radius: 6px; color: #fff; font-size: 15px; font-weight: 700; margin-bottom: 6px; background: var(--g); } .gstay { --g: #14603f; } .gsee { --g: var(--sight); } .gfest { --g: var(--fest); }
+.sights .haround { padding: 5px 10px; border-radius: 4px; background: #fdeedd; } .sights .hfest, .sights .hvia, .sights .hway, .sights .haround { border-left: 5px solid var(--b); } .hfest { --b: var(--fest); } .hvia { --b: var(--sight); } .hway { --b: var(--sign); } .haround { --b: var(--auto); }
+/* お気に入り */
+.star.fav, .favfest .fest { border-color: #ffc21a; box-shadow: 0 0 0 2px #ffc21a, 0 0 0 3.5px #5c4300; }
 .sw { display: flex; justify-content: space-between; margin-top: 6px; } .sw span { display: inline-flex; align-items: center; gap: 7px; }
 .sw input { appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: #9daca5; cursor: pointer; transition: background .2s; } .sw input::after { content: ""; display: block; width: 18px; height: 18px; margin: 2px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.usemore { align-items: center; margin: 4px 0; font-weight: 700; font-size: 14px; cursor: pointer; } #moreSet { margin: 0; min-width: 0; } #moreSet:disabled { opacity: .45; }
 .sw input:checked { background: var(--rv); } .sw input:checked::after { transform: translateX(18px); }
 @media (prefers-reduced-motion: reduce) { .sw input, .sw input::after { transition: none; } }
 .ask { color: var(--warn); font-weight: 700; } .over button { display: block; margin-top: 8px; } #planMsg button { display: block; margin-top: 8px; }

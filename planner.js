@@ -173,15 +173,17 @@
   function nightsFor(totalMin, maxMin) { return Math.min(14, Math.max(1, Math.ceil(totalMin / maxMin) - 1)); }
 
   /* 1日の運転時間がなるべく均等で、寄り道が少なく、希望に合う宿の並びを動的計画法で選ぶ */
+  // fixed の付いた宿（目的地での宿泊）は必ず入れる
   function chooseNights(cands, total, nights, o) {
     const ideal = total / (nights + 1), bins = new Map();
+    const must = cands.filter(c => c.fixed); must.forEach(c => { c.cost = -1e5; });
     cands.forEach(c => {
-      c.cost = baseCost(c, o);
+      if (c.fixed) return; c.cost = baseCost(c, o);
       const k = Math.floor(c.t / 10) + '/' + c.leg;
       if (!bins.has(k)) bins.set(k, []);
       bins.get(k).push(c);
     });
-    const pool = [];
+    const pool = must.slice();
     bins.forEach(b => { b.sort((x, y) => x.cost - y.cost); pool.push(...b.slice(0, 6)); });
     pool.sort((x, y) => x.leg - y.leg || x.t - y.t);
     const drive = (dt) => Math.abs(dt - ideal) * 0.6 + Math.max(0, dt - o.maxMin) * 3;
@@ -194,7 +196,7 @@
         for (let j = 0; j < i; j++) {
           const p = row[j]; if (!p) continue;
           const v = p.cost + c.cost + drive(c.t - p.c.t) + off(c, n);
-          if ((!best || v < best.cost) && !used(p, c.spot.id)) best = { c, prev: p, cost: v };
+          if ((!best || v < best.cost) && (c.fixed || !used(p, c.spot.id))) best = { c, prev: p, cost: v };
         }
         return best;
       });
@@ -207,7 +209,7 @@
   }
 
   function alternatives(cands, chosen, i, total, date, off) {
-    const c = chosen[i], win = Math.max(45, total / (chosen.length + 1) * 0.4), seen = new Set(chosen.map(x => x.spot.id));
+    if (chosen[i].fixed) return []; const c = chosen[i], win = Math.max(45, total / (chosen.length + 1) * 0.4), seen = new Set(chosen.map(x => x.spot.id));
     const lo = i ? chosen[i - 1].t : 0, hi = i < chosen.length - 1 ? chosen[i + 1].t : total;
     return cands.filter(x => !(date && shut(x.spot, date, off)) && Math.abs(x.t - c.t) <= win && x.t >= lo && x.t <= hi)
       .sort((a, b) => a.cost + Math.abs(a.t - c.t) * 0.4 - b.cost - Math.abs(b.t - c.t) * 0.4)
@@ -270,17 +272,27 @@
     return list.map(x => ({ x, d: km(p.lat, p.lon, x.lat, x.lon) })).filter(o => o.d <= maxKm).sort((a, b) => a.d - b.d).slice(0, n);
   }
 
+  /* 目的地にそのまま泊まるときの宿。登録済みの施設ならその情報を、なければ目的地の名前と位置を使う */
+  const LODGE = /^(rv|conv|auto|camp|parking|michi)/;
+  function lodge(d, spots) {
+    const s = spots.filter(s => LODGE.test(s.kind) && Math.abs(s.lat - d.lat) < .003 && Math.abs(s.lon - d.lon) < .004).map(s => ({ s, d: km(s.lat, s.lon, d.lat, d.lon) })).filter(x => x.d < .25).sort((a, b) => a.d - b.d)[0];
+    return s ? s.s : { id: 'dest:' + d.lat + ',' + d.lon, dest: true, kind: 'dest', name: d.name, pref: '', lat: d.lat, lon: d.lon, f: '', cap: '' };
+  }
+  // 泊まる目的地。日帰りのときと、片道の最後の目的地（そこで旅が終わる）は除く
+  const sleeps = req => req.nights < 0 ? [] : req.dests.map((d, i) => ({ d, i })).filter(x => x.d.sleep && (req.round || x.i < req.dests.length - 1));
+
   /* 宿が決まったあとの確定計算。実際に宿と目的地を通る道のりで日ごとに組み直す。 */
   async function finalize(req, chosen, data) {
     const dests = req.dests, stops = [{ ...req.start, role: 'start' }];
     const lastLeg = dests.length - (req.round ? 0 : 1);
     for (let leg = 0; leg <= lastLeg; leg++) {
       chosen.map((c, i) => ({ c, i })).filter(o => o.c.leg === leg).sort((a, b) => a.i - b.i)
-        .forEach(o => stops.push({ lat: o.c.spot.lat, lon: o.c.spot.lon, name: o.c.spot.name, role: 'night', night: o.i }));
+        .forEach(o => { const p = stops[stops.length - 1]; stops.push({ lat: o.c.spot.lat, lon: o.c.spot.lon, name: o.c.spot.name, role: 'night', night: o.i, same: !!o.c.fixed && p.role === 'dest' && km(p.lat, p.lon, o.c.spot.lat, o.c.spot.lon) < .3 }); if (stops[stops.length - 1].same) p.slept = true; });
       if (leg < dests.length) stops.push({ ...dests[leg], role: 'dest' });
     }
     if (req.round) stops.push({ ...req.start, role: 'goal' });
-    const r = await route(stops, req.noToll), days = [];
+    // 目的地とそこでの宿は同じ場所なので、間の道のりは0とする
+    const r = await route(stops.filter(s => !s.same), req.noToll), days = []; { let k = 0; r.legs = stops.slice(1).map(s => s.same ? { km: 0, min: 0, pts: [{ lat: s.lat, lon: s.lon, d: 0, t: 0 }], sea: [], toll: [] } : r.legs[k++]); }
     let cur = { from: stops[0], legs: [], stops: [] };
     r.legs.forEach((l, i) => {
       const s = stops[i + 1]; cur.legs.push(l); cur.stops.push(s);
@@ -288,7 +300,7 @@
     });
     if (cur.legs.length) days.push(cur);
     let soc = req.car.startSoc, from = 0;
-    const evs = data.ev.filter(e => e.type !== 'tesla');
+    const evs = data.ev.filter(e => e.type !== 'tesla' && e.type !== 'ac');
     const maybe = data.restSpots.filter(s => s.kind === 'michi' || /SA|ＳＡ|サービスエリア/.test(s.name));
     days.forEach((day, di) => {
       const last = day.stops[day.stops.length - 1], night = last.role === 'night' ? chosen[last.night] : null;
@@ -297,7 +309,7 @@
       day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning;
       if (night) soc = e.morning;
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
-      day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].stay || req.stayMin }); } });
+      day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept ? 0 : day.stops[i].stay || req.stayMin }); } });
       e.charges.forEach(c => ev.push({ t: c.t, type: 'charge', stay: c.min, charge: c }));
       rests(day.legs, data.restSpots, [...destT, ...e.charges.map(c => c.t)]).forEach(c => ev.push({ t: c.t, type: 'rest', stay: 15, spot: c.spot }));
       ev.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0));
@@ -318,26 +330,28 @@
     const total = r.legs.reduce((a, l) => a + l.min, 0);
     const more = { far: far.map(x => ({ name: x.p.name, km: x.d })), total, baseLegs: r.legs };
     // 日帰り（nights が -1）。おまかせ（0）でも、運転が1日の上限に収まり、20時までに着けるなら日帰りにする
-    const day = req.nights < 0 || total <= req.maxMin ? await finalize(req, [], data) : null, dayOk = !!day && total <= req.maxMin && !day.days[0].ship && day.days[0].arriveClock <= 1200;
+    const own = sleeps(req), day = req.nights < 0 || (!own.length && total <= req.maxMin) ? await finalize(req, [], data) : null, dayOk = !!day && total <= req.maxMin && !day.days[0].ship && day.days[0].arriveClock <= 1200;
     if (day && (req.nights < 0 || (!req.nights && dayOk))) return Object.assign(day, more, { cands: [], widened: 0, suggestNights: dayOk ? 0 : nightsFor(total, req.maxMin), dayOk, lack: false, fix: [] });
-    if (!req.kinds.size) return { error: '泊まる場所の種類を1つ以上選んでください。日帰りにはできない道のりです。' };
-    const least = req.nights || nightsFor(total, req.maxMin), most = req.nights ? least : least + 2, ends = [];
+    const least = Math.max(req.nights || nightsFor(total, req.maxMin), own.length);
+    if (!req.kinds.size && least > own.length) return { error: '泊まる場所の種類を1つ以上選んでください。日帰りにはできない道のりです。' };
+    const most = req.nights ? least : least + 2, ends = [];
     let acc = 0; r.legs.forEach(l => { acc += l.min; ends.push(acc); });
     // 船で越す夜を、だいたい昼に乗るとして見込む
     const ships = []; { let t = 0; r.legs.forEach((l, i) => { l.sea.forEach(x => ships.push({ leg: i, t: t + x.t, n: shipNights(720 + x.min) })); t += l.min; }); }
     const shipTo = c => ships.reduce((a, x) => a + (x.leg < c.leg || (x.leg === c.leg && x.t <= c.t) ? x.n : 0), 0);
+    const fixed = own.map(({ d, i }) => ({ spot: lodge(d, data.spots), leg: i + 1, t: ends[i], off: 0, fixed: true })); fixed.forEach(c => { c.ship = shipTo(c); });
     // 目的地へ行く船のほかに船が要る宿は、海の向こうにあるので外して選び直す
     const banned = new Set(), port = r.legs.flatMap(l => l.sea.flatMap(x => [[x.lat, x.lon], [x.lat2, x.lon2]])), odd = d => d.legs.some(l => l.sea.some(x => !port.some(q => km(q[0], q[1], x.lat, x.lon) < 8 || km(q[0], q[1], x.lat2, x.lon2) < 8)));
     const months = nightMonths(req.date, most + ships.reduce((a, x) => a + x.n, 0)), onsen = new Map();
     // kinds の種類から宿を選ぶ。1日の運転が長くなりすぎるときは、探す幅を広げ、おまかせなら泊数も増やして、いちばん無理のないものを返す
     const search = (kinds, sure) => {
-      const pool = data.spots.filter(s => kinds.has(s.kind) && !banned.has(s.id) && months.every(m => { const v = season(s, m); return v !== 'closed' && !(sure && v === 'ask'); })), wide = []; let best = null; // 閉まっている月の所は勧めない
+      const pool = data.spots.filter(s => kinds.has(s.kind) && !banned.has(s.id) && !fixed.some(c => c.spot.id === s.id) && months.every(m => { const v = season(s, m); return v !== 'closed' && !(sure && v === 'ask'); })), wide = []; let best = null; // 閉まっている月の所は勧めない
       for (let n = least; n <= most; n++) for (let reach = req.detourKm, k = 0; ; reach *= 2, k++) {
         const cands = wide[k] = wide[k] || along(r.legs, pool, reach).map(c => {
           const s = c.spot; if (!onsen.has(s.id)) onsen.set(s.id, data.onsen.some(o => Math.abs(o.lat - s.lat) < 0.08 && km(o.lat, o.lon, s.lat, s.lon) < 8));
           return { ...c, ship: shipTo(c), onsen: onsen.get(s.id), beforeDest: c.leg < req.dests.length && ends[c.leg] - c.t < 25, ask: months.some(m => season(s, m) === 'ask') };
         });
-        const chosen = chooseNights(cands, total, n, { favs: req.favs, onsen: req.onsen, maxMin: req.maxMin, date: req.date });
+        const chosen = chooseNights(fixed.concat(cands), total, n, { favs: req.favs, onsen: req.onsen, maxMin: req.maxMin, date: req.date });
         if (chosen) {
           const marks = [0, ...chosen.map(c => c.t), total], gap = Math.max(...marks.slice(1).map((t, x) => t - marks[x])), lack = gap > Math.max(req.maxMin, total / (n + 1)) * 1.15;
           if (!best || gap < best.gap - 5) best = { chosen, cands, reach, gap, lack };
@@ -361,13 +375,13 @@
       const was = banned.size; p.days.forEach((d, k) => { if (odd(d)) [d.night, k ? p.days[k - 1].night : null].forEach(n => { if (n) banned.add(n.spot.id); }); }); if (banned.size === was) break;
       const g = pick(req.kinds); if (!g) break; got = g; p = await finalize(req, got.chosen, data);
     }
-    return Object.assign(p, more, { cands: got.cands, dayOk, widened: got.reach > req.detourKm ? got.reach : 0, suggestNights: nightsFor(total, req.maxMin), lack: got.lack, fix });
+    return Object.assign(p, more, { cands: got.cands, dayOk, widened: got.reach > req.detourKm ? got.reach : 0, suggestNights: Math.max(own.length, nightsFor(total, req.maxMin)), lack: got.lack, fix });
   }
   // 宿を変えたあとも引き継ぐもの
   const rest = p => ({ far: p.far, cands: p.cands, total: p.total, widened: p.widened, baseLegs: p.baseLegs, suggestNights: p.suggestNights, dayOk: p.dayOk, lack: p.lack, fix: p.fix });
 
   async function swap(p, i, spot, data) {
-    let c = p.cands.filter(x => x.spot.id === spot.id).sort((a, b) => Math.abs(a.t - p.chosen[i].t) - Math.abs(b.t - p.chosen[i].t))[0];
+    let c = p.chosen[i].fixed ? p.chosen[i] : p.cands.filter(x => x.spot.id === spot.id).sort((a, b) => Math.abs(a.t - p.chosen[i].t) - Math.abs(b.t - p.chosen[i].t))[0];
     if (!c) {
       const all = along(p.baseLegs, [spot], 150).sort((a, b) => Math.abs(a.t - p.chosen[i].t) - Math.abs(b.t - p.chosen[i].t));
       c = all[0] || { spot, leg: p.chosen[i].leg, t: p.chosen[i].t, off: 0 };
@@ -382,16 +396,17 @@
   /* 経由地を足したり外したりしたときの作り直し。選んである宿は、無理がなければそのまま使う。
      legs（宿ごとの「何番目の区間で泊まるか」）を渡すと、宿の順番を必ずその通りにする。 */
   async function revise(old, req, data, legs) {
+    const same = (l, c) => l.filter(x => x.fixed && x.spot.id === c.spot.id), own = (p, c) => c.fixed && same(p.chosen, c)[same(old.chosen, c).indexOf(c)]; // 目的地での宿泊は、新しい並びの位置に合わせる
     if (legs) {
       const p = await plan({ ...req, nights: old.chosen.length || -1 }, data); if (p.error) return p;
       let end = 0; const ends = p.baseLegs.map(l => end += l.min);
-      const kept = old.chosen.map((c, i) => { const f = c.t / old.total, x = along(p.baseLegs, [c.spot], 60).filter(a => a.leg === legs[i]).sort((a, b) => Math.abs(a.t / p.total - f) - Math.abs(b.t / p.total - f))[0]; return { ...(x || { spot: c.spot, leg: legs[i], t: ends[legs[i]], off: 0 }), cost: 0 }; });
+      const kept = old.chosen.map((c, i) => { const o = own(p, c); if (o) return o; const f = c.t / old.total, x = along(p.baseLegs, [c.spot], 60).filter(a => a.leg === legs[i]).sort((a, b) => Math.abs(a.t / p.total - f) - Math.abs(b.t / p.total - f))[0]; return { ...(x || { spot: c.spot, leg: legs[i], t: ends[legs[i]], off: 0 }), cost: 0 }; });
       return Object.assign(await finalize(req, kept, data), rest(p), { lack: false, fix: [] });
     }
     const p = await plan(req, data);
     if (p.error || p.chosen.length !== old.chosen.length) return p;
     if (p.chosen.every((c, i) => c.spot.id === old.chosen[i].spot.id)) return p;
-    const kept = old.chosen.map(c => along(p.baseLegs, [c.spot], 60).sort((a, b) => Math.abs(a.t / p.total - c.t / old.total) - Math.abs(b.t / p.total - c.t / old.total))[0]);
+    const kept = old.chosen.map(c => own(p, c) || along(p.baseLegs, [c.spot], 60).sort((a, b) => Math.abs(a.t / p.total - c.t / old.total) - Math.abs(b.t / p.total - c.t / old.total))[0]);
     if (kept.some(c => !c)) return p;
     kept.forEach(c => { c.cost = 0; }); kept.sort((a, b) => a.leg - b.leg || a.t - b.t);
     const q = await finalize(req, kept, data), worst = x => Math.max(...x.days.map(d => d.min));
@@ -430,5 +445,5 @@
     return out.filter(o => o.list.length);
   }
 
-  window.Planner = { shut, overSea, spare, season, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay };
+  window.Planner = { lodge, sleeps, shut, overSea, spare, season, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay };
 })();

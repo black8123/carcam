@@ -44,6 +44,6 @@ input[type=range] { height: 34px; } #go { min-height: 50px; position: sticky; bo
 @media (prefers-reduced-motion: no-preference) { #panel.inr { animation: inr .18s ease-out; } #panel.inl { animation: inl .18s ease-out; } }
 /* たためる見出し */
 fieldset legend { width: 100%; margin: 0; } .fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; font-size: 14px; color: inherit; }
-.fold i { flex: none; width: 8px; height: 8px; margin: -4px 3px 0 2px; border: solid var(--sub); border-width: 0 2px 2px 0; transform: rotate(45deg); } .shut .fold i { transform: rotate(-45deg); margin-top: 0; }
+.fold i { flex: none; width: 8px; height: 8px; margin: -4px 3px 0 2px; border: solid var(--sub); border-width: 0 2px 2px 0; transform: rotate(45deg); } .fgroup .fold, .fgroup .fold span { color: #fff; } .fgroup .fold i { border-color: #fff; } .fgroup legend { padding: 0 12px; } .shut .fold i { transform: rotate(-45deg); margin-top: 0; }
 .fold b { flex: none; } .fold span { flex: 1; min-width: 0; text-align: right; font-weight: 400; font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 fieldset.shut > :not(legend, #kindNote) { display: none; } fieldset.shut { margin-bottom: 4px; }
