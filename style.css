@@ -203,3 +203,12 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 #festTabs [aria-pressed=true] { background: var(--fest); border-color: var(--fest); color: #fff; }
 /* Googleの結果が別の施設かもしれないとき */
 .gwarn { margin: 6px 0; padding: 6px 8px; border-left: 4px solid #c77700; background: #fff4dc; color: #5a3a00; font-size: .9rem; line-height: 1.5; }
+/* 種類を選ぶボタン。名前を押すと、RVパークのつまみと同じように白く浮き上がる。選択は見えないチェック欄が持つ */
+.checks:has(.pick) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 8px; } .checks.days:has(.pick) { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+.checks:has(.pick) + .note { margin-top: 12px; }
+.checks > .planall, .checks .rvrow { grid-column: 1 / -1; } .checks .kgroup { display: contents; }
+.pick { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; padding: 3px 8px; border: 2px solid transparent; border-radius: 19px; background: #e3e9e6; font-size: 14px; line-height: 1.25; text-align: center; cursor: pointer; user-select: none; }
+.pick input[type=checkbox] { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick:has(:checked) { background: #fff; border-color: var(--c); font-weight: 700; box-shadow: 0 1px 4px #0005; } .pick:has(:focus-visible) { outline: 3px solid #1b5fc1; outline-offset: 1px; }
+@media (hover: hover) { .pick:not(:has(:checked)):hover { border-color: #9daca5; } }
+@media (forced-colors: active) { .pick { border-color: ButtonText; } .pick:has(:checked) { border-color: Highlight; outline: 2px solid Highlight; } }
