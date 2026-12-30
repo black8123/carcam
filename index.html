@@ -63,30 +63,32 @@
           <label class="check"><input type="checkbox" id="onsen" checked> 近くに温泉・銭湯がある場所を優先</label>
             <label class="check"><input type="checkbox" id="noToll">有料道路を使わない</label>
         </fieldset>
-        <fieldset class="fgroup gstay" id="stayBox">
-          <legend>泊まる場所・休憩</legend>
-          <div class="checks" id="kindChecks"></div>
-          <p class="note" id="kindNote" role="status"></p>
-        </fieldset>
       </form>
       <div id="planOut"></div>
       </div>
 
       <div id="findPart">
-      <h2 id="findHead">スポット検索</h2>
-      <div id="findTop">
-      <div class="field"><label for="q">名前で探す</label><input id="q" type="search" placeholder="例: 姫路城、奈良 道の駅"></div>
-      <div class="row">
-        <div class="field"><label for="pref">都道府県</label><select id="pref"></select></div>
-        <div class="field"><label for="near">並び順</label><select id="near"><option value="start">出発地から近い順</option><option value="map">地図の中心から近い順</option><option value="name">名前順</option></select></div>
-      </div>
-      <label class="favbtn"><input type="checkbox" id="favOnly">★ お気に入りの一覧（<span id="favN">0</span>件）</label>
-      </div>
+      <fieldset class="fgroup gstay" id="stayBox">
+        <legend>泊まる場所・休憩</legend>
+        <div class="checks" id="kindChecks"></div>
+        <p class="note" id="kindNote" role="status"></p>
+      </fieldset>
       <div id="findKinds"><fieldset class="fgroup gev" id="evBox"><legend>充電器</legend><div id="evPick"></div><details class="note" id="evNote" hidden><summary>充電器の説明と出典</summary>トレイルシーカーで使えるものだけを出しています。塗りつぶしは急速（大きい印は90kW以上）、白抜きは普通か種類が不明の所。普通は近畿と三重が中心です。出典: 株式会社e-Mobility Power ウェブサイト（<a href="https://www.evcharger.e-mobipower.co.jp/ia-eweb/em/charger_spot_list/" target="_blank" rel="noopener">充電スポット一覧</a>。<span id="evAt"></span>の内容を加工。使うときは同ページの利用規約に従ってください）、OpenStreetMap、<a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>（CC BY 4.0）、国土数値情報（道の駅データ）を加工、各店の公式ページと発表</details></fieldset></div>
-      <p class="count" id="count" role="status"></p>
-      <ul id="results" class="spots"></ul>
-      <p class="note" id="webFind" hidden></p>
-      <button type="button" id="more" hidden>さらに表示</button>
+      <fieldset class="fgroup gfind" id="findBox">
+        <legend>スポット検索</legend>
+        <div class="field"><label for="q">名前で検索</label><input id="q" type="search" placeholder="例: 姫路城、奈良 道の駅"></div>
+        <div class="row">
+          <div class="field"><label for="pref">都道府県</label><select id="pref"></select></div>
+          <div class="field"><label for="near">並び順</label><select id="near"><option value="start">出発地から近い順</option><option value="map">地図の中心から近い順</option><option value="name">名前順</option></select></div>
+        </div>
+        <div id="found">
+          <p class="count" id="count" role="status"></p>
+          <ul id="results" class="spots"></ul>
+          <p class="note" id="webFind" hidden></p>
+          <button type="button" id="more" hidden>さらに表示</button>
+        </div>
+      </fieldset>
+      <fieldset class="fgroup gfav" id="favBox"><legend>★ お気に入り</legend><input type="checkbox" id="favOnly" hidden></fieldset>
       </div>
     </section>
 

@@ -9,7 +9,7 @@ main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direct
 #grip::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: #9daca5; }
 #sheet.low #panel { visibility: hidden; } main:has(#sheet.high) .leaflet-control-container { display: none; }
 #panel, main.closed #panel { position: relative; display: block; flex: 1; min-height: 0; overflow: hidden auto; padding: 0 14px 28px; -webkit-overflow-scrolling: touch; }
-#route, #findTop { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; }
+#route { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; }
 
 /* 下の画面に出す公式サイト・Googleマップ */
 #sheet.webon #panel { display: none; } #sheet #web { display: flex; flex: 1; min-height: 0; } main:has(#sheet.webon) .mebtn { display: none; } #sheet:not(.webon) #web { display: none; }
@@ -41,4 +41,3 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 .pstrip:has(> .note) { height: auto; } .leaflet-right .mebtn { margin: 0 10px 8px 0; }
 #festTabs button, .ktabs button, .fold { min-height: 44px; }
 #ptabs:has([data-tab=plan][aria-selected=true]) { display: flex; } #ptabs button svg { display: block; } #ptabs button span::before, #ptabs button span::after { content: none; }
-#findHead { margin: 24px -14px 10px; padding: 9px 14px; font-size: 16px; }
