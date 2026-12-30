@@ -1092,8 +1092,7 @@
     if (n === 'find') { planLayer.remove(); pickLayer.remove(); bathLayer.remove(); sightLayer.remove(); refind(); } else { planLayer.addTo(map); pickLayer.addTo(map); bathLayer.addTo(map); sightLayer.addTo(map); if (n === 'plan') drawFests([]); if (n === 'plan') plan ? drawPlan(true) : drawPlanSpots(); }
     if (n === 'saved') drawSaved(); if (n === 'car') { drawCar(); showUse(); }
   }
-  // 「保存した旅」と「設定」は緑の帯にもある。帯を隠していても開けるように、PC版ではタブの右に小さく並べる（スマホ版は phone.js が並べる）
-  if (!window.PHONE) $('ptabs').insertAdjacentHTML('beforeend', [['saved', '保存', '保存した旅', '<path d="M6 3h12v18l-6-4-6 4z"/>'], ['car', '設定', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].map(([k, t, n, d]) => `<button type="button" role="tab" class="mini" data-tab="${k}" aria-selected="false" aria-label="${n}" title="${n}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>${t}</button>`).join(''));
+  // 「保存した旅」と「設定」は緑の帯だけに置く（本人の希望）。選んだら帯は隠す
   document.querySelectorAll('[role=tablist]').forEach(l => { l.onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; if (ui.closed) ui.closed = false; ui.nohead = true; keepUi(); tab(b.dataset.tab); }; });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;

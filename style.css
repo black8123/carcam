@@ -10,7 +10,7 @@ body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: 
 header { background: var(--sign); color: #fff; display: flex; align-items: stretch; gap: 32px; padding: 0 20px; flex: none; }
 h1 img { border-radius: 7px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
 h1 { display: flex; align-items: center; gap: 8px; font-size: 20px; margin: 0; padding: 12px 0; white-space: nowrap; }
-header nav { display: flex; gap: 4px; overflow-x: auto; }
+header nav { display: flex; gap: 4px; overflow-x: auto; margin-left: auto; }
 header nav button { background: none; border: 0; border-bottom: 4px solid transparent; border-top: 4px solid transparent; border-radius: 0; color: #e3efe9; padding: 0 14px; white-space: nowrap; min-height: 48px; }
 header nav button:hover { background: var(--sign-deep); color: #fff; }
 header nav button[aria-selected=true] { border-bottom-color: var(--moon); color: #fff; font-weight: 700; }
@@ -41,7 +41,7 @@ section > h2:first-child { margin-top: 0; }
 #panel { overflow-y: auto; scrollbar-gutter: stable; min-width: 0; padding: 18px 20px 40px; }
 /* 出発地と目的地は、スクロールしても上に残す */
 #ptabs { position: sticky; top: -18px; z-index: 11; display: flex; margin: -18px -20px 0; background: var(--soft); border-bottom: 1px solid var(--line); }
-#ptabs button { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; height: 44px; padding: 0 8px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: inherit; white-space: nowrap; } #ptabs button:hover { background: #d3e0d9; } #ptabs .mini { flex: none; width: 46px; flex-direction: column; gap: 1px; padding: 0; font-size: 11px; line-height: 1.2; border-left: 1px solid var(--line); } #saveBox { display: contents; } #ptabs:has(.mini) { container-type: inline-size; } @container (max-width: 325px) { /* 狭いときは絵を省く */ #ptabs button:not(.mini) { padding: 0 2px; font-size: 13px; } #ptabs button:not(.mini) svg { display: none; } #ptabs .mini { width: 38px; } }
+#ptabs button { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; height: 44px; padding: 0 8px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: inherit; white-space: nowrap; } #ptabs button:hover { background: #d3e0d9; } #saveBox { display: contents; }
 #ptabs button[aria-selected=true] { background: var(--bg); border-bottom-color: var(--sign); color: var(--sign); font-weight: 700; } #ptabs ~ section[data-view=saved], #ptabs ~ section[data-view=car] { padding-top: 16px; }
 #route, #findTop { position: sticky; top: 27px; z-index: 10; background: var(--bg); margin: 0 -20px 12px; padding: 14px 20px 2px; border-bottom: 1px solid var(--line); box-shadow: 0 4px 8px -6px #0005; }
 /* 目的地は隠さず全部出す。多くて画面に収まらないときだけ、固定をやめて一緒に動かす */
