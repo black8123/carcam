@@ -187,22 +187,25 @@
     bins.forEach(b => { b.sort((x, y) => x.cost - y.cost); pool.push(...b.slice(0, 6)); });
     pool.sort((x, y) => x.leg - y.leg || x.t - y.t);
     const drive = (dt) => Math.abs(dt - ideal) * 0.6 + Math.max(0, dt - o.maxMin) * 3;
+    // 宿に着く時刻の見込み。14時半より早い、19時より遅い並びは後回しにする。休憩と充電の分として運転時間を1割増しで見る。船をはさむ日は見込めないので数えない
+    const time = (c, p) => { const t = p ? p.t : 0, s = p ? p.stay : 0; if (c.sea !== (p ? p.sea : 0)) return 0; const k = o.departMin + (c.t - t) * 1.12 + c.stay - s; return (c.fixed ? 0 : Math.max(0, 870 - k) * .5) + Math.max(0, k - 1140) * .5; };
+    const home = p => p.sea !== o.end.sea ? 0 : Math.max(0, o.departMin + (total - p.t) * 1.12 + o.end.stay - p.stay - 1260) * .3; // 最後の日は21時を過ぎる分だけ
     const used = (n, id) => { for (; n; n = n.prev) if (n.c.spot.id === id) return true; return false; };
     const off = (c, n) => o.date && shut(c.spot, o.date, n + (c.ship || 0)) ? 300 : 0; // 定休日に当たる宿は、ほかにないときだけ
-    let row = pool.map(c => ({ c, prev: null, cost: c.cost + drive(c.t) + off(c, 0) }));
+    let row = pool.map(c => ({ c, prev: null, cost: c.cost + drive(c.t) + time(c) + off(c, 0) }));
     for (let n = 1; n < nights; n++) {
       row = pool.map((c, i) => {
         let best = null;
         for (let j = 0; j < i; j++) {
           const p = row[j]; if (!p) continue;
-          const v = p.cost + c.cost + drive(c.t - p.c.t) + off(c, n);
+          const v = p.cost + c.cost + drive(c.t - p.c.t) + time(c, p.c) + off(c, n);
           if ((!best || v < best.cost) && (c.fixed || !used(p, c.spot.id))) best = { c, prev: p, cost: v };
         }
         return best;
       });
     }
     let end = null;
-    row.forEach(p => { if (p) { const v = p.cost + drive(total - p.c.t); if (!end || v < end.v) end = { p, v }; } });
+    row.forEach(p => { if (p) { const v = p.cost + drive(total - p.c.t) + home(p.c); if (!end || v < end.v) end = { p, v }; } });
     if (!end) return null;
     const res = []; for (let p = end.p; p; p = p.prev) res.unshift(p.c);
     return res;
@@ -218,10 +221,21 @@
 
   /* 1日ぶんの電池残量(%)を追い、足りなくなる前に充電を入れる。
      走行中は reserve を下回らず、宿に着く時点で「夜のエアコン分+翌朝の余裕」を残すのが条件。
+     急速充電器は1回30分までのことが多いので、30分で入る分（80%まで）を上限にし、足りなければ先の充電器でもう一度入れる。
+     入れるのは、その日の終わりと、泊まる日は翌日からの分（later は残りの日のkm）に要る量だけ。
+     when(t) は運転時間 t の地点の時刻（充電の分を除く）。閉まっている時間の充電器は選ばない。
      登録済みの充電器がなければ、設置されていることの多いSA・道の駅を「要確認」の候補にする。 */
-  function simulateDay(legs, soc0, night, car, evs, maybe) {
+  const SESSION = 30;
+  // clock は出発日の0時からの分。その時刻から min 分使えるか。利用時間が分からない所は使えるとみなす
+  function openAt(hours, clock, min) {
+    const m = /^(\d+):(\d+)〜(\d+):(\d+)$/.exec(hours || ''); if (!m) return true;
+    const a = m[1] * 60 + +m[2]; let b = m[3] * 60 + +m[4]; if (b <= a) b += 1440; if (b - a >= 1440) return true;
+    const c = clock % 1440; return [c, c + 1440].some(x => x >= a && x + min <= b);
+  }
+  function simulateDay(legs, soc0, night, car, evs, maybe, when = null, later = 0) {
     const perKm = car.whPerKm / 10 / car.batteryKwh, acPct = night ? car.acKw * car.acHours / car.batteryKwh * 100 : 0;
     const endFloor = night ? Math.min(75, car.reserve + acPct + 12) : car.reserve, total = legs.reduce((a, l) => a + l.km, 0);
+    const goal = night ? Math.max(endFloor, Math.min(80, car.reserve + acPct + later * perKm)) : endFloor; // 充電するなら、着くときにここまで残す
     let t0 = 0, d0 = 0;
     const legInfo = legs.map(l => { const r = { t0, d0, k: l.min ? l.km / l.min : 0 }; t0 += l.min; d0 += l.km; return r; });
     const mark = (list, off, unsure) => along(legs, list, off).map(n => { const r = legInfo[n.leg]; return { ...n, unsure, d: r.d0 + (n.t - r.t0) * r.k }; });
@@ -235,18 +249,22 @@
       return (x * (s.lat - a.lat) - y * (s.lon - a.lon) * c) / (Math.hypot(x, y) || 1) * 111.2 > -.04;
     };
     const known = mark(evs, 4, false).filter(reachable), guess = mark(maybe, 1.5, true), charges = [];
-    const score = m => m.d + (m.spot.type === 'chademo' ? (m.spot.kw && m.spot.kw < 50 ? 30 : 60) + (m.spot.hours === '24時間' ? 20 : 0) : 0) + (m.spot.kind === 'sapa' ? 30 : 0) - m.off * 5;
-    let d = 0, soc = soc0;
-    for (let guard = 0; guard < 12; guard++) {
+    const rate = s => Math.min(car.chargeKw, s && s.type === 'chademo' && s.kw || car.chargeKw), gain = s => rate(s) * SESSION / 60 / car.batteryKwh * 100; // 30分で増える%
+    let used = 0; // ここまでの充電の分。休憩でずれることがあるので、閉まる30分前までに終わる所だけを使う
+    const open = m => !when || openAt(m.spot.hours, when(m.t) + used, SESSION + 30);
+    const score = m => m.d + (m.spot.type === 'chademo' ? (gain(m.spot) >= Math.min(lack, gain(null)) ? 60 : 0) + (m.spot.hours === '24時間' ? 20 : 0) : 0) + (m.spot.kind === 'sapa' ? 30 : 0) - m.off * 5;
+    let d = 0, soc = soc0, lack = 0;
+    for (let guard = 0; guard < 20; guard++) {
       if (soc - (total - d) * perKm >= endFloor - 0.01) break;
+      lack = Math.max(10, goal + (total - d) * perKm - soc + 5); // 入れたい量。見込み違いに備えて5%足す
       const reach = Math.max(d, Math.min(total, d + (soc - car.reserve) / perKm));
-      const ok = m => m.d >= d + (charges.length ? 20 : 0) && m.d <= reach && soc - (m.d - d) * perKm <= 72;
+      const ok = m => m.d >= d + (charges.length ? 20 : 0) && m.d <= reach && soc - (m.d - d) * perKm <= 72 && open(m);
       const best = list => list.filter(ok).sort((a, b) => score(b) - score(a))[0];
       const fit = best(known) || best(guess), at = fit ? fit.d : reach;
-      const from = soc - (at - d) * perKm, to = Math.max(80, from), kwh = (to - from) / 100 * car.batteryKwh;
+      const from = soc - (at - d) * perKm, to = Math.max(from, Math.min(80, from + gain(fit && fit.spot), from + lack)), kwh = (to - from) / 100 * car.batteryKwh;
       if (kwh < 1) break;
-      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / Math.min(car.chargeKw, fit && fit.spot.type === 'chademo' && fit.spot.kw || car.chargeKw) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), pos: pointAt(legs, at) });
-      soc = to; d = at;
+      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / rate(fit && fit.spot) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), pos: pointAt(legs, at) });
+      used += charges[charges.length - 1].min; soc = to; d = at;
     }
     const arrive = soc - (total - d) * perKm;
     return { charges, arrive, morning: arrive - acPct, acPct };
@@ -311,14 +329,15 @@
     let soc = req.car.startSoc, from = 0;
     const evs = data.ev.filter(e => e.type !== 'ac');
     const maybe = data.restSpots.filter(s => s.kind === 'michi' || /SA|ＳＡ|サービスエリア/.test(s.name));
+    const kms = days.map(d => d.legs.reduce((a, l) => a + l.km, 0));
     days.forEach((day, di) => {
       const last = day.stops[day.stops.length - 1], night = last.role === 'night' ? chosen[last.night] : null;
       day.km = day.legs.reduce((a, l) => a + l.km, 0); day.min = day.legs.reduce((a, l) => a + l.min, 0); day.toll = day.legs.flatMap(l => l.toll); day.yen = day.toll.reduce((a, x) => a + x.yen, 0);
-      const e = simulateDay(day.legs, soc, !!night, req.car, evs, maybe);
-      day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning;
-      if (night) soc = e.morning;
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
       day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept ? 0 : day.stops[i].stay || req.stayMin }); } });
+      const stops = ev.slice(), e = simulateDay(day.legs, soc, !!night, req.car, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0));
+      day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning;
+      if (night) soc = e.morning;
       e.charges.forEach(c => ev.push({ t: c.t, type: 'charge', stay: c.min, charge: c }));
       rests(day.legs, data.restSpots, [...destT, ...e.charges.map(c => c.t)]).forEach(c => ev.push({ t: c.t, type: 'rest', stay: 15, spot: c.spot }));
       ev.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0));
@@ -348,7 +367,8 @@
     // 船で越す夜を、だいたい昼に乗るとして見込む
     const ships = []; { let t = 0; r.legs.forEach((l, i) => { l.sea.forEach(x => ships.push({ leg: i, t: t + x.t, n: shipNights(720 + x.min) })); t += l.min; }); }
     const shipTo = c => ships.reduce((a, x) => a + (x.leg < c.leg || (x.leg === c.leg && x.t <= c.t) ? x.n : 0), 0);
-    const fixed = own.map(({ d, i }) => ({ spot: lodge(d, data.spots), leg: i + 1, t: ends[i], off: 0, fixed: true })); fixed.forEach(c => { c.ship = shipTo(c); });
+    const fixed = own.map(({ d, i }) => ({ spot: lodge(d, data.spots), leg: i + 1, t: ends[i], off: 0, fixed: true })); const stayTo = leg => req.dests.slice(0, leg).reduce((a, d) => a + (own.some(x => x.d === d) ? 0 : d.stay || req.stayMin), 0), seaTo = c => ships.filter(x => x.leg < c.leg || (x.leg === c.leg && x.t <= c.t)).length; // その宿までの滞在の合計と、乗る船の数
+    fixed.forEach(c => { c.ship = shipTo(c); c.stay = stayTo(c.leg); c.sea = seaTo(c); });
     // 目的地へ行く船のほかに船が要る宿は、海の向こうにあるので外して選び直す
     const banned = new Set(), port = r.legs.flatMap(l => l.sea.flatMap(x => [[x.lat, x.lon], [x.lat2, x.lon2]])), odd = d => d.legs.some(l => l.sea.some(x => !port.some(q => km(q[0], q[1], x.lat, x.lon) < 8 || km(q[0], q[1], x.lat2, x.lon2) < 8)));
     const months = nightMonths(req.date, most + ships.reduce((a, x) => a + x.n, 0)), onsen = new Map();
@@ -358,9 +378,9 @@
       for (let n = least; n <= most; n++) for (let reach = req.detourKm, k = 0; ; reach *= 2, k++) {
         const cands = wide[k] = wide[k] || along(r.legs, pool, reach).map(c => {
           const s = c.spot; if (!onsen.has(s.id)) onsen.set(s.id, data.onsen.some(o => Math.abs(o.lat - s.lat) < 0.08 && km(o.lat, o.lon, s.lat, s.lon) < 8));
-          return { ...c, ship: shipTo(c), onsen: onsen.get(s.id), beforeDest: c.leg < req.dests.length && ends[c.leg] - c.t < 25, ask: months.some(m => season(s, m) === 'ask') };
+          return { ...c, ship: shipTo(c), stay: stayTo(c.leg), sea: seaTo(c), onsen: onsen.get(s.id), beforeDest: c.leg < req.dests.length && ends[c.leg] - c.t < 25, ask: months.some(m => season(s, m) === 'ask') };
         });
-        const chosen = chooseNights(fixed.concat(cands), total, n, { favs: req.favs, onsen: req.onsen, maxMin: req.maxMin, date: req.date });
+        const chosen = chooseNights(fixed.concat(cands), total, n, { favs: req.favs, onsen: req.onsen, maxMin: req.maxMin, date: req.date, departMin: req.departMin, end: { stay: stayTo(req.dests.length), sea: ships.length } });
         if (chosen) {
           const marks = [0, ...chosen.map(c => c.t), total], gap = Math.max(...marks.slice(1).map((t, x) => t - marks[x])), lack = gap > Math.max(req.maxMin, total / (n + 1)) * 1.15;
           if (!best || gap < best.gap - 5) best = { chosen, cands, reach, gap, lack };
@@ -454,5 +474,5 @@
     return out.filter(o => o.list.length);
   }
 
-  window.Planner = { lodge, sleeps, shut, overSea, spare, season, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay };
+  window.Planner = { lodge, sleeps, shut, overSea, spare, season, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay, openAt };
 })();

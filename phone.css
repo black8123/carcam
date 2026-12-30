@@ -8,7 +8,7 @@ main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direct
 #grip { flex: none; height: 30px; border: 0; border-radius: 14px 14px 0 0; background: none; touch-action: none; padding: 0; display: grid; place-items: center; }
 #grip::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: #9daca5; }
 #sheet.low #panel { visibility: hidden; } main:has(#sheet.high) .leaflet-control-container { display: none; }
-#panel, main.closed #panel { display: block; flex: 1; min-height: 0; overflow: hidden auto; padding: 0 14px 28px; -webkit-overflow-scrolling: touch; }
+#panel, main.closed #panel { position: relative; display: block; flex: 1; min-height: 0; overflow: hidden auto; padding: 0 14px 28px; -webkit-overflow-scrolling: touch; }
 #route, #findTop { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; }
 
 /* 下の画面に出す公式サイト・Googleマップ */
@@ -22,7 +22,7 @@ main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direct
 
 /* 指で押しやすい大きさ。文字が16pxより小さい入力欄は、iPhoneが勝手に拡大する */
 input:not([type=checkbox]):not([type=range]), select, #destList select, .sights select { font-size: 16px; min-height: 44px; }
-input[type=checkbox]:not([role=switch]):not(.pick input) { width: 22px; height: 22px; } .check { min-height: 40px; } .pick { min-height: 44px; border-radius: 22px; }
+input[type=checkbox]:not([role=switch]):not(.pick input) { width: 22px; height: 22px; } .check { min-height: 40px; }
 .actions button, .actions a, #destList button, .sights .add, .alts button { min-height: 40px; } .actions a { display: inline-flex; align-items: center; }
 button.link { min-height: 36px; } .tl button.link, .leaflet-popup-content p button.link { min-height: 30px; }
 input[type=range] { height: 34px; } #go { min-height: 50px; position: sticky; bottom: -20px; z-index: 3; } /* 目的地が多くて下に隠れるときも、画面の下端に出す */ .dayhead { min-height: 48px; } #destList [data-rm] { width: 44px; }

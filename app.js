@@ -56,7 +56,7 @@
       favs: (Array.isArray(s.favs) ? s.favs : []).filter(x => typeof x === 'string'),
       custom: (Array.isArray(s.custom) ? s.custom : []).filter(Boolean).map(newKind).filter(o => pt(o) && KINDS[o.kind] && typeof o.id === 'string'),
       plans: (Array.isArray(s.plans) ? s.plans : []).filter(o => o && o.req && pt(o.req.start) && Array.isArray(o.req.dests) && o.req.dests.every(pt) && Array.isArray(o.spots))
-        .map(o => ({ ...o, req: { ...o.req, kinds: newKinds(Array.isArray(o.req.kinds) ? o.req.kinds : []) }, spots: o.spots.map(x => x && x.spot ? { ...x, spot: newKind(x.spot) } : x) })),
+        .map((o, i) => ({ ...o, id: typeof o.id === 'string' ? o.id : 'p' + Date.now() + '-' + i, req: { ...o.req, kinds: newKinds(Array.isArray(o.req.kinds) ? o.req.kinds : []) }, spots: o.spots.map(x => x && x.spot ? { ...x, spot: newKind(x.spot) } : x) })),
       car
     };
   }
@@ -796,7 +796,7 @@
       if (e.type === 'ferry') h += tl(clock(e.clock), '船: ' + goBtn(d, k, esc(e.ship.name || 'フェリー')), `約${dur(e.stay)}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。`);
       if (e.type === 'toll') h += tl(clock(e.clock), (e.toll.k === 'L' ? '有料道路: ' : '高速: ') + goBtn(d, k, esc(e.toll.name || '高速道路')), `<b>約${e.toll.yen.toLocaleString()}円</b>（${Math.round(e.toll.km)}km）`);
       if (e.type === 'rest') h += tl(clock(e.clock), '休憩: ' + spotBtn(e.spot), KINDS[e.spot.kind].n);
-      if (e.type === 'charge') { const x = e.charge; h += x.station ? tl(clock(e.clock), '充電: ' + goBtn(d, k, esc(x.station.name)), `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station)} ${pct(x.from)} → ${pct(x.to)}、約${dur(x.min)}`) : tl(clock(e.clock), goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), `残量 ${pct(x.from)}。手元のデータに候補がありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>`); }
+      if (e.type === 'charge') { const x = e.charge; h += x.station ? tl(clock(e.clock), '充電: ' + goBtn(d, k, esc(x.station.name)), `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}、約${dur(x.min)}`) : tl(clock(e.clock), goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>`); }
     });
     if (n) {
       const s = n.spot;
@@ -821,7 +821,7 @@
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
       ${p.widened ? `<p class="warn">近くに候補が少なく、ルートから${p.widened}kmまで広げて探しました。</p>` : ''}
-      <div class="actions">${p.chosen.length ? (p.dayOk ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '') : '<button data-act="nights" data-n="1">1泊2日にする</button>'}<button data-act="save">この旅を保存</button><button data-act="print">印刷</button></div>${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
+      <div class="actions">${p.chosen.length ? (p.dayOk ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '') : '<button data-act="nights" data-n="1">1泊2日にする</button>'}<span id="saveBox">${saveHtml()}</span><button data-act="print">印刷</button></div>${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
     drawPlan(fit);
   }
   function drawPlan(fit) {
@@ -984,9 +984,20 @@
     const r = plan.req, cut = c => ({ leg: c.leg, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) });
     return { title: destNames(r.dests) + ' ' + (plan.nights ? plan.nights + '泊' : '日帰り'), req: { ...r, kinds: [...r.kinds], favs: [], car: undefined }, spots: plan.chosen.map(c => ({ id: c.spot.id, name: c.spot.name, spot: c.spot, ...cut(c) })) };
   }
-  function savePlan(btn) {
-    store.plans.unshift(packPlan());
-    if (save()) { btn.textContent = '保存しました（一覧を見る）'; btn.dataset.act = 'savedList'; } else store.plans.shift();
+  // 同じ旅を二重に保存しない。openId は、開いている（または直前に保存した）旅。行き先が1つも重ならない旅になったら、別の旅とみなす
+  let openId = null;
+  const sigOf = p => JSON.stringify([p.req.start, ...p.req.dests].map(d => [d.name, d.lat, d.lon, d.stay || 0, !!d.sleep]).concat([[p.req.date, p.req.departMin, p.req.round, !!p.req.noToll, p.req.stayMin], p.spots.map(s => s.id)]));
+  const openOne = () => store.plans.find(p => p.id === openId && p.req.dests.some(a => !a.via && plan.req.dests.some(b => samePt(a, b))));
+  function saveHtml(done) {
+    const g = sigOf(packPlan());
+    if (store.plans.some(p => sigOf(p) === g)) return `<button data-act="savedList">${done ? '保存しました' : '保存済み'}（一覧を見る）</button>`;
+    return openOne() ? '<button data-act="save" data-over="1">上書き保存</button><button data-act="save">別の旅として保存</button>' : '<button data-act="save">この旅を保存</button>';
+  }
+  const drawSave = done => { if (plan && $('saveBox')) $('saveBox').innerHTML = saveHtml(done); };
+  function savePlan(over) {
+    const was = store.plans.slice(), old = over && openOne(), p = { ...packPlan(), id: old ? old.id : 'p' + Date.now() };
+    if (old) store.plans[store.plans.indexOf(old)] = p; else store.plans.unshift(p);
+    if (save()) { openId = p.id; drawSave(true); } else store.plans = was;
   }
   // 保存した形から旅程を組み直す。途中でほかの操作が始まったら null
   async function rebuild(p, my) {
@@ -1008,7 +1019,7 @@
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
       $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0');
       $('kindChecks').querySelectorAll('input').forEach(x => x.checked = req.kinds.has(x.value)); $('kindChecks').onchange();
-      say(''); tab('plan'); showPlan(q, true);
+      openId = p.id; say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
     finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を提案'; }
   }
@@ -1034,7 +1045,7 @@
     ['startSoc', 'reserve', 'chargeKw', 'acHours', 'acKw'].forEach(k => { if (document.activeElement !== $(k)) $(k).value = c[k]; });
     $('season').checked = c.season; $('real').value = rate; $('real').disabled = c.season; $('realOut').textContent = rate + '%';
     const range = GRADE.range * rate / 100, kwh = c.acHours * c.acKw, p = kwh / BATT * 100;
-    $('carOut').innerHTML = `<h2>この設定での目安</h2><table><tr><th>満充電で走れる距離</th><td>約${Math.round(range)}km</td></tr><tr><th>残量${c.reserve}%を残して走れる距離</th><td>約${Math.round(range * (100 - c.reserve) / 100)}km</td></tr><tr><th>エアコン一晩の消費</th><td>${kwh.toFixed(1)}kWh（${p.toFixed(1)}%）</td></tr><tr><th>一晩で減る航続距離</th><td>約${Math.round(range * p / 100)}km</td></tr></table>
+    $('carOut').innerHTML = `<h2>この設定での目安</h2><table><tr><th>満充電で走れる距離</th><td>約${Math.round(range)}km</td></tr><tr><th>残量${c.reserve}%を残して走れる距離</th><td>約${Math.round(range * (100 - c.reserve) / 100)}km</td></tr><tr><th>急速充電1回（30分まで）で増える量</th><td>約${Math.round(c.chargeKw / 2 / BATT * 100)}%</td></tr><tr><th>エアコン一晩の消費</th><td>${kwh.toFixed(1)}kWh（${p.toFixed(1)}%）</td></tr><tr><th>一晩で減る航続距離</th><td>約${Math.round(range * p / 100)}km</td></tr></table>
       <p class="note">トレイルシーカー最上位の${GRADE.name}で計算しています。電池の総電力量74.7kWhとWLTC航続${GRADE.range}kmはSUBARUの諸元表（2026年4月）の値です。実走の割合、エアコンの消費、充電の平均出力は仮の値なので、試乗や実際の旅の結果で直してください。</p>
       <h2>購入前に販売店で聞きたいこと</h2><ul><li>充電ケーブルをつながずに、停車したまま一晩エアコンを使い続けられるか（自動で電源が切れないか）</li><li>マイルームモードの有無と条件。兄弟車bZ4Xの取扱説明書では、充電ケーブル接続中に使う機能と書かれています</li><li>後席を倒したときの、平らに寝られる長さ</li><li>RVパークの電源を車の充電に使うには、施設側の許可が必要なことが多い点</li></ul>`;
   }
@@ -1080,7 +1091,8 @@
     if (n === 'find') { planLayer.remove(); pickLayer.remove(); bathLayer.remove(); sightLayer.remove(); refind(); } else { planLayer.addTo(map); pickLayer.addTo(map); bathLayer.addTo(map); sightLayer.addTo(map); if (n === 'plan') drawFests([]); if (n === 'plan') plan ? drawPlan(true) : drawPlanSpots(); }
     if (n === 'saved') drawSaved(); if (n === 'car') { drawCar(); showUse(); }
   }
-  // 「保存した旅」と「設定」は緑の帯にある。選んだら帯は隠す
+  // 「保存した旅」と「設定」は緑の帯にもある。帯を隠していても開けるように、PC版ではタブの右に小さく並べる（スマホ版は phone.js が並べる）
+  if (!window.PHONE) $('ptabs').insertAdjacentHTML('beforeend', [['saved', '保存', '保存した旅', '<path d="M6 3h12v18l-6-4-6 4z"/>'], ['car', '設定', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].map(([k, t, n, d]) => `<button type="button" role="tab" class="mini" data-tab="${k}" aria-selected="false" aria-label="${n}" title="${n}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>${t}</button>`).join(''));
   document.querySelectorAll('[role=tablist]').forEach(l => { l.onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; if (ui.closed) ui.closed = false; ui.nohead = true; keepUi(); tab(b.dataset.tab); }; });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1114,10 +1126,10 @@
     if (a === 'ptDest') { addDest(pt); map.closePopup(); tab('plan'); }
     if (a === 'ptAdd') { map.closePopup(); openAdd(pt); }
     if (a === 'fold') { const i = +b.dataset.i, f = !folded.has(i); f ? folded.add(i) : folded.delete(i); b.closest('.day').classList.toggle('folded', f); b.setAttribute('aria-expanded', String(!f)); }
-    if (a === 'save') savePlan(b); else if (a === 'savedList') tab('saved'); if (a === 'print') window.print();
+    if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') tab('saved'); if (a === 'print') window.print();
     if (a === 'nights') { $('nights').value = b.dataset.n; $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'load') loadPlan(store.plans[+b.dataset.i], b);
-    if (a === 'unsave' && confirm('この旅を削除しますか？')) { store.plans.splice(+b.dataset.i, 1); save(); drawSaved(); }
+    if (a === 'unsave' && confirm('この旅を削除しますか？')) { store.plans.splice(+b.dataset.i, 1); save(); drawSaved(); drawSave(); }
   });
   drawPlanSpots();
 
