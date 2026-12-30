@@ -197,3 +197,6 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 .sw input:checked { background: var(--rv); } .sw input:checked::after { transform: translateX(18px); }
 @media (prefers-reduced-motion: reduce) { .sw input, .sw input::after { transition: none; } }
 .ask { color: var(--warn); font-weight: 700; } .over button { display: block; margin-top: 8px; } #planMsg button { display: block; margin-top: 8px; }
+/* イベントの県のタブ */
+.fgroup { min-width: 0; } #festTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 8px; border-bottom: 2px solid var(--fest); } #festTabs button { flex: 1 1 auto; min-height: 38px; padding: 4px 2px; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: #eef1f8; color: var(--fest); font-weight: 700; font-size: 14px; white-space: nowrap; } #festTabs small { margin-left: 3px; font-weight: 400; font-size: 12px; }
+#festTabs [aria-pressed=true] { background: var(--fest); border-color: var(--fest); color: #fff; }
