@@ -133,7 +133,7 @@
     const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDS[k].s || KINDS[k].n}</label>`;
     if (l === SEES) return l.map(one).join('');
     // RVパークの規模はつまみで選ぶ。実際の選択は隠したチェックに持たせ、ほかの種類と同じに扱う
-    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop"><b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}</div><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
+    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop"><b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}</div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を押して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
   };
   const RVTEXT = ['出さない', '5台以上の所', '2台以上の所', '1台の所も含む', '規模不明も含む'];
   // 選択をつまみの位置と説明に写す。前に保存した旅程の「第二だけ」のような選び方は、区分の名前で示す
@@ -944,7 +944,7 @@
   }
 
   /* ---- 探す ---- */
-  let limit = 60;
+  const FIRST = 10, NEXT = 20; let limit = FIRST; // 一覧は上位10件だけ出し、あとは「さらに表示」で足す（本人の希望）
   const prefs = [...new Set(base.map(s => s.pref))];
   const order = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
   $('pref').innerHTML = '<option value="">全国</option>' + order.filter(p => prefs.includes(p)).map(p => `<option>${p}</option>`).join('');
@@ -1030,20 +1030,20 @@
     const m = map.getCenter(), c = $('near').value === 'map' || !origin() ? { lat: m.lat, lon: m.lng } : origin();
     if ($('near').value !== 'name') { l.forEach(s => s._d = P.km(c.lat, c.lon, s.lat, s.lon)); l.sort((a, b) => a._d - b._d); } else l.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
     if (off) l.sort((a, b) => { const x = off.get(a), y = off.get(b); if (festPref && !a.ev !== !b.ev) return a.ev ? -1 : 1; /* 県を選んだイベントは先に出す */ return x === y ? 0 : x - y; });
-    const ws = words(), q = $('q').value.trim(), more = l.length <= limit ? geo : []; if (ws.length) { const r = new Map(l.map(s => [s, hitRank(s, ws)])); l.sort((a, b) => r.get(a) - r.get(b)); }
-    const fo = $('favOnly').checked; drawFavN(); $('findKinds').hidden = $('rvNote').hidden = !!ws.length || fo; $('webFind').hidden = !ws.length;
+    const ws = words(), q = $('q').value.trim(), more = l.length <= Math.max(limit, 60) ? geo : []; if (ws.length) { const r = new Map(l.map(s => [s, hitRank(s, ws)])); l.sort((a, b) => r.get(a) - r.get(b)); }
+    const fo = $('favOnly').checked; drawFavN(); $('findKinds').hidden = !!ws.length || fo; $('webFind').hidden = !ws.length;
     if (ws.length) $('webFind').innerHTML = `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" data-web="${esc(q)}" data-embed="${esc('https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ja&output=embed')}" target="_blank" rel="noopener">「${esc(q)}」をGoogleマップで探す</a>`;
     $('count').textContent = ws.length ? `「${q}」の検索結果 ${(l.length + geo.length).toLocaleString()}件` + (l.length + geo.length ? '' : $('pref').value || $('favOnly').checked ? '。都道府県を「全国」にし、「お気に入りの一覧」を外すと広げられます。' : '') : fo ? l.length ? `お気に入り ${l.length}件` : $('pref').value ? 'この都道府県のお気に入りはありません。' : 'お気に入りはまだありません。地図の吹き出しの「☆ お気に入り」を押すと、ここに並びます。' : l.length ? l.length.toLocaleString() + '件' : !checkedIn('kindChecks').concat(checkedIn('findKinds')).some(k => !/^ev/.test(k)) ? '見たい種類にチェックを入れると、ここと地図に出ます。' : off ? 'ルート沿いにはありません。並び順を変えると、全国から探せます。' : '条件に合う場所がありません。種類や都道府県を広げてください。';
     peek(null); $('results').innerHTML = l.slice(0, limit).map(s => s.ev ? `<li><button class="name" data-act="fest" data-f="${esc(s.id)}"><i class="dot festdot"></i><span>${store.favs.includes('e:' + s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta"><i class="fwhen">${festDates(s)}</i> ${esc([s.time, s.tag].filter(Boolean).join('・'))}<br>${esc(s.place)}${roughTag(s)}${dist(s)}</p></li>` : `<li><button class="name" data-act="open" data-id="${esc(s.id)}">${kindDot(s.kind)}<span>${store.favs.includes(s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta">${kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${dist(s)}${feats(s) ? '・' + feats(s) : ''}</p></li>`).join('') + more.map((g, i) => `<li><button class="name" data-act="geo" data-g="${i}"><i class="dot" style="--c:#1c2622"></i><span>${esc(g.name)}</span></button><p class="meta">${esc(g.sub)}${start ? '・' + away(g) : ''}</p></li>`).join('');
-    $('more').hidden = l.length <= limit;
+    $('more').hidden = l.length <= limit; $('more').textContent = `さらに表示（あと${(l.length - limit).toLocaleString()}件）`;
     if (redraw) { const stay = plan && !ws.length && !fo ? plan.chosen.map(c => c.spot).filter(s => !s.dest && !l.includes(s)) : []; drawSpots(l.filter(s => !s.ev).concat(stay)); drawFests(l.filter(s => s.ev)); }
   }
-  const refind = () => { rvCount(); foldSets().forEach(drawFold); limit = 60; drawPlanSpots(); };
+  const refind = () => { rvCount(); foldSets().forEach(drawFold); limit = FIRST; drawPlanSpots(); };
   $('q').oninput = e => { geo = []; geoSeq++; refind(); seeFind(); if (!e.isComposing) lookGeo(); }; $('q').addEventListener('compositionend', () => { refind(); lookGeo(); });
   $('q').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const b = $('results').querySelector('.name'); if (b) b.click(); } };
   $('findKinds').onchange = refind; $('near').onchange = () => { if ($('near').value === 'route' && $('pref').value) { $('pref').value = ''; drawBorder(); } refind(); }; $('favOnly').onchange = () => { map.closePopup(); refind(); seeFind(); lookGeo(); const l = filtered(); if ($('favOnly').checked && l.length) map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); };
   $('pref').onchange = () => { if ($('pref').value && $('near').value === 'route') $('near').value = 'start'; festPref = ''; drawFestTabs(); drawBorder(); refind(); lookGeo(); if (words().length) return showHits(); const l = data.spots.filter(s => s.pref === $('pref').value); if (l.length && $('pref').value !== '') map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false }); };
-  $('more').onclick = () => { limit += 60; drawFind(false); };
+  $('more').onclick = () => { limit += NEXT; drawFind(false); };
   evBox.addEventListener('change', drawEv);
   // 収録していない充電器もあるので、いま見ている所をGoogleマップでも探せるようにする
   $('evFind').addEventListener('click', () => { const c = map.getCenter(), z = Math.max(11, Math.min(16, Math.round(map.getZoom()))), q = encodeURIComponent('EV充電スタンド'), a = $('evFind'), at = c.lat.toFixed(3) + ',' + c.lng.toFixed(3); a.href = `https://www.google.com/maps/search/${q}/@${at},${z}z`; }, true); // 埋め込み用の地図には検索結果が出ないので、別に開く
@@ -1072,7 +1072,7 @@
   const resolveS = combo($('sPlace'), p => { $('sPlace').value = p.name; setSPos(p); });
   $('sPlace').addEventListener('input', () => setSPos(null));
   function openAdd(p) { $('spotForm').reset(); $('sMsg').textContent = ''; setSPos(p); $('spotDialog').showModal(); }
-  $('addSpot').onclick = () => openAdd(null); $('sCancel').onclick = () => $('spotDialog').close();
+  $('sCancel').onclick = () => $('spotDialog').close();
   $('spotForm').onsubmit = async e => {
     e.preventDefault(); if (!sPos) { const p = await resolveS(); if (p === 'many') { $('sMsg').textContent = '場所の候補が複数あります。一覧から選んでください。'; return; } if (p) setSPos(p); }
     if (!sPos) { $('sMsg').textContent = '場所が決まっていません。住所や地名を入れて候補から選んでください。'; return; }
