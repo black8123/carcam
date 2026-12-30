@@ -932,7 +932,7 @@
     const all = L.latLngBounds([]), pin = (p, txt, c, flag, title) => L.marker([p.lat, p.lon], { title, zIndexOffset: txt[0] === '泊' ? 1000 : 0, icon: L.divIcon({ className: '', html: `<div class="daylabel ${flag ? 'flag' : ''}" style="--dc:${c};width:28px;height:28px">${txt}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(planLayer);
     const place = (m, p) => m.on('click', () => { if (!fillArmed(p)) openPlace(p); });
     plan.days.forEach(d => {
-      const c = DAYC[d.index % DAYC.length], line = d.legs.flatMap(l => l.pts.map(p => [p.lat, p.lon]));
+      const c = DAYC[d.index % DAYC.length], line = d.legs.flatMap(l => l.path || l.pts.map(p => [p.lat, p.lon]));
       L.polyline(line, { color: '#fff', weight: 8, opacity: .9, interactive: false }).addTo(planLayer); L.polyline(line, { color: c, weight: 4.5, interactive: false }).addTo(planLayer);
       line.forEach(p => all.extend(p));
     });

@@ -59,7 +59,7 @@
       if (r.f) { if (same && t0 - same.end < (same.km > 50 && r.km > 50 ? 60 : 15)) { same.end = t0; same.km += r.km; same.min = shipMin(same.km); } else sea.push({ t: t0, end: t0, km: r.km, min: shipMin(r.km), name: r.name, lat: r.c[0][0], lon: r.c[0][1] }); const z = r.c[r.c.length - 1], w = sea[sea.length - 1]; w.lat2 = z[0]; w.lon2 = z[1]; legPoints(r.c, 0, 0).forEach(p => pts.push({ lat: p.lat, lon: p.lon, d: d0, t: t0, sea: true })); }
       else { legPoints(r.c, r.km, r.min).forEach(p => pts.push({ lat: p.lat, lon: p.lon, d: d0 + p.d, t: t0 + p.t })); d0 += r.km; t0 += r.min; }
     });
-    return { km: d0, min: t0, pts, sea, toll: tolls(steps) };
+    return { km: d0, min: t0, pts, path: runs.flatMap(r => r.c), sea, toll: tolls(steps) }; // path は間引かない道の形。地図の線に使う
   }
   // 乗っているうちに夜を越す回数。着くのが朝4時より前なら、着いてから寝るとみて数えない
   const shipNights = m => Math.max(0, Math.floor((m - 240) / 1440));
