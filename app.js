@@ -451,7 +451,7 @@
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
-  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'other', 'parking', 'michi', 'sapa', 'subaru'], on); }; // ここのボタンは、泊まる場所の全部に効く
+  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'subaru', 'other', 'parking'], on); }; // ここのボタンは、泊まる場所の全部に効く
   drawKinds();
   // SA・PA（仮眠だけ）とスバルのお店は、地図と一覧に出すだけで、宿の候補（planKinds）には入れない
   const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa' && k !== 'subaru')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
@@ -1099,7 +1099,7 @@
 
   /* ---- 自分のスポット ---- */
   let sPos = null;
-  $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'other', 'michi']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
+  $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'michi', 'other']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
   const setSPos = p => { sPos = p; $('sPos').textContent = p ? '位置: ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) : '地図をクリックして登録することもできます。'; };
   const resolveS = combo($('sPlace'), p => { $('sPlace').value = p.name; setSPos(p); });
   $('sPlace').addEventListener('input', () => setSPos(null));
