@@ -174,7 +174,7 @@
   // URLが手元にない場所は、Googleの施設情報（サイトの欄がある）を右側に出すボタンにする。Googleの情報は保存しない決まりなので、URLそのものは出せない。ask: 吹き出しに星の枠があるとき
   // 右側に出すことをサイトが断っている所は、ふつうのリンクにして別のタブで直接開く（Googleマップでは代用しない）
   const mixed = u => location.protocol === 'https:' && /^http:/i.test(u); // https で公開したアプリの中には、http のページを出せない
-  const siteHtml = (p, ask) => { const { u, guide } = siteOf(p), out = NOFRAME.has(u) || mixed(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a>${out ? `<small>（別の${window.PHONE ? '画面' : 'ウィンドウ'}）</small>` : ''}</p>` : ask && googleOn ? '<p class="site"><span>公式サイト:</span> <button type="button" class="link" data-act="gsite">Googleの施設情報で見る</button></p>' : ''; };
+  const siteHtml = (p, ask) => { const { u, guide } = siteOf(p), out = NOFRAME.has(u) || mixed(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a></p>` : ask && googleOn ? '<p class="site"><span>公式サイト:</span> <button type="button" class="link" data-act="gsite">Googleの施設情報で見る</button></p>' : ''; };
   const gbox = (p, q) => googleOn && q ? `<div class="grate" data-q="${esc(q)}" data-lat="${p.lat}" data-lon="${p.lon}"></div>` : '';
   const popMax = () => Math.max(200, map.getSize().y - 130);
   // 開くときの移動の途中で呼ぶと、Leafletは移動を止めて何もしない。印を消してから位置を直す
@@ -785,7 +785,7 @@
     if (zoom) map.setView([e.lat, e.lon], Math.max(map.getZoom(), 12), { animate: false });
     const fav = store.favs.includes('e:' + e.id), on = plan && dests.some(d => d.via && d.fest && d.fest.id === e.id), days = plan && !on ? plan.days.filter(d => e.dates.includes(isoDay(plan.req.date, d.off))) : [], host = (() => { try { return new URL(e.url).hostname; } catch (x) { return ''; } })(), inside = VENUES.frame.includes(host) && !mixed(e.url), at = { name: e.place || e.name, pref: e.area, lat: e.lat, lon: e.lon };
     popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3><p><i class="dot festdot"></i> 週末のイベント・${esc(e.tag)}</p><p><b>${festDates(e)}</b>${e.time ? '　' + esc(e.time) : ''}</p><p>${esc(e.place)}${e.area ? `（${esc(e.area)}）` : ''}${start ? '・' + away(e) : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.rough ? '<p class="ask">地図の場所はおおよそです。会場は紹介ページで確認してください。</p>' : ''}
-      ${e.url ? `<p><a href="${esc(e.url)}" ${inside ? `data-web="${esc(e.name)}" ` : ''}target="_blank" rel="noopener">イベントの紹介ページ</a>${inside ? '' : `<small>（別の${window.PHONE ? '画面' : 'ウィンドウ'}）</small>`}</p>` : ''}${gLink(at)}<p class="meta">日時は変わることがあります。行く前に紹介ページで確認してください。</p>
+      ${e.url ? `<p><a href="${esc(e.url)}" ${inside ? `data-web="${esc(e.name)}" ` : ''}target="_blank" rel="noopener">イベントの紹介ページ</a></p>` : ''}${gLink(at)}<p class="meta">日時は変わることがあります。行く前に紹介ページで確認してください。</p>
       ${plan && !on && !days.length ? '<p class="meta">いまの旅程の日には開かれません。</p>' : ''}<div class="actions">${on ? `<button class="primary" data-act="via" data-f="${esc(e.id)}">経由地から外す</button>` : days.map(d => `<button class="primary" data-act="festAdd" data-f="${esc(e.id)}" data-d="${d.index}">${plan.days.length > 1 ? d.off + 1 + '日目の' : ''}経由地に追加</button>`).join('')}<button data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button><button data-act="fav" data-id="${esc('e:' + e.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り済み' : '☆ お気に入り'}</button></div>`, e.rough ? null : { ...at, famous: true });
   }
   // 旅程の行に出す、開催日と時間の注意
