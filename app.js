@@ -457,14 +457,14 @@
   // 旅程作成とスポット検索は1つの画面。地図には、選んだ種類（一覧と同じもの）と、旅程の宿を出す
   function drawPlanSpots() {
     syncNear(); const ks = planKinds(), changed = plan && (ks.size !== plan.req.kinds.size || [...ks].some(k => !plan.req.kinds.has(k)));
-    $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を提案」を押してください。' : sapaOn() ? 'SA・PAは地図と一覧に出します。仮眠だけの場所なので、宿の候補には入りません。' : '';
+    $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を作成」を押してください。' : sapaOn() ? 'SA・PAは地図と一覧に出します。仮眠だけの場所なので、宿の候補には入りません。' : '';
     drawFind(true);
   }
   $('kindChecks').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
   $('kindChecks').onchange = () => refind();
   const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
   const drawStart = () => { $('startInput').value = start ? start.name : ''; $('startReset').hidden = !home || samePt(start, home); drawPicks(); };
-  const stale = () => { if (plan) say('旅程を作り直すには「旅程を提案」を押してください。'); };
+  const stale = () => { if (plan) say('旅程を作り直すには「旅程を作成」を押してください。'); };
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
   function addDest(p) { const d = copy(p); if (/^(rv|conv|auto|camp|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
@@ -499,7 +499,7 @@
   function retime() {
     if (!plan || busyPlan() || plan.req.dests.length !== dests.length || !plan.req.dests.every((d, i) => samePt(d, dests[i]) && !!d.sleep === !!dests[i].sleep) || !samePt(plan.req.start, start)) return false;
     const my = ++busy, pos = $('panel').scrollTop;
-    P.revise(plan, { ...plan.req, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); showPlan(p, false); $('panel').scrollTop = pos; }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を提案」を押すと作り直せます。'); });
+    P.revise(plan, { ...plan.req, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); showPlan(p, false); $('panel').scrollTop = pos; }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); });
     return true;
   }
   const busyPlan = () => $('go').disabled;
@@ -520,7 +520,7 @@
   let cleared = null;
   function drawClear() { const any = dests.length > 0 || !!plan; if (any) cleared = null; $('clearPlan').hidden = !any && !cleared; $('clearPlan').textContent = any ? '旅程をクリア' : 'クリアを取り消す'; if (plan) drawSave(); else $('saveBox').innerHTML = ''; }
   $('clearPlan').onclick = () => {
-    ++busy; $('go').disabled = false; $('go').textContent = '旅程を提案'; map.closePopup(); // 計算中なら、その結果は使わない
+    ++busy; $('go').disabled = false; $('go').textContent = '旅程を作成'; map.closePopup(); // 計算中なら、その結果は使わない
     if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
     cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests }; const c = cleared;
     plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); sightLayer.clearLayers(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
@@ -661,7 +661,7 @@
   // 宿の近くの入浴場所を選ぶ。1晩に1か所。選び直すと入れ替え、b がなければ外す
   async function pickBath(day, b) {
     if (!plan || busyPlan() || !plan.days[day]) return;
-    if (!sameDests()) return say('目的地が変わっています。先に「旅程を提案」を押してください。');
+    if (!sameDests()) return say('目的地が変わっています。先に「旅程を作成」を押してください。');
     const { cur, at } = bathSlot(day), my = ++busy, before = dests.slice(), pos = $('panel').scrollTop, stop = b && copy({ ...b, via: true, bath: true, stay: cur >= 0 ? dests[cur].stay : 60 }); let legs = plan.chosen.map(c => c.leg);
     if (cur >= 0) { dests.splice(cur, 1, ...(stop ? [stop] : [])); if (!stop) legs = legs.map(l => l > cur ? l - 1 : l); }
     else if (stop) { dests.splice(at, 0, stop); legs = legs.map((l, i) => i < day ? l : l + 1); } else return;
@@ -677,7 +677,7 @@
       if (p.days.length !== plan.days.length) folded.clear();
       showPlan(p, false); $('panel').scrollTop = pos; if (inBox) $('panel').scrollTop += boxAt() - top0;
     } catch (e) { console.error(e); if (my === busy) undo('旅程を直せませんでした。もう一度お試しください。'); }
-    finally { $('planOut').removeAttribute('aria-busy'); if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
+    finally { $('planOut').removeAttribute('aria-busy'); if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
   }
 
   /* ---- 週末のイベント ----
@@ -814,7 +814,7 @@
       }
       const pos = $('panel').scrollTop; showPlan(p, true); if (note) say(note); if (auto) $('panel').scrollTop = pos; else if (!window.PHONE) seePlan();
     } catch (err) { console.error(err); if (my === busy) say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
-    finally { if (my === busy) { $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
+    finally { if (my === busy) { $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
   }
 
   const clock = m => { m = Math.round(m / 5) * 5; const o = Math.floor(m / 1440); m %= 1440; return (o > 1 ? o + '日後 ' : o ? '翌' : '') + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
@@ -924,7 +924,7 @@
       if (from.error) return say(from.error);
       const p = await P.swap(from, night, s, data); if (my === busy) { if (gone) { dests.splice(k, 1); drawDests(); } showPlan(p, false); if (gone) say(`新しい宿から遠いため、「${gone.name}」を旅程から外しました。`); tab('plan'); $('panel').scrollTop = pos; } }
     catch (e) { console.error(e); say('宿を変更できませんでした。もう一度お試しください。'); }
-    finally { if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を提案'; } }
+    finally { if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
   }
 
   /* ---- 選んだ都道府県の境目 ---- */
@@ -961,7 +961,7 @@
   const setFold = (fs, shut) => { const k = fs.querySelector('.fold').dataset.fold; shutSets = shutSets.filter(x => x !== k); if (shut) shutSets.push(k); drawFold(fs); try { localStorage.setItem(FOLD, JSON.stringify(shutSets)); } catch (e) { /* 次回は最初の状態になるだけ */ } };
   function addFolds() { foldSets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i><b>${n}</b><span></span></button>`; } drawFold(fs); }); }
   $('panel').addEventListener('click', e => { const b = e.target.closest('.fold'); if (b) setFold(b.closest('fieldset'), b.getAttribute('aria-expanded') === 'true'); });
-  // 何も選ばずに「旅程を提案」を押したときは、選べるように開く
+  // 何も選ばずに「旅程を作成」を押したときは、選べるように開く
   $('planForm').addEventListener('submit', () => { if (!$('stayBox').querySelector('input:checked')) setFold($('stayBox'), false); });
   // 週末のイベントの県。空はすべて。「都道府県」の欄とは、あとから選んだ方を使う
   let festPref = '';
@@ -1023,7 +1023,7 @@
     if (festPref) l.forEach(s => { if (s.ev && !m.has(s)) m.set(s, Infinity); }); return m;
   }
   // 探す欄が上に隠れているときは、見える所まで戻す
-  const seeFind = () => { const p = $('panel'), d = $('findPart').getBoundingClientRect().top - p.getBoundingClientRect().top; if (d < 0) p.scrollTop += d; };
+  const seeFind = () => { const p = $('panel'), d = $('findPart').getBoundingClientRect().top - p.getBoundingClientRect().top - (getComputedStyle($('route')).position === 'sticky' ? $('route').offsetHeight : 0); if (d < 0) p.scrollTop += d; };
   function drawFind(redraw) {
     let l = filtered(); const byRoute = plan && $('near').value === 'route' && !words().length && !$('favOnly').checked, off = byRoute ? onRoute(l) : null, dist = s => off && Number.isFinite(off.get(s)) ? '・ルートから' + (off.get(s) < 1 ? '1km以内' : '約' + Math.round(off.get(s)) + 'km') : start ? '・' + away(s) : ''; if (off) l = l.filter(s => off.has(s));
     const m = map.getCenter(), c = $('near').value === 'map' || !origin() ? { lat: m.lat, lon: m.lng } : origin();
@@ -1098,7 +1098,7 @@
     if (store.plans.some(p => sigOf(p) === g)) return `<button type="button" data-act="savedList" title="保存した旅の一覧を見る">${done ? '保存しました' : '保存済み'}（一覧）</button>`;
     return openOne() ? '<button type="button" data-act="save" data-over="1">上書き保存</button><button type="button" data-act="save" title="別の旅として保存">別に保存</button>' : '<button type="button" data-act="save">この旅を保存</button>';
   }
-  // 保存のボタンは「旅程を提案」の右に置く（本人の希望）。旅程がないときは出さない
+  // 保存のボタンは「旅程を作成」の右に置く（本人の希望）。旅程がないときは出さない
   function drawSave(done) { if (plan) $('saveBox').innerHTML = saveHtml(done); }
   function savePlan(over) {
     const was = store.plans.slice(), old = over && openOne(), p = { ...packPlan(), id: old ? old.id : 'p' + Date.now() };
@@ -1127,7 +1127,7 @@
       $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = req.kinds.has(x.value); }); $('kindChecks').onchange();
       openId = p.id; say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
-    finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を提案'; }
+    finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を作成'; }
   }
   $('export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(store)], { type: 'application/json' })); a.download = 'CarCamPlanner_控え.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   $('import').onclick = () => $('importFile').click();
@@ -1216,7 +1216,7 @@
     if (a === 'via' && plan && current !== 'plan') tab('plan');
     if (a === 'spare') toggleVia(sights[+b.dataset.s], +b.dataset.d, +b.dataset.at);
     if (a === 'fest' && festById.has(b.dataset.f)) openFest(festById.get(b.dataset.f), true);
-    if (a === 'festDest' && festById.has(b.dataset.f)) { const f = festById.get(b.dataset.f); addDest(festSpot(f)); map.closePopup(); toPlan(); say(`「${f.name}」は${festDates(f)}の開催です。出発日を合わせて「旅程を提案」を押してください。`); }
+    if (a === 'festDest' && festById.has(b.dataset.f)) { const f = festById.get(b.dataset.f); addDest(festSpot(f)); map.closePopup(); toPlan(); say(`「${f.name}」は${festDates(f)}の開催です。出発日を合わせて「旅程を作成」を押してください。`); }
     if (a === 'festAdd' && plan && festById.has(b.dataset.f)) { const f = festById.get(b.dataset.f), d = plan.days[+b.dataset.d]; if (current !== 'plan') tab('plan'); if (d) toggleVia(festSpot(f), d.index, festSlot(d, f).at); }
     if (a === 'moreFests') { festMax += 10; drawSights(); }
     if (a === 'via' && b.dataset.f) { const x = dests.find(d => d.via && d.fest && d.fest.id === b.dataset.f); if (x) toggleVia(x); }
@@ -1348,8 +1348,8 @@
     [['kindChecks', had], ['findKinds', find]].forEach(([id, l]) => $(id).querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = l.includes(x.value) || (EVS.includes(x.value) && l.includes('charger')); })); drawEv();
     if (pt(s.start)) start = s.start; dests = (Array.isArray(s.dests) ? s.dests : []).filter(pt); drawStart(); drawDests(); refind();
     if (!waiting) return; const my = ++busy; say('前回の旅程を開いています。');
-    try { const q = await rebuild(waiting, my); if (!q) return; if (q.error) { say('前回の旅程を開けませんでした。「旅程を提案」を押すと作り直せます。'); return; } showPlan(q, current === 'plan'); }
-    catch (e) { console.error(e); say('前回の旅程を開けませんでした。「旅程を提案」を押すと作り直せます。'); }
+    try { const q = await rebuild(waiting, my); if (!q) return; if (q.error) { say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); return; } showPlan(q, current === 'plan'); }
+    catch (e) { console.error(e); say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); }
     finally { waiting = null; }
   }
   window.APP = { map, setStart, refit, plan: () => plan, start: () => start, ready: bringBack().finally(keepLast) }; // スマホ版（mobile/phone.js）が使う

@@ -27,7 +27,7 @@ input[type=checkbox]:not([role=switch]):not(.pick input) { width: 22px; height: 
 button.link { min-height: 36px; } .tl button.link, .leaflet-popup-content p button.link { min-height: 30px; }
 input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { min-height: 50px; } .gorow { position: sticky; bottom: -20px; z-index: 3; background: var(--bg); } /* 目的地が多くて下に隠れるときも、画面の下端に出す */ .dayhead { min-height: 48px; } .dayhead span { grid-template-columns: repeat(auto-fit, minmax(128px, max-content)); gap: 0 6px; padding: 4px 7px; } .dayhead span, .dayhead span b { font-size: 12px; } #destList [data-rm] { width: 44px; }
 #destList li { padding: 6px 8px 6px 10px; } #destList .grab { width: 40px; margin: -4px 0 -4px -10px; padding: 0; }
-.row { flex-wrap: wrap; } .row .field { flex: 1 1 120px; } .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .field:first-child { grid-column: 1 / -1; }
+.row { flex-wrap: wrap; } .row .field { flex: 1 1 120px; } .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .goback { min-height: 44px; }
 .suggest { max-height: 40vh; } .suggest li { padding: 11px 10px; }
 #here { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; font-size: 14px; color: var(--sign); margin-bottom: 4px; } #here svg { width: 17px; height: 17px; } #hereNote { margin: 0; }
 .leaflet-top { top: 0; } .leaflet-bottom { bottom: 12px; } .leaflet-control-zoom { display: none; }

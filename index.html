@@ -31,7 +31,6 @@
     </nav>
     <p id="updBar" role="status" hidden></p>
     <section data-view="plan">
-      <div id="planPart">
       <div id="route">
         <div class="field">
           <label for="startInput">出発地</label>
@@ -43,12 +42,14 @@
           <ol id="destList"></ol>
           <div class="combo" id="destBox"><input id="destInput" form="planForm" autocomplete="off"><ul class="suggest" hidden></ul></div>
         </div>
-        <div class="gorow"><button class="primary" id="go" form="planForm">旅程を提案</button><span id="saveBox"></span></div>
+        <div class="gorow"><button class="primary" id="go" form="planForm">旅程を作成</button><span id="saveBox"></span></div>
         <p id="planMsg" class="msg" role="status" aria-live="polite"></p>
       </div>
+      <div id="planPart">
       <form id="planForm">
         <div class="whenbox"><div class="row when">
           <div class="field"><label for="nights">泊数</label><select id="nights"></select></div>
+          <label class="check goback"><input type="checkbox" id="round" checked> 出発地に戻る</label>
           <div class="field"><label for="date">出発日</label><input type="date" id="date"></div>
           <div class="field"><label for="depart">出発時間</label><input type="time" id="depart" value="09:00" required></div>
         </div></div>
@@ -68,7 +69,6 @@
           <label class="check"><input type="checkbox" id="onsen" checked> 近くに温泉・銭湯がある場所を優先</label>
             <label class="check"><input type="checkbox" id="noToll">有料道路を使わない</label>
         </fieldset></details>
-        <label class="check"><input type="checkbox" id="round" checked> 出発地に戻る</label>
       </form>
       <div id="planOut"></div>
       </div>

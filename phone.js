@@ -70,7 +70,7 @@
     catch (e) { note(reason(e)); const s = window.APP.start(); if (s && !inp.value) inp.value = s.name; } finally { inp.placeholder = hint; where.disabled = false; }
   }
   where.onclick = startHere;
-  // 出発地が空のまま「旅程を提案」を押したら、現在地を調べてから進む
+  // 出発地が空のまま「旅程を作成」を押したら、現在地を調べてから進む
   document.addEventListener('submit', e => { if (e.target.id !== 'planForm' || $('startInput').value.trim()) return; e.preventDefault(); e.stopImmediatePropagation(); startHere().then(() => { if ($('startInput').value.trim()) $('planForm').requestSubmit(); else $('hereNote').scrollIntoView({ block: 'center' }); }); }, true);
 
   window.addEventListener('load', () => {
