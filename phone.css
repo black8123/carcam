@@ -39,11 +39,6 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 @media (orientation: landscape) and (max-height: 520px) { main, main.closed, main.web { flex-direction: row-reverse; } #sheet { width: 46%; height: auto; border-radius: 0; margin: 0; } #sheet.low { width: 30px; } #ptabs button, #ptabs button[aria-selected=true] { height: 42px; flex-direction: row; } }
 .leaflet-control-attribution { font-size: 10px; line-height: 1.4; }
 .pstrip:has(> .note) { height: auto; } .leaflet-right .mebtn { margin: 0 10px 8px 0; }
-/* 左右に払ってタブを替えたとき、払った向きへ少し流す */
-#panel { touch-action: pan-y; } @keyframes inr { from { transform: translateX(40px); opacity: .3; } } @keyframes inl { from { transform: translateX(-40px); opacity: .3; } }
-@media (prefers-reduced-motion: no-preference) { #panel.inr { animation: inr .18s ease-out; } #panel.inl { animation: inl .18s ease-out; } }
-/* たためる見出し */
-fieldset legend { width: 100%; margin: 0; } .fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; font-size: 14px; color: inherit; }
-.fold i { flex: none; width: 8px; height: 8px; margin: -4px 3px 0 2px; border: solid var(--sub); border-width: 0 2px 2px 0; transform: rotate(45deg); } #festTabs button { min-height: 44px; } .fgroup .fold, .fgroup .fold span { color: #fff; } .fgroup .fold i { border-color: #fff; } .fgroup legend { padding: 0 12px; } .shut .fold i { transform: rotate(-45deg); margin-top: 0; }
-.fold b { flex: none; } .fold span { flex: 1; min-width: 0; text-align: right; font-weight: 400; font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-fieldset.shut > :not(legend, #kindNote) { display: none; } fieldset.shut { margin-bottom: 4px; }
+#festTabs button, .fold { min-height: 44px; }
+#ptabs:has([data-tab=plan][aria-selected=true]) { display: flex; } #ptabs button svg { display: block; } #ptabs button span::before, #ptabs button span::after { content: none; }
+#findHead { margin: 24px -14px 10px; padding: 9px 14px; font-size: 16px; }

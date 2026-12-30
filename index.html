@@ -27,11 +27,11 @@
 <main>
   <div id="panel">
     <nav id="ptabs" role="tablist" aria-label="画面の切り替え">
-      <button role="tab" data-tab="plan" aria-selected="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="19" r="2.5"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H13"/><path d="M18 9.5s-3.2-2.7-3.2-5a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5-3.2 5z"/></svg>旅程作成</button>
-      <button role="tab" data-tab="find" aria-selected="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/><path d="M10.5 14.5s-3-2.6-3-4.8a3 3 0 0 1 6 0c0 2.2-3 4.8-3 4.8z"/></svg>スポット検索</button>
+      <button role="tab" data-tab="plan" aria-selected="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="19" r="2.5"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H13"/><path d="M18 9.5s-3.2-2.7-3.2-5a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5-3.2 5z"/></svg><span>旅程・スポット</span></button>
     </nav>
     <p id="updBar" role="status" hidden></p>
     <section data-view="plan">
+      <div id="planPart">
       <div id="route">
         <div class="field">
           <label for="startInput">出発地</label>
@@ -52,8 +52,8 @@
           <div class="field"><label for="date">出発日</label><input type="date" id="date"></div>
           <div class="field"><label for="depart">出発時間</label><input type="time" id="depart" value="09:00" required></div>
         </div></div>
-        <fieldset>
-          <legend>泊まる場所</legend>
+        <fieldset class="fgroup gstay" id="stayBox">
+          <legend>泊まる場所・休憩</legend>
           <div class="checks" id="kindChecks"></div>
           <p class="note" id="kindNote" role="status"></p>
         </fieldset>
@@ -71,9 +71,10 @@
         <label class="check"><input type="checkbox" id="round" checked> 出発地に戻る</label>
       </form>
       <div id="planOut"></div>
-    </section>
+      </div>
 
-    <section data-view="find" hidden>
+      <div id="findPart">
+      <h2 id="findHead">スポット検索</h2>
       <div id="findTop">
       <div class="field"><label for="q">名前で探す</label><input id="q" type="search" placeholder="例: 姫路城、奈良 道の駅"></div>
       <div class="row">
@@ -89,6 +90,7 @@
       <ul id="results" class="spots"></ul>
       <p class="note" id="webFind" hidden></p>
       <button type="button" id="more" hidden>さらに表示</button>
+      </div>
     </section>
 
     <section data-view="saved" hidden>

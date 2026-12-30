@@ -5,7 +5,7 @@
   window.PHONE = true;
   const $ = id => document.getElementById(id), svg = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
-  // 下のタブ。4つとも1か所に並べる
+  // 下のタブ。3つとも1か所に並べる
   const tabs = $('ptabs'), panel = $('panel'), main = document.querySelector('main');
   [['saved', '保存した旅', '<path d="M6 3h12v18l-6-4-6 4z"/>'], ['car', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].forEach(([k, n, d]) => { const b = document.querySelector(`#head [data-tab=${k}]`); b.innerHTML = svg(d) + n; tabs.append(b); });
   document.body.append(tabs);
@@ -39,17 +39,6 @@
   grip.onclick = () => { if (moved) { moved = false; return; } raised = null; if (prev) { webPx = webPx >= full() ? 0 : full(); return setSheet('web'); } setSheet(size === 'base' ? 'high' : 'base'); };
   // 選んでいるタブをもう一度押すと、地図を広げる・元の高さに戻す
   tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; raised = null; if (prev) return shutWeb(last); setSheet(size === 'low' ? last : b.getAttribute('aria-selected') === 'true' ? 'low' : last); }, true);
-  // 下の画面を左右に払うと、旅程作成とスポット検索を切り替える。スライダーや横に動かせる表の上と、画面の端（スマホの「戻る」）は除く
-  let sw = null; const sideways = e => { for (let n = e; n && n !== panel; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
-  panel.addEventListener('touchstart', e => { const t = e.touches[0]; sw = e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest('input[type=range], .rvslide, .suggest, .grab') || sideways(e.target) ? null : { x: t.clientX, y: t.clientY, at: e.timeStamp }; }, { passive: true });
-  panel.addEventListener('touchcancel', () => { sw = null; });
-  panel.addEventListener('touchend', e => {
-    if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, slow = e.timeStamp - sw.at > 700; sw = null;
-    if (slow || Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 2) return;
-    const now = tabs.querySelector('[aria-selected=true]').dataset.tab, to = dx < 0 && now === 'plan' ? 'find' : dx > 0 && now === 'find' ? 'plan' : null; if (!to) return;
-    e.preventDefault(); tabs.querySelector(`[data-tab=${to}]`).click(); // 払い終わりの指で、下のボタンが押されないようにする
-    panel.classList.remove('inl', 'inr'); void panel.offsetWidth; panel.classList.add(dx < 0 ? 'inr' : 'inl');
-  });
   // 公式サイトとGoogleマップは下の画面に出す。その間は条件などの欄をたたみ、閉じたら元の欄と高さに戻す
   const web = $('web'); $('webOut').textContent = '別の画面で開く'; $('webOut').title = '下に出ないときは、こちらで開いてください';
   function syncWeb() {
@@ -61,8 +50,9 @@
   new MutationObserver(syncWeb).observe(web, { attributes: true, attributeFilter: ['hidden'] });
   // 文字を入れる間だけ広げて、終わったら元の高さに戻す
   const typing = e => e && e.matches('input:not([type=checkbox]):not([type=range]):not([type=date]):not([type=time])');
-  const settle = () => { if (!raised) return; const k = raised; raised = null; setSheet(k); if (k === 'base') panel.scrollTop = 0; };
-  panel.addEventListener('focusin', e => { if (typing(e.target) && !raised && size !== 'high') { raised = size === 'low' ? last : size; setSheet('high'); } });
+  let inRoute = true; // 目的地などの欄で入力したか。スポット検索の欄なら、位置を保つ
+  const settle = () => { if (!raised) return; const k = raised; raised = null; setSheet(k); if (k === 'base' && inRoute) panel.scrollTop = 0; };
+  panel.addEventListener('focusin', e => { inRoute = route.contains(e.target); if (typing(e.target) && !raised && size !== 'high') { raised = size === 'low' ? last : size; setSheet('high'); } });
   panel.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) settle(); }, 250));
 
   // 現在地。旅程は町内の精度で足りるので、約100mに丸めて使う
@@ -92,17 +82,6 @@
     me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.setAttribute('aria-label', 'いまいる場所を表示'); b.innerHTML = svg('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'); L.DomEvent.disableClickPropagation(b);
       b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
     me.addTo(map);
-    // 「泊まる場所」などの種類の欄は、見出しを押すとたためる。たたんでいる間は、選んだものを見出しの横に出す
-    const FOLD = 'carcam.fold'; let folded = []; try { folded = JSON.parse(localStorage.getItem(FOLD)) || []; } catch (e) { /* すべて開いた状態で始める */ }
-    const sets = () => [$('kindChecks').closest('fieldset'), ...$('findKinds').querySelectorAll('fieldset')];
-    const picked = fs => { const l = [...new Set([...fs.querySelectorAll('input:checked')].filter(x => !x.value.startsWith('ed') || !fs.querySelector('[value^=et]:checked')).map(x => x.value.startsWith('rv') ? 'RVパーク' : x.closest('label').textContent.trim().replace(/（.*/, '')))]; return l.length > 3 ? `${l.slice(0, 2).join('・')} など${l.length}種類` : l.join('・') || '未選択'; };
-    const drawFold = fs => { const b = fs.querySelector('.fold'), shut = folded.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); b.lastElementChild.textContent = shut ? picked(fs) : ''; };
-    const setFold = (fs, shut) => { const k = fs.querySelector('.fold').dataset.fold; folded = folded.filter(x => x !== k); if (shut) folded.push(k); drawFold(fs); try { localStorage.setItem(FOLD, JSON.stringify(folded)); } catch (e) { /* 次回は開いた状態になるだけ */ } };
-    const addFolds = () => sets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i><b>${n}</b><span></span></button>`; } drawFold(fs); });
-    addFolds(); new MutationObserver(addFolds).observe($('findKinds'), { childList: true });
-    panel.addEventListener('click', e => { const b = e.target.closest('.fold'); if (b) setFold(b.closest('fieldset'), b.getAttribute('aria-expanded') === 'true'); else setTimeout(() => sets().forEach(drawFold)); });
-    // 何も選ばずに「旅程を提案」を押したときは、選べるように開く
-    $('planForm').addEventListener('submit', () => { const fs = sets()[0]; if (!fs.querySelector('input:checked')) setFold(fs, false); });
     // 目的地を選んだら、地図とまわりの入浴施設が見えるようにする
     new MutationObserver(l => { if (l.some(x => x.addedNodes.length)) settle(); }).observe($('destList'), { childList: true });
     // 旅程を消したら、出発地も現在地に戻す
@@ -113,7 +92,7 @@
     const inst = matchMedia('(display-mode: standalone)').matches || navigator.standalone, end = (window.UPDATE || {}).end;
     $('updOut').innerHTML = `<p class="note">${end ? '収録している情報: ' + end + ' 時点。' : ''}新しい情報は、公開しているファイルを入れ替えると、次に開いたときに届きます。</p>${inst ? '' : '<h3>ホーム画面に置く</h3><p class="note">iPhone: Safariの共有ボタンから「ホーム画面に追加」。<br>Android: Chromeの右上のメニューから「ホーム画面に追加」。</p>'}`;
     // 前回の旅程がなければ、現在地を出発地にする
-    window.APP.ready.then(() => { sets().forEach(drawFold); if (!window.APP.plan()) startHere(); });
+    window.APP.ready.then(() => { if (!window.APP.plan()) startHere(); });
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { /* 圏外で開けないだけ */ });
   });
 })();

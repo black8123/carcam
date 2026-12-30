@@ -42,10 +42,12 @@ section > h2:first-child { margin-top: 0; }
 /* 出発地と目的地は、スクロールしても上に残す */
 #ptabs { position: sticky; top: -18px; z-index: 11; display: flex; margin: -18px -20px 0; background: var(--soft); border-bottom: 1px solid var(--line); }
 #ptabs button { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; height: 44px; padding: 0 8px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: inherit; white-space: nowrap; } #ptabs button:hover { background: #d3e0d9; } #saveBox { display: contents; }
-#ptabs button[aria-selected=true] { background: var(--bg); border-bottom-color: var(--sign); color: var(--sign); font-weight: 700; } #ptabs ~ section[data-view=saved], #ptabs ~ section[data-view=car] { padding-top: 16px; }
-#route, #findTop { position: sticky; top: 27px; z-index: 10; background: var(--bg); margin: 0 -20px 12px; padding: 14px 20px 2px; border-bottom: 1px solid var(--line); box-shadow: 0 4px 8px -6px #0005; }
+#ptabs:has([data-tab=plan][aria-selected=true]) { display: none; } /* 「保存した旅」「設定」を開いている間だけ、戻るボタンとして出す */ #ptabs button { color: var(--sign); font-weight: 700; } #ptabs button svg { display: none; } #ptabs button span::before { content: "← "; } #ptabs button span::after { content: "へ戻る"; } #ptabs ~ section[data-view=saved], #ptabs ~ section[data-view=car] { padding-top: 16px; }
+#route, #findTop { position: sticky; top: -18px; z-index: 10; background: var(--bg); margin: 0 -20px 12px; padding: 14px 20px 2px; border-bottom: 1px solid var(--line); box-shadow: 0 4px 8px -6px #0005; }
 /* 目的地は隠さず全部出す。多くて画面に収まらないときだけ、固定をやめて一緒に動かす */
-#route.tall { position: static; }
+#route { margin-top: -18px; } #updBar:not([hidden]) ~ section #route { margin-top: 8px; } #route.tall { position: static; }
+/* 旅程の下につなげたスポット検索 */
+#findHead { margin: 28px -20px 0; padding: 9px 20px; background: var(--sign); color: #fff; font-size: 17px; }
 #photos { flex: none; background: var(--bg); border-top: 1px solid var(--line); padding: 6px 12px; min-width: 0; }
 .phead { display: flex; align-items: center; gap: 14px; } .phead b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .phead a { font-size: 13px; white-space: nowrap; } .phead button { padding: 3px 10px; font-size: 13px; white-space: nowrap; }
 .pstrip[hidden] { display: none !important; }
@@ -170,26 +172,29 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { bord
 @media (max-width: 860px) {
   header { flex-direction: column; gap: 0; padding: 0 12px; } h1 { padding: 8px 0 0; font-size: 17px; } header nav button { padding: 0 10px; min-height: 44px; }
   .pstrip { --ph: 110px; } .pstrip img { min-width: 60px; }
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 38% minmax(0, 1fr); } #mapWrap { order: -1; } #split, #wsplit, #web { display: none; } main.web, main.web.closed { grid-template-columns: minmax(0, 1fr); } #ptabs { top: -14px; margin: -14px -14px 0; } #route, #findTop { position: static; margin: 0 -14px 12px; padding: 14px 14px 2px; box-shadow: none; } main.closed #panel { display: block; } main.closed { grid-template-columns: minmax(0, 1fr); } #panel { border: 0; padding: 14px 14px 40px; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 38% minmax(0, 1fr); } #mapWrap { order: -1; } #split, #wsplit, #web { display: none; } main.web, main.web.closed { grid-template-columns: minmax(0, 1fr); } #ptabs { top: -14px; margin: -14px -14px 0; } #route, #findTop { position: static; margin: 0 -14px 12px; padding: 14px 14px 2px; box-shadow: none; } #route { margin-top: -14px; } #findHead { margin: 24px -14px 0; padding: 9px 14px; } main.closed #panel { display: block; } main.closed { grid-template-columns: minmax(0, 1fr); } #panel { border: 0; padding: 14px 14px 40px; }
 }
 @media print {
-  body { height: auto; display: block; } header, #ptabs, #updBar, #hsplit, #mapWrap, #split, #wsplit, #web, #route, #findTop, #planForm, .sights, .alts, .actions, .leaflet-container { display: none !important; }
+  body { height: auto; display: block; } header, #ptabs, #updBar, #hsplit, #mapWrap, #split, #wsplit, #web, #route, #findPart, #planForm, .sights, .alts, .actions, .leaflet-container { display: none !important; }
   main { display: block; } #panel { overflow: visible; border: 0; } .day { break-inside: avoid; } * { print-color-adjust: exact; }
 }
-.fgroup { margin-bottom: 10px; } .fgroup > p { display: flex; gap: 16px; margin: 0 0 4px; font-size: 14px; } .fgroup .checks { margin-bottom: 0; }
+.fgroup > p { display: flex; gap: 16px; margin: 0 0 4px; font-size: 14px; } .fgroup .checks { margin-bottom: 0; }
 #updBar { margin: 10px 0 0; font-size: 13px; } #updBar button { margin-left: 8px; } .upd { margin-bottom: 8px; font-size: 14px; } .upd .note { margin: 2px 0; }
 .gplace { display: block; width: 100%; height: 100%; color-scheme: light; font-size: 16px; }
 #webBody .why { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; padding: 8px 12px; background: #fff; border-top: 1px solid var(--line); }
 .kall { display: flex; flex: 1 0 60%; gap: 16px; font-size: 14px; white-space: nowrap; }
 .planall { flex: 0 0 100%; margin: 0; }
-.findall { display: flex; gap: 16px; align-items: baseline; margin: 0 0 10px; font-size: 14px; }
 /* RVパークの規模。帯の中に区分の名前を入れ、透明なつまみ（幅は1区分ぶん）を重ねる */
 .kgroup { display: block; margin-bottom: 4px; } .rvtop { position: relative; margin: 0 0 4px; font-size: 14px; white-space: nowrap; } .rvtop span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rvslide { position: relative; flex: 1; min-width: 0; height: 34px; border-radius: 17px; background: #e3e9e6; container-type: inline-size; } .rvslide::before { content: ""; position: absolute; inset: 0 auto 0 calc(var(--lv, 0) * 20%); width: 20%; border-radius: 17px; background: #fff; border: 2px solid var(--rv); box-shadow: 0 1px 4px #0005; transition: left .15s; }
 .rvticks { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); font-size: 14px; } .rvticks span { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; } .rvticks .now { font-weight: 700; } .rvticks .in { font-weight: 700; color: var(--rv); } .rvticks .dot.rv1 { width: 13px; height: 13px; }
 input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .rvrange::-webkit-slider-thumb { appearance: none; width: 20cqw; height: 34px; } /* 見出しの一段下に、縦線を付けて置く */ .rvbody { display: grid; gap: 8px; border-left: 4px solid var(--rv); padding: 2px 0 2px 12px; } .rvbody .pick { justify-self: start; min-width: min(160px, 100%); } .evslide::before { left: calc(var(--lv, 0) * 100% / 6); width: calc(100% / 6); border-color: var(--ev); } .evslide .rvticks { grid-template-columns: repeat(6, 1fr); } .evslide .rvticks span { gap: 1px; line-height: 1; } .evslide small { font-size: 10px; } @container (max-width: 300px) { /* 狭いときは、単位を数字の下に置く */ .evslide .rvticks span { flex-direction: column; } .evslide small { font-size: 9px; } } #evPick .checks .pick { grid-column: 1 / -1; justify-self: start; white-space: nowrap; height: 34px; min-height: 0; padding: 0 14px; } .evslide .rvticks .in { color: var(--ev); } .evrange::-webkit-slider-thumb { width: calc(100cqw / 6); } #evPick .evrow { margin: 4px 0 8px; } #evPick .rvtop { margin: 0; } #evNote { margin: 0 0 6px; } #evNote summary { cursor: pointer; font-weight: 400; padding: 4px 0; } .dot.evac { background: #fff; border: 2px solid var(--ev); box-sizing: border-box; } .cluster.ev { background: var(--ev); } .rvslide:has(:focus-visible) { outline: 3px solid #1b5fc1; outline-offset: 1px; }
-/* 種類の見出し。色の帯で区切る */
-.fgroup { margin-top: 14px; } .fgroup legend { box-sizing: border-box; width: 100%; padding: 7px 12px; border-radius: 6px; color: #fff; font-size: 15px; font-weight: 700; margin-bottom: 6px; background: var(--g); } .gstay { --g: #14603f; } .gsee { --g: var(--sight); } .gev { --g: var(--ev); } .gev > p { display: block; margin-top: 4px; } .gfest { --g: var(--fest); }
+/* 種類の欄。左の縁の色で区別し、見出しを押すとたためる */
+.fgroup { margin: 10px 0 0; padding: 2px 10px 10px; border: 1px solid var(--line); border-left: 4px solid var(--g); } .fgroup legend { float: left; box-sizing: border-box; width: 100%; margin: 0 0 4px; padding: 0; font-size: 15px; font-weight: 700; } .fgroup legend + * { clear: both; }
+.fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; text-align: left; font-size: 15px; color: inherit; } .fold b { flex: none; }
+.fold i { flex: none; width: 8px; height: 8px; margin: -4px 3px 0 2px; border: solid var(--sub); border-width: 0 2px 2px 0; transform: rotate(45deg); } .shut .fold i { transform: rotate(-45deg); margin-top: 0; }
+.fold span { flex: 1; min-width: 0; text-align: right; font-weight: 400; font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fgroup.shut { padding-bottom: 2px; } .fgroup.shut legend { margin: 0; } .fgroup.shut > :not(legend, #kindNote) { display: none; } .gstay { --g: #14603f; } .gsee { --g: var(--sight); } .gev { --g: var(--ev); } .gev > p { display: block; margin-top: 4px; } .gfest { --g: var(--fest); }
 .sights .haround { padding: 5px 10px; border-radius: 4px; background: #fdeedd; } .sights .hfest, .sights .hvia, .sights .hway, .sights .haround { border-left: 5px solid var(--b); } .hfest { --b: var(--fest); } .hvia { --b: var(--sight); } .hway { --b: var(--sign); } .haround { --b: var(--auto); }
 /* お気に入り */
 .star.fav, .favfest .fest { border-color: #ffc21a; box-shadow: 0 0 0 2px #ffc21a, 0 0 0 3.5px #5c4300; }
