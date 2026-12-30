@@ -65,7 +65,7 @@ button, input, select { font: inherit; color: inherit; }
 button { background: #fff; border: 1px solid #9daca5; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 button:hover { background: var(--soft); }
 button.primary { background: var(--sign); border-color: var(--sign); color: #fff; font-weight: 700; padding: 10px 20px; }
-#go { width: 100%; margin: 2px 0 10px; } #planMsg { margin: 0 0 10px; } #planMsg:empty { display: none; }
+/* 旅程ができたら、右に保存のボタンが並ぶ。入りきらないときは次の行へ */ .gorow { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; } #go { flex: 1 1 130px; padding-inline: 8px; } #saveBox button { flex: 0 1 auto; padding: 6px 10px; font-size: 14px; white-space: nowrap; } #planMsg { margin: 0 0 10px; } #planMsg:empty { display: none; }
 button.primary:hover { background: var(--sign-deep); }
 button:disabled { opacity: .55; cursor: default; } #go:disabled { cursor: progress; }
 .labtools { display: flex; gap: 14px; }

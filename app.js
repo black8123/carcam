@@ -497,7 +497,7 @@
   const drawDests = () => { drawPicks(); drawBaths(); drawClear(); destBox(destOpen); $('destList').innerHTML = dests.map((d, i) => `<li>${dests.length > 1 ? `<button type="button" class="grab" data-grab="${i}" aria-label="${esc(d.name)}の順番を変える。ドラッグか上下の矢印キーで動かせます" title="ドラッグで順番を変更"></button>` : ''}${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す" title="外す">×</button></li>`).join(''); };
   // 目的地・経由地と旅程をまとめて消す。次の目的地を入れるまでは、同じボタンで取り消せる
   let cleared = null;
-  function drawClear() { const any = dests.length > 0 || !!plan; if (any) cleared = null; $('clearPlan').hidden = !any && !cleared; $('clearPlan').textContent = any ? '旅程をクリア' : 'クリアを取り消す'; }
+  function drawClear() { const any = dests.length > 0 || !!plan; if (any) cleared = null; $('clearPlan').hidden = !any && !cleared; $('clearPlan').textContent = any ? '旅程をクリア' : 'クリアを取り消す'; if (plan) drawSave(); else $('saveBox').innerHTML = ''; }
   $('clearPlan').onclick = () => {
     ++busy; $('go').disabled = false; $('go').textContent = '旅程を提案'; map.closePopup(); // 計算中なら、その結果は使わない
     if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
@@ -822,8 +822,8 @@
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
       ${p.widened ? `<p class="warn">近くに候補が少なく、ルートから${p.widened}kmまで広げて探しました。</p>` : ''}
-      <div class="actions">${p.chosen.length ? (p.dayOk ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '') : '<button data-act="nights" data-n="1">1泊2日にする</button>'}<span id="saveBox">${saveHtml()}</span><button data-act="print">印刷</button></div>${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
-    drawPlan(fit);
+      ${p.chosen.length && !p.dayOk ? '' : `<div class="actions">${p.chosen.length ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '<button data-act="nights" data-n="1">1泊2日にする</button>'}</div>`}${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
+    drawSave(); drawPlan(fit);
   }
   function drawPlan(fit) {
     planLayer.clearLayers(); map.closePopup(); drawSights();
@@ -991,10 +991,11 @@
   const openOne = () => store.plans.find(p => p.id === openId && p.req.dests.some(a => !a.via && plan.req.dests.some(b => samePt(a, b))));
   function saveHtml(done) {
     const g = sigOf(packPlan());
-    if (store.plans.some(p => sigOf(p) === g)) return `<button data-act="savedList">${done ? '保存しました' : '保存済み'}（一覧を見る）</button>`;
-    return openOne() ? '<button data-act="save" data-over="1">上書き保存</button><button data-act="save">別の旅として保存</button>' : '<button data-act="save">この旅を保存</button>';
+    if (store.plans.some(p => sigOf(p) === g)) return `<button type="button" data-act="savedList" title="保存した旅の一覧を見る">${done ? '保存しました' : '保存済み'}（一覧）</button>`;
+    return openOne() ? '<button type="button" data-act="save" data-over="1">上書き保存</button><button type="button" data-act="save" title="別の旅として保存">別に保存</button>' : '<button type="button" data-act="save">この旅を保存</button>';
   }
-  const drawSave = done => { if (plan && $('saveBox')) $('saveBox').innerHTML = saveHtml(done); };
+  // 保存のボタンは「旅程を提案」の右に置く（本人の希望）。旅程がないときは出さない
+  function drawSave(done) { if (plan) $('saveBox').innerHTML = saveHtml(done); }
   function savePlan(over) {
     const was = store.plans.slice(), old = over && openOne(), p = { ...packPlan(), id: old ? old.id : 'p' + Date.now() };
     if (old) store.plans[store.plans.indexOf(old)] = p; else store.plans.unshift(p);
@@ -1126,7 +1127,7 @@
     if (a === 'ptDest') { addDest(pt); map.closePopup(); tab('plan'); }
     if (a === 'ptAdd') { map.closePopup(); openAdd(pt); }
     if (a === 'fold') { const i = +b.dataset.i, f = !folded.has(i); f ? folded.add(i) : folded.delete(i); b.closest('.day').classList.toggle('folded', f); b.setAttribute('aria-expanded', String(!f)); }
-    if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') tab('saved'); if (a === 'print') window.print();
+    if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') tab('saved');
     if (a === 'nights') { $('nights').value = b.dataset.n; $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'load') loadPlan(store.plans[+b.dataset.i], b);
     if (a === 'unsave' && confirm('この旅を削除しますか？')) { store.plans.splice(+b.dataset.i, 1); save(); drawSaved(); drawSave(); }

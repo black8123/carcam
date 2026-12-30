@@ -1,7 +1,7 @@
 /* スマホ版だけの見た目。style.css の後に読み込む */
 html { -webkit-text-size-adjust: 100%; } html, body { overscroll-behavior: none; }
 body { padding-top: env(safe-area-inset-top); }
-#head, #hsplit, #split, #wsplit, [data-act=print] { display: none !important; }
+#head, #hsplit, #split, #wsplit { display: none !important; }
 main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #mapWrap { order: 0; flex: 1; min-height: 0; }
 #sheet { order: 1; flex: none; height: var(--sh, 56%); display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-radius: 14px 14px 0 0; margin-top: -12px; position: relative; z-index: 2; box-shadow: 0 -2px 10px #0003; }
@@ -25,7 +25,7 @@ input:not([type=checkbox]):not([type=range]), select, #destList select, .sights 
 input[type=checkbox]:not([role=switch]):not(.pick input) { width: 22px; height: 22px; } .check { min-height: 40px; }
 .actions button, .actions a, #destList button, .sights .add, .alts button { min-height: 40px; } .actions a { display: inline-flex; align-items: center; }
 button.link { min-height: 36px; } .tl button.link, .leaflet-popup-content p button.link { min-height: 30px; }
-input[type=range] { height: 34px; } #go { min-height: 50px; position: sticky; bottom: -20px; z-index: 3; } /* 目的地が多くて下に隠れるときも、画面の下端に出す */ .dayhead { min-height: 48px; } #destList [data-rm] { width: 44px; }
+input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { min-height: 50px; } .gorow { position: sticky; bottom: -20px; z-index: 3; background: var(--bg); } /* 目的地が多くて下に隠れるときも、画面の下端に出す */ .dayhead { min-height: 48px; } #destList [data-rm] { width: 44px; }
 #destList li { padding: 6px 8px 6px 10px; } #destList .grab { width: 40px; margin: -4px 0 -4px -10px; padding: 0; }
 .row { flex-wrap: wrap; } .row .field { flex: 1 1 120px; } .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .field:first-child { grid-column: 1 / -1; }
 .suggest { max-height: 40vh; } .suggest li { padding: 11px 10px; }
