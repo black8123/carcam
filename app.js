@@ -14,7 +14,7 @@
     conv: { n: 'RVパーク（コンビニ）', s: 'コンビニ', rule: 'コンビニの駐車場。1日1台、予約必須（カード払いのみ）。チェックイン15〜22時、チェックアウト10時まで。電源でのEV充電の可否は要確認。' },
     auto: { n: 'オートキャンプ場', rule: '車を横付けできる区画があるキャンプ場。営業期間と予約を確認。' },
     camp: { n: 'キャンプ場', rule: '車の乗り入れや車中泊の可否は施設ごとに違うため、予約時に確認。' },
-    other: { n: 'その他の車中泊できる場所', s: 'その他', rule: '温泉や道の駅などが、車中泊を公式に受け付けている場所。予約と料金は変わることがあるので、行く前に公式サイトで確認。' },
+    other: { n: 'その他の車中泊できる場所', s: 'その他', rule: '' },
     hotel: { n: '有名・高級ホテル', s: 'ホテル', rule: '有名なホテルと、2名1室で1泊5万円以上がおおよその目安の高級な宿。料金は日によって大きく変わるので、公式サイトで確認。' },
     parking: { n: '駐車場（自分で追加）', rule: '自分で追加した場所。' }, // 今は選べない。以前に追加した場所があるときだけ使う
     michi: { n: '道の駅', rule: '' },
@@ -271,8 +271,8 @@
   }
   function popupHtml(s) {
     const on = P.nearest(data.onsen, s, 12, 3), fav = store.favs.includes(s.id);
-    return `<h3>${esc(s.name)}</h3><p>${kindDot(s.kind)} ${kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>
-      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${s.about ? '<p>地図の位置は町名までの目安です。行く前に公式サイトで場所を確認してください。</p>' : ''}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
+    return `<h3>${esc(s.name)}</h3><p>${kindDot(s.kind)} ${[s.kind === 'other' ? listText(s) : kindText(s), esc(s.pref || ''), start && away(s)].filter(Boolean).join('・')}</p>
+      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
       ${on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''}
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
@@ -461,7 +461,7 @@
   // 旅程作成とスポット検索は1つの画面。地図には、選んだ種類（一覧と同じもの）と、旅程の宿を出す
   function drawPlanSpots() {
     syncNear(); const ks = planKinds(), changed = plan && (ks.size !== plan.req.kinds.size || [...ks].some(k => !plan.req.kinds.has(k)));
-    $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を作成」を押してください。' : sapaOn() ? 'SA・PAは地図と一覧に出します。仮眠だけの場所なので、宿の候補には入りません。' : '';
+    $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を作成」を押してください。' : '';
     drawFind(true);
   }
   $('kindChecks').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
