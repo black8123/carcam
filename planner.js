@@ -312,6 +312,12 @@
   async function finalize(req, chosen, data) {
     const dests = req.dests, stops = [{ ...req.start, role: 'start' }];
     const lastLeg = dests.length - (req.round ? 0 : 1);
+    // 宿の前に寄る入浴場所。組み直しで宿がその手前の区間に入ったら、入浴のあとに泊まる順番へ直す
+    chosen = chosen.slice();
+    for (let i = chosen.length - 1; i >= 0; i--) {
+      const c = chosen[i], b = dests[c.leg], n = chosen[i + 1];
+      if (b && b.bath && !c.fixed && c.leg < lastLeg && km(b.lat, b.lon, c.spot.lat, c.spot.lon) < 12.5 && !(dests[c.leg + 1] && dests[c.leg + 1].sleep) && !(n && n.leg <= c.leg + 1)) chosen[i] = { ...c, leg: c.leg + 1 };
+    }
     for (let leg = 0; leg <= lastLeg; leg++) {
       chosen.map((c, i) => ({ c, i })).filter(o => o.c.leg === leg).sort((a, b) => a.i - b.i)
         .forEach(o => { const p = stops[stops.length - 1]; stops.push({ lat: o.c.spot.lat, lon: o.c.spot.lon, name: o.c.spot.name, role: 'night', night: o.i, same: !!o.c.fixed && p.role === 'dest' && km(p.lat, p.lon, o.c.spot.lat, o.c.spot.lon) < .3 }); if (stops[stops.length - 1].same) p.slept = true; });
