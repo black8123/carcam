@@ -79,10 +79,10 @@
         <div class="field"><label for="pref">都道府県</label><select id="pref"></select></div>
         <div class="field"><label for="near">並び順</label><select id="near"><option value="start">出発地から近い順</option><option value="map">地図の中心から近い順</option><option value="name">名前順</option></select></div>
       </div>
+      <label class="favbtn"><input type="checkbox" id="favOnly">★ お気に入りの一覧（<span id="favN">0</span>件）</label>
       </div>
       <div id="findKinds"></div>
       <div class="checks">
-        <label class="check"><input type="checkbox" id="favOnly"> お気に入りだけ</label>
         <label class="check"><input type="checkbox" id="showEv"> 充電器を地図に表示</label>
       </div>
       <p class="note" id="rvNote">RVパークの規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認し、気に入った場所は追加してください。</p>
@@ -171,6 +171,7 @@
 <script src="data/noframe.js"></script>
 <script src="data/update.js"></script>
 <script src="data/tolls.js"></script>
+<script src="data/venues.js"></script>
 <script src="planner.js"></script>
 <script src="basemap.js"></script>
 <script src="app.js"></script>
