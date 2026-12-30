@@ -615,15 +615,16 @@
   // 吹き出しの中の入浴施設にマウスを合わせたら、その吹き出しは開いたまま、場所を地図に示す。名前は吹き出しに重ならない側へ出す
   map.createPane('peekTop').style.zIndex = 760; map.getPane('peekTop').style.pointerEvents = 'none'; const peekTop = L.svg({ pane: 'peekTop' });
   function peekBath(b) {
-    if (b === peeked) return; peeked = b; peekLayer.clearLayers(); if (!b || !openPop) return;
+    if (b === peeked) return; peeked = b; peekLayer.clearLayers(); document.querySelectorAll('.leaflet-popup.see').forEach(x => x.classList.remove('see')); if (!b || !openPop) return;
     const la = +b.dataset.la, lo = +b.dataset.lo, from = openPop.getLatLng(), far = P.km(from.lat, from.lng, la, lo), m = $('map').getBoundingClientRect(), r = b.closest('.leaflet-popup').getBoundingClientRect(), box = { l: r.left - m.left, r: r.right - m.left, t: r.top - m.top, b: r.bottom - m.top };
     const size = map.getSize(), p = map.latLngToContainerPoint([la, lo]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y, under = x > box.l - 12 && x < box.r + 12 && y > box.t - 12 && y < box.b - 4, W = 285;
-    // 吹き出しの陰になるときは、あいている横へ線を引いて名前を出す
+    // 吹き出しの陰になるときは、吹き出しを透かして場所を見せ、あいている横へ線を引いて名前を出す
+    if (under) b.closest('.leaflet-popup').classList.add('see');
     const right = under ? (size.x - box.r > W && (x - box.l > box.r - x || box.l < W)) : x > box.r ? x < size.x - W : x < W, side = under || x < box.l || x > box.r || y < 60 || y > size.y - 60, dir = side ? (right ? 'right' : 'left') : y < box.t ? 'top' : 'bottom';
     const at = map.containerPointToLatLng([x, y]), end = under ? map.containerPointToLatLng([right ? box.r + 8 : box.l - 8, y]) : at, o = under ? 0 : out ? 10 : 20, line = { pane: 'peekTop', renderer: peekTop, interactive: false };
-    if (under) L.polyline([at, end], { ...line, color: '#d6281f', weight: 3 }).addTo(peekLayer);
-    L.circleMarker(at, { ...line, radius: under || out ? 7 : 17, weight: under || out ? 2 : 4, color: under || out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: under || out ? 1 : 0 }).addTo(peekLayer);
-    L.tooltip({ pane: 'peekTop', permanent: true, direction: dir, className: 'peek', offset: { left: [-o, 0], right: [o, 0], bottom: [0, o], top: [0, -o] }[dir] }).setLatLng(end).setContent(`<b>${esc(b.dataset.n)}</b><span>入浴施設・ここから約${far.toFixed(1)}km</span>${out ? '<span>地図の外にあります</span>' : under ? '<span>赤い点の場所（吹き出しの下）</span>' : ''}`).addTo(peekLayer);
+    if (under) L.polyline([map.containerPointToLatLng([x + (right ? 17 : -17), y]), end], { ...line, color: '#d6281f', weight: 3 }).addTo(peekLayer);
+    L.circleMarker(at, { ...line, radius: out ? 7 : 17, weight: out ? 2 : 4, color: out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: out ? 1 : 0 }).addTo(peekLayer);
+    L.tooltip({ pane: 'peekTop', permanent: true, direction: dir, className: 'peek', offset: { left: [-o, 0], right: [o, 0], bottom: [0, o], top: [0, -o] }[dir] }).setLatLng(end).setContent(`<b>${esc(b.dataset.n)}</b><span>入浴施設・ここから約${far.toFixed(1)}km</span>${out ? '<span>地図の外にあります</span>' : ''}`).addTo(peekLayer);
   }
   map.on('popupclose', () => peekBath(null));
   if (matchMedia('(hover: hover)').matches) {
