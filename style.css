@@ -82,8 +82,8 @@ input[type=checkbox] { accent-color: var(--sign); width: 17px; height: 17px; mar
 .row { display: flex; gap: 10px; align-items: flex-end; }
 .row .field select, .row .field input { height: 44px; }
 /* 泊数・出発日・出発時間: 3つ並べると日付が切れる幅では、泊数を上の行にし、出発日と出発時間は1行に2列のままにする */
-.whenbox { container-type: inline-size; } .when .field { flex: 1 1 0; min-width: 0; } .when .field:nth-child(3) { flex-grow: 1.55; } .when .field:nth-child(4) { flex-grow: 1.09; } .goback { align-self: end; min-height: 38px; padding: 0 12px; margin-bottom: 12px; white-space: nowrap; }
-@container (max-width: 520px) { .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .field, .goback { margin-bottom: 8px; } }
+.whenbox { container-type: inline-size; } .when .field { flex: 1 1 0; min-width: 0; } .when .field:nth-child(3) { flex-grow: 1.55; } .when .field:nth-child(4) { flex-grow: 1.09; } .when .goback { align-self: end; justify-self: start; height: 34px; min-height: 0; padding: 0 12px; margin-bottom: 17px; white-space: nowrap; } /* 泊数の欄（高さ44px）と中央をそろえる */
+@container (max-width: 520px) { .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .field { margin-bottom: 8px; } .when .goback { margin-bottom: 13px; } }
 @container (max-width: 285px) { .when .field input { padding-left: 6px; padding-right: 4px; font-size: 14px; } }
 .site { display: flex; gap: 4px; min-width: 0; } .site span { flex: none; } .site small { flex: none; color: var(--sub); } .site a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 fieldset { border: 0; padding: 0; margin: 0 0 12px; }
