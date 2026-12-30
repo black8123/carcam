@@ -46,8 +46,9 @@
   // 保存先の名前は旧名（泊まりみち）のまま。変えると保存した旅やキーが読めなくなる
   const KEY = 'tomarimichi.v1';
   const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7 } };
+  const readSaved = t => JSON.parse(String(t).replace(/"stay":90(?=[,}])/g, '"stay":120')); // 滞在の「1時間30分」はやめたので、前に選んだ所は2時間に読み替える
   let store = structuredClone(defaults);
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) store = clean(s); } catch (e) { /* 壊れていたら初期値で始める */ }
+  try { const s = readSaved(localStorage.getItem(KEY)); if (s) store = clean(s); } catch (e) { /* 壊れていたら初期値で始める */ }
   function clean(s) {
     const pt = o => o && typeof o.name === 'string' && Number.isFinite(o.lat) && Number.isFinite(o.lon);
     const car = { ...defaults.car };
@@ -463,7 +464,7 @@
   // こだわり条件。「適用する」を切っている間は、標準の値で計算する
   const cond = () => $('useMore').checked ? { more: true, maxMin: $('maxH').value * 60, stayMin: +$('stay').value, detourKm: +$('detour').value, onsen: $('onsen').checked, noToll: $('noToll').checked } : { more: false, maxMin: 300, stayMin: 120, detourKm: 15, onsen: false, noToll: false };
   const canSleep = (d, i) => !d.via && ($('round').checked || i < dests.length - 1), sleepIdx = () => P.sleeps({ dests, round: $('round').checked, nights: +$('nights').value }).map(x => x.i);
-  const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${(d.stay && !STAYS.includes(d.stay) ? [...STAYS, d.stay].sort((a, b) => a - b) : STAYS).map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
+  const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${STAYS.map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
   $('destList').addEventListener('change', e => { const i = e.target.dataset.stay; if (i != null) setStay(+i, e.target.value); });
   ['nights', 'round'].forEach(k => $(k).addEventListener('change', () => { drawDests(); stale(); }));
   const drawMore = () => { $('moreSet').disabled = !$('useMore').checked; };
@@ -1027,7 +1028,7 @@
   $('import').onclick = () => $('importFile').click();
   $('importFile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    let s; try { s = clean(JSON.parse(await f.text())); } catch (x) { alert('読み込めないファイルです。このアプリで書き出したファイルを選んでください。'); return; }
+    let s; try { s = clean(readSaved(await f.text())); } catch (x) { alert('読み込めないファイルです。このアプリで書き出したファイルを選んでください。'); return; }
     if (!confirm('今の保存内容を、このファイルの内容に置き換えます。よろしいですか？')) return;
     store = s; save(); refreshSpots(); drawKinds(); drawFindKinds(); drawSaved(); drawCar(); alert('読み込みました。');
   };
@@ -1222,7 +1223,7 @@
     try { localStorage.setItem(LAST, JSON.stringify({ start, dests, v, kinds: checkedIn('kindChecks'), find: checkedIn('findKinds'), festPref, plan: plan ? packPlan() : waiting })); } catch (e) { /* 次回は最初の状態で始まるだけ */ }
   }
   async function bringBack() {
-    let s = null; try { s = JSON.parse(localStorage.getItem(LAST)); } catch (e) { /* 最初の状態で始める */ } if (!s || !s.v) return;
+    let s = null; try { s = readSaved(localStorage.getItem(LAST)); } catch (e) { /* 最初の状態で始める */ } if (!s || !s.v) return;
     const pt = o => o && typeof o.name === 'string' && Number.isFinite(o.lat) && Number.isFinite(o.lon), today = new Date(), iso = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
     const old = s.plan && clean({ plans: [s.plan] }).plans[0]; waiting = old && old.spots.every(x => x && (byId.has(x.id) || pt(x.spot))) ? old : null;
     FORM.forEach(i => { const x = s.v[i]; if (typeof x !== 'string' || (i === 'date' && !waiting && x < iso)) return; const was = $(i).value; $(i).value = x; if (!$(i).value && x) $(i).value = was; }); // 過ぎた出発日は戻さない
