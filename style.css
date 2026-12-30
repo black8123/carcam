@@ -216,7 +216,7 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 .gwarn { margin: 6px 0; padding: 6px 8px; border-left: 4px solid #c77700; background: #fff4dc; color: #5a3a00; font-size: .9rem; line-height: 1.5; }
 /* 種類を選ぶボタン。名前を押すと、RVパークのつまみと同じように白く浮き上がる。選択は見えないチェック欄が持つ */
 .checks:has(.pick) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 8px; } /* 日付は1行に並べ、入りきらない数のときだけ折り返す */ .checks.days:has(.pick) { display: flex; flex-wrap: wrap; gap: 4px 3px; container-type: inline-size; } .days .pick { flex: 1 1 0; min-width: max-content; padding: 3px 2px; font-size: 13px; white-space: nowrap; } @container (max-width: 300px) { .days .pick { padding: 3px 0; border-width: 1px; font-size: 12px; letter-spacing: -.02em; } }
-.checks:has(.pick) + .note { margin-top: 12px; }
+.checks:has(.pick) + .note { margin-top: 12px; } #kindChecks .pick:has([value=hotel]) { grid-column-start: 1; } /* ホテルとスバルのお店を横に並べる（本人の希望） */
 .checks > .planall, .checks .kgroup { grid-column: 1 / -1; } .checks .kgroup { border: 0; padding: 0; margin: 0; }
 .pick { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 34px; padding: 2px 8px; border: 2px solid transparent; border-radius: 19px; background: #e3e9e6; font-size: 14px; line-height: 1.25; text-align: center; cursor: pointer; user-select: none; }
 .pick input[type=checkbox] { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
