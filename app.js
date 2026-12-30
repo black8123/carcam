@@ -430,15 +430,16 @@
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
-  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'parking', 'michi'], on); }; // ここのボタンは、泊まる場所の全部に効く
+  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'parking', 'michi', 'sapa'], on); }; // ここのボタンは、泊まる場所の全部に効く
   drawKinds();
-  const planKinds = () => new Set([...$('kindChecks').querySelectorAll(':checked')].map(x => x.value));
+  // SA・PAは仮眠だけの場所なので、地図に出すだけで、宿の候補（planKinds）には入れない
+  const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
   // 旅程があるときはルート沿いだけ、ないときは全国を表示する
   function drawPlanSpots() {
-    const ks = planKinds(), l = data.spots.filter(s => ks.has(s.kind));
-    drawSpots(plan ? [...new Set(P.along(plan.baseLegs, l, plan.widened || plan.req.detourKm).map(c => c.spot).concat(plan.chosen.map(c => c.spot).filter(s => !s.dest)))] : l);
+    const ks = planKinds(), l = data.spots.filter(s => ks.has(s.kind)), sa = sapaOn() ? data.restSpots.filter(s => s.kind === 'sapa') : [];
+    drawSpots((plan ? [...new Set(P.along(plan.days.flatMap(d => d.legs), sa, 1).map(c => c.spot))] : sa).concat(plan ? [...new Set(P.along(plan.baseLegs, l, plan.widened || plan.req.detourKm).map(c => c.spot).concat(plan.chosen.map(c => c.spot).filter(s => !s.dest)))] : l));
     const changed = plan && (ks.size !== plan.req.kinds.size || [...ks].some(k => !plan.req.kinds.has(k)));
-    $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を提案」を押してください。' : '';
+    $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を提案」を押してください。' : sa.length ? `SA・PAは${plan ? 'ルート沿いだけを' : ''}地図に出します。仮眠だけの場所なので、宿の候補には入りません。` : '';
   }
   $('kindChecks').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
   $('kindChecks').onchange = () => { rvCount(); if (current === 'plan') drawPlanSpots(); };
@@ -760,7 +761,7 @@
       if (!auto && $('destInput').value.trim()) { const d = await resolveDest(); if (d === 'many') { say('目的地の候補が複数あります。一覧から選んでください。'); return; } if (!d) { say('目的地が見つかりません。別の書き方で入れるか、地図をクリックして追加してください。'); return; } addDest(d); }
       const soaks = dests.filter(d => d.bath), bare = dests.filter(d => !d.bath), snap = dests.slice(); // 選んだ入浴場所は、宿が決まってから、その近くの宿の前に入れ直す
       if (!bare.length) { say('目的地を1つ以上追加してください。'); return; }
-      const kinds = [...$('kindChecks').querySelectorAll(':checked')].map(x => x.value);
+      const kinds = [...planKinds()];
       const own = sleepIdx().length; let note = '';
       if (+$('nights').value > 0 && own > +$('nights').value) { $('nights').value = String(Math.min(10, own)); note = `泊まる目的地が${own}か所あるので、${own}泊にしました。`; }
       if (!kinds.length && +$('nights').value > own) { say('泊まる場所の種類を1つ以上選んでください。'); return; }
@@ -1059,7 +1060,7 @@
       start = req.start; drawStart(); dests = req.dests.slice(); drawDests();
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
       $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0');
-      $('kindChecks').querySelectorAll('input').forEach(x => x.checked = req.kinds.has(x.value)); $('kindChecks').onchange();
+      $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa') x.checked = req.kinds.has(x.value); }); $('kindChecks').onchange();
       openId = p.id; say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
     finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を提案'; }
