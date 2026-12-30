@@ -585,8 +585,8 @@
   const peekLayer = L.layerGroup().addTo(map); let peeked = null;
   function peek(li) {
     if (li === peeked) return; peeked = li; peekLayer.clearLayers(); if (!li) return;
-    const b = li.querySelector('[data-s],[data-f],[data-lat]'); if (!b) return; const { s, f, lat, lon } = b.dataset, at = s ? sights[+s] : f && festById.get(f) || (lat ? { lat: +lat, lon: +lon } : null); if (!at || (openPop && openPop.getLatLng().distanceTo([at.lat, at.lon]) < 1)) return; // もう詳しい吹き出しが出ている
-    const name = at.name || (li.querySelector('b') || li).textContent, sub = (li.querySelector('small') || {}).textContent || '', size = map.getSize(), p = map.latLngToContainerPoint([at.lat, at.lon]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y;
+    const b = li.querySelector('[data-s],[data-f],[data-lat],[data-id],[data-g]'); if (!b) return; const { s, f, lat, lon, id, g } = b.dataset, at = s ? sights[+s] : f && festById.get(f) || (g ? geo[+g] : !lat && id && byId.get(id)) || (lat ? { lat: +lat, lon: +lon } : null); if (!at || (openPop && openPop.getLatLng().distanceTo([at.lat, at.lon]) < 1)) return; // もう詳しい吹き出しが出ている
+    const name = at.name || (li.querySelector('b') || li).textContent, sub = (li.querySelector('small') || {}).textContent || ((li.querySelector('.meta') || {}).innerText || '').split('\n')[0], size = map.getSize(), p = map.latLngToContainerPoint([at.lat, at.lon]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y;
     const pos = out ? map.containerPointToLatLng([x, y]) : L.latLng(at.lat, at.lon), left = x > size.x - 200, right = x < 200;
     L.circleMarker(pos, { radius: out ? 7 : 17, weight: out ? 2 : 4, color: out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: out ? 1 : 0, interactive: false, renderer: bigRv }).addTo(peekLayer);
     const dir = left ? 'left' : right ? 'right' : y < 110 ? 'bottom' : 'top', o = out ? 10 : 20;
@@ -594,6 +594,7 @@
   }
   if (matchMedia('(hover: hover)').matches) {
     $('planOut').addEventListener('mouseover', e => peek(e.target.closest('.sights li'))); $('planOut').addEventListener('mouseleave', () => peek(null));
+    $('results').addEventListener('mouseover', e => peek(e.target.closest('#results > li'))); $('results').addEventListener('mouseleave', () => peek(null));
     map.on('movestart', () => peek(null));
   }
   function openSight(s) {
@@ -967,7 +968,7 @@
     const fo = $('favOnly').checked; drawFavN(); $('findKinds').hidden = $('rvNote').hidden = !!ws.length || fo; $('webFind').hidden = !ws.length;
     if (ws.length) $('webFind').innerHTML = `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" data-web="${esc(q)}" data-embed="${esc('https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ja&output=embed')}" target="_blank" rel="noopener">「${esc(q)}」をGoogleマップで探す</a>`;
     $('count').textContent = ws.length ? `「${q}」の検索結果 ${(l.length + geo.length).toLocaleString()}件` + (l.length + geo.length ? '' : $('pref').value || $('favOnly').checked ? '。都道府県を「全国」にし、「お気に入りの一覧」を外すと広げられます。' : '') : fo ? l.length ? `お気に入り ${l.length}件` : $('pref').value ? 'この都道府県のお気に入りはありません。' : 'お気に入りはまだありません。地図の吹き出しの「☆ お気に入り」を押すと、ここに並びます。' : l.length ? l.length.toLocaleString() + '件' : !checkedIn('findKinds').some(k => k !== 'charger') ? '見たい種類にチェックを入れると、ここと地図に出ます。' : '条件に合う場所がありません。種類や都道府県を広げてください。';
-    $('results').innerHTML = l.slice(0, limit).map(s => s.ev ? `<li><button class="name" data-act="fest" data-f="${esc(s.id)}"><i class="dot festdot"></i><span>${store.favs.includes('e:' + s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta"><i class="fwhen">${festDates(s)}</i> ${esc([s.time, s.tag].filter(Boolean).join('・'))}<br>${esc(s.place)}${roughTag(s)}${start ? '・' + away(s) : ''}</p></li>` : `<li><button class="name" data-act="open" data-id="${esc(s.id)}">${kindDot(s.kind)}<span>${store.favs.includes(s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta">${kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}${feats(s) ? '・' + feats(s) : ''}</p></li>`).join('') + more.map((g, i) => `<li><button class="name" data-act="geo" data-g="${i}"><i class="dot" style="--c:#1c2622"></i><span>${esc(g.name)}</span></button><p class="meta">${esc(g.sub)}${start ? '・' + away(g) : ''}</p></li>`).join('');
+    peek(null); $('results').innerHTML = l.slice(0, limit).map(s => s.ev ? `<li><button class="name" data-act="fest" data-f="${esc(s.id)}"><i class="dot festdot"></i><span>${store.favs.includes('e:' + s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta"><i class="fwhen">${festDates(s)}</i> ${esc([s.time, s.tag].filter(Boolean).join('・'))}<br>${esc(s.place)}${roughTag(s)}${start ? '・' + away(s) : ''}</p></li>` : `<li><button class="name" data-act="open" data-id="${esc(s.id)}">${kindDot(s.kind)}<span>${store.favs.includes(s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta">${kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}${feats(s) ? '・' + feats(s) : ''}</p></li>`).join('') + more.map((g, i) => `<li><button class="name" data-act="geo" data-g="${i}"><i class="dot" style="--c:#1c2622"></i><span>${esc(g.name)}</span></button><p class="meta">${esc(g.sub)}${start ? '・' + away(g) : ''}</p></li>`).join('');
     $('more').hidden = l.length <= limit;
     if (redraw) { drawSpots(l.filter(s => !s.ev)); drawFests(l.filter(s => s.ev)); }
   }
