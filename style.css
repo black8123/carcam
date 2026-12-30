@@ -141,7 +141,7 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .folded .dayhead { border-radius: 8px; } .folded .dayhead::before { transform: rotate(-45deg); }
 .day.folded { margin-top: 10px; } .day.folded + .day { margin-top: 10px; }
 @media not print { .folded .daybody { display: none; } }
-.dayhead span { grid-column: 2; font-size: 13px; }
+.dayhead span { grid-column: 2; font-size: 13px; } .dayhead span i { font-style: normal; display: inline-block; }
 .daybody { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 10px 12px; }
 .tl { list-style: none; margin: 0; padding: 0; }
 .tl li { display: grid; grid-template-columns: 50px 1fr; gap: 8px; padding: 5px 0; }
