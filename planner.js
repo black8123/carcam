@@ -345,7 +345,7 @@
       ev.forEach(x => { x.clock = base + x.t + add; add += x.stay; });
       day.events = ev; day.arriveClock = base + day.min + add; day.night = night; day.last = last; day.index = di;
       day.off = from; day.ship = day.shipMin ? shipNights(day.arriveClock) : 0; from += day.ship + 1; // off: 出発日から何日目に始まるか。ship: 船で越す夜の数
-      if (night) day.onsen = nearest(data.onsen, night.spot, 12, 3);
+      if (night) day.onsen = nearest(data.onsen, night.spot, 12, 5);
     });
     return { req, chosen, days, nights: from - 1, yen: days.reduce((a, d) => a + d.yen, 0), shipMin: days.reduce((a, d) => a + d.shipMin, 0), approx: r.approx, ferry: r.ferry, km: days.reduce((a, d) => a + d.km, 0), min: days.reduce((a, d) => a + d.min, 0) };
   }
