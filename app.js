@@ -872,7 +872,7 @@
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      h += tl(clock(d.arriveClock), '宿泊: ' + (s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴：${goBtn(d, bk, esc(be.name))}（宿の前・${clock(be.clock)}〜${clock(be.clock + be.stay)}）<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}`, true);
+      h += tl(clock(d.arriveClock), '宿泊: ' + (s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴：${goBtn(d, bk, esc(be.name))}（${clock(be.clock)}〜${clock(be.clock + be.stay)}）<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}`, true);
     } else h += tl(clock(d.arriveClock), goBtn(d, 'last', esc(d.last.name)) + 'に到着', '', true);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
     const low = d.socEnd < plan.req.car.reserve - .5, left = n ? d.morning : d.socEnd;
