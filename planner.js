@@ -342,7 +342,7 @@
       const last = day.stops[day.stops.length - 1], night = last.role === 'night' ? chosen[last.night] : null;
       day.km = day.legs.reduce((a, l) => a + l.km, 0); day.min = day.legs.reduce((a, l) => a + l.min, 0); day.toll = day.legs.flatMap(l => l.toll); day.yen = day.toll.reduce((a, x) => a + x.yen, 0);
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
-      day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept ? 0 : day.stops[i].stay || req.stayMin }); } });
+      day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin }); } });
       const stops = ev.slice(), e = simulateDay(day.legs, soc, !!night, req.car, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0));
       day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning;
       if (night) soc = e.morning;
@@ -375,7 +375,7 @@
     // 船で越す夜を、だいたい昼に乗るとして見込む
     const ships = []; { let t = 0; r.legs.forEach((l, i) => { l.sea.forEach(x => ships.push({ leg: i, t: t + x.t, n: shipNights(720 + x.min) })); t += l.min; }); }
     const shipTo = c => ships.reduce((a, x) => a + (x.leg < c.leg || (x.leg === c.leg && x.t <= c.t) ? x.n : 0), 0);
-    const fixed = own.map(({ d, i }) => ({ spot: lodge(d, data.spots), leg: i + 1, t: ends[i], off: 0, fixed: true })); const stayTo = leg => req.dests.slice(0, leg).reduce((a, d) => a + (own.some(x => x.d === d) ? 0 : d.stay || req.stayMin), 0), seaTo = c => ships.filter(x => x.leg < c.leg || (x.leg === c.leg && x.t <= c.t)).length; // その宿までの滞在の合計と、乗る船の数
+    const fixed = own.map(({ d, i }) => ({ spot: lodge(d, data.spots), leg: i + 1, t: ends[i], off: 0, fixed: true })); const stayTo = leg => req.dests.slice(0, leg).reduce((a, d) => a + (d.bath || own.some(x => x.d === d) ? 0 : d.stay || req.stayMin), 0), seaTo = c => ships.filter(x => x.leg < c.leg || (x.leg === c.leg && x.t <= c.t)).length; // その宿までの滞在の合計と、乗る船の数
     fixed.forEach(c => { c.ship = shipTo(c); c.stay = stayTo(c.leg); c.sea = seaTo(c); });
     // 目的地へ行く船のほかに船が要る宿は、海の向こうにあるので外して選び直す
     const banned = new Set(), port = r.legs.flatMap(l => l.sea.flatMap(x => [[x.lat, x.lon], [x.lat2, x.lon2]])), odd = d => d.legs.some(l => l.sea.some(x => !port.some(q => km(q[0], q[1], x.lat, x.lon) < 8 || km(q[0], q[1], x.lat2, x.lon2) < 8)));
