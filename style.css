@@ -142,7 +142,7 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .dayhead:hover { background: var(--dc); filter: brightness(1.12); }
 .dayhead::before { content: ""; grid-row: 1; width: 8px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); flex: none; margin: 0 2px; }
 .folded .dayhead { border-radius: 8px; } .folded .dayhead::before { transform: rotate(-45deg); }
-.day.folded { margin-top: 10px; } .day.folded + .day { margin-top: 10px; }
+.day.folded + .day { margin-top: 10px; }
 @media not print { .folded .daybody { display: none; } }
 .dayhead b { font-size: 18px; line-height: 1.4; } /* 明細は一段下げた明るい枠に入れて、日付と区別する */ .dayhead span { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, max-content)); gap: 0 8px; margin: 4px 0 3px; padding: 4px 10px; border-radius: 5px; background: #fffffff0; color: var(--ink); font-size: 13px; font-weight: 400; line-height: 1.6; } .dayhead span i { font-style: normal; white-space: nowrap; } .dayhead span b { font-size: 13px; line-height: inherit; }
 .daybody { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 10px 12px; }

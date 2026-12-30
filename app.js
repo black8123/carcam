@@ -893,7 +893,7 @@
   }
   function showPlan(p, fit) {
     if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
-    $('planOut').innerHTML = `<div class="summary"><p><strong>${esc(destNames(p.req.dests))}</strong></p>${p.req.dests.some(d => d.via && !d.bath) ? `<p class="meta">経由: ${esc(p.req.dests.filter(d => d.via && !d.bath).map(d => d.name).join('・'))}</p>` : ''}<p>${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}・${Math.round(p.km)}km・運転${dur(p.min)}${p.shipMin ? '・船' + dur(p.shipMin) : ''}</p>${p.approx ? '' : p.yen ? `<p>高速・有料道路 約${p.yen.toLocaleString()}円<small>（普通車・ETC・割引なしの目安${p.shipMin ? '。船の運賃は別' : ''}）</small></p>` : `<p>有料道路は使いません${p.shipMin ? '（船の運賃は別）' : ''}</p>`}
+    $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `<div class="summary"><p><strong>${esc(destNames(p.req.dests))}</strong></p>${p.req.dests.some(d => d.via && !d.bath) ? `<p class="meta">経由: ${esc(p.req.dests.filter(d => d.via && !d.bath).map(d => d.name).join('・'))}</p>` : ''}<p>${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}・${Math.round(p.km)}km・運転${dur(p.min)}${p.shipMin ? '・船' + dur(p.shipMin) : ''}</p>${p.approx ? '' : p.yen ? `<p>高速・有料道路 約${p.yen.toLocaleString()}円<small>（普通車・ETC・割引なしの目安${p.shipMin ? '。船の運賃は別' : ''}）</small></p>` : `<p>有料道路は使いません${p.shipMin ? '（船の運賃は別）' : ''}</p>`}
       <p class="meta">電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算。時刻に渋滞は含みません。</p></div>
       ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
@@ -1254,7 +1254,10 @@
     if (a === 'del' && s && confirm('「' + s.name + '」を削除しますか？')) { store.custom = store.custom.filter(x => x.id !== s.id); store.favs = store.favs.filter(x => x !== s.id); save(); refreshSpots(); map.closePopup(); if (current === 'plan') refind(); }
     if (a === 'ptDest') { addDest(pt); map.closePopup(); toPlan(); }
     if (a === 'ptAdd') { map.closePopup(); openAdd(pt); }
-    if (a === 'fold') { const i = +b.dataset.i, f = !folded.has(i); f ? folded.add(i) : folded.delete(i); b.closest('.day').classList.toggle('folded', f); b.setAttribute('aria-expanded', String(!f)); }
+    if (a === 'fold') { const i = +b.dataset.i, f = !folded.has(i), y = b.getBoundingClientRect().top, off = () => b.getBoundingClientRect().top - y, out = $('planOut'); f ? folded.add(i) : folded.delete(i);
+      out.style.paddingBottom = ''; b.closest('.day').classList.toggle('folded', f); b.setAttribute('aria-expanded', String(!f));
+      // 押した見出しは動かさない。下が短くなって位置を保てないときは、その分だけ下に余白を足す
+      $('panel').scrollTop += off(); if (off() > 1) { out.style.paddingBottom = Math.ceil(off()) + 'px'; $('panel').scrollTop += off(); } }
     if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') tab('saved');
     if (a === 'nights') { $('nights').value = b.dataset.n; $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'load') loadPlan(store.plans[+b.dataset.i], b);
