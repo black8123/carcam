@@ -1324,17 +1324,19 @@
   const main = document.querySelector('main'), split = $('split'), UI = 'tomarimichi.ui';
   let ui = { w: 440, closed: false, nohead: true, web: 560 }; // nohead: 緑の帯を隠す。開くたびに隠れた状態から始める
   try { const u = JSON.parse(localStorage.getItem(UI)); if (u && Number.isFinite(u.w)) ui = { w: u.w, closed: !!u.closed, nohead: true, web: Number.isFinite(u.web) ? u.web : 560 }; } catch (e) { /* 初期の幅を使う */ }
+  let webShut = false; // 右側のサイトの画面を、開いたまま隠しているか。次のサイトを開くと出る
   function layout() {
-    const web = !$('web').hidden, max = Math.max(300, window.innerWidth - (web ? 620 : 300)), w = Math.round(Math.min(max, Math.max(300, ui.w)));
+    const web = !$('web').hidden && !webShut, max = Math.max(300, window.innerWidth - (web ? 620 : 300)), w = Math.round(Math.min(max, Math.max(300, ui.w)));
     if (web) { const room = window.innerWidth - (ui.closed ? 23 : w + 18) - 260; main.style.setProperty('--web', Math.round(Math.max(300, Math.min(room, ui.web))) + 'px'); }
-    main.classList.toggle('web', web);
+    main.classList.toggle('web', web); main.classList.toggle('webshut', !$('web').hidden && webShut);
+    $('wsplit').title = webShut ? 'ダブルクリックか、左へドラッグでサイトの画面を表示' : 'ドラッグで幅を変更。ダブルクリックで隠す。右端まで動かすと閉じる';
     main.style.setProperty('--panel', w + 'px'); main.classList.toggle('closed', ui.closed); document.body.classList.toggle('nohead', ui.nohead);
     $('hsplit').title = ui.nohead ? 'クリックで「保存した旅」と「設定」を表示' : 'クリックで隠す';
     split.setAttribute('aria-valuemin', 300); split.setAttribute('aria-valuemax', max); split.setAttribute('aria-valuenow', w);
     split.title = ui.closed ? 'ダブルクリックか、右へドラッグで左の画面を表示' : 'ドラッグで幅を変更。左端まで動かすか、ダブルクリックで隠す';
     map.invalidateSize({ animate: false, pan: false }); return w;
   }
-  const keepUi = () => { const w = layout(); if ($('web').hidden) ui.w = w; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch (e) { /* 次回は初期の幅になるだけ */ } };
+  const keepUi = () => { const w = layout(); if ($('web').hidden || webShut) ui.w = w; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch (e) { /* 次回は初期の幅になるだけ */ } };
   const HIDE = 150; let w0 = ui.w; // この位置より左で離すと隠す。次に開くときは動かす前の幅に戻す
   split.onpointerdown = e => { e.preventDefault(); w0 = ui.w; split.setPointerCapture(e.pointerId); split.classList.add('drag'); document.body.classList.add('resizing'); };
   split.onpointermove = e => { if (split.classList.contains('drag')) { const x = e.clientX - 4; ui.closed = x < HIDE; ui.w = ui.closed ? w0 : x; layout(); } };
@@ -1345,7 +1347,7 @@
   /* ---- 右側に公式サイトを出す ---- */
   const refit = () => { layout(); if (openPop) settle(openPop); };
   let webSeq = 0; // 右側の中身を変えるたびに増やし、遅れて届いた前の表示を捨てる
-  function closeWeb() { webSeq++; $('web').hidden = $('wsplit').hidden = true; $('webBody').textContent = ''; refit(); }
+  function closeWeb() { webSeq++; webShut = false; $('web').hidden = $('wsplit').hidden = true; $('webBody').textContent = ''; refit(); }
   // 開けたら true。false のときは、ふつうのリンクとして別のタブで開く
   const narrow = () => window.innerWidth <= 860 && !window.PHONE; // スマホ版は下の画面に出す（mobile/phone.js）
   function showWeb(url, name, embed) {
@@ -1355,14 +1357,14 @@
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer'; f.title = name + (embed ? 'のGoogleマップ' : 'の公式サイト');
     $('webName').textContent = name + (embed ? '（Googleマップ）' : ''); $('webOut').href = url; $('webBody').innerHTML = '<p class="note" role="status">読み込んでいます</p>'; f.style.visibility = 'hidden';
     const show = () => { f.style.visibility = ''; }; f.onload = show; setTimeout(show, 4000); f.src = embed || url; $('webBody').append(f);
-    const was = $('web').hidden; $('web').hidden = $('wsplit').hidden = false; if (was) refit(); return true;
+    const was = $('web').hidden || webShut; webShut = $('web').hidden = $('wsplit').hidden = false; if (was) refit(); return true;
   }
   // Googleマップの施設情報（写真・評価・口コミ・営業時間など）を右側に出す。出せないときは簡易版の地図にする
   async function showPlace(a, pop) {
     const name = a.dataset.web, back = why => { if (my !== webSeq) return; clearTimeout(timer); showWeb(a.href, name, a.dataset.embed); if (why) $('webBody').insertAdjacentHTML('afterbegin', `<p class="note why">${why}</p>`); };
-    const my = ++webSeq, body = $('webBody'), was = $('web').hidden; let timer = 0;
+    const my = ++webSeq, body = $('webBody'), was = $('web').hidden || webShut; let timer = 0;
     $('webName').textContent = name + '（Googleマップ）'; $('webOut').href = a.href; body.innerHTML = '<p class="note" role="status">読み込んでいます</p>';
-    $('web').hidden = $('wsplit').hidden = false; if (was) refit();
+    webShut = $('web').hidden = $('wsplit').hidden = false; if (was) refit();
     for (let i = 0; i < 80 && pop.gid === undefined && pop.isOpen(); i++) { await new Promise(r => setTimeout(r, 200)); if (my !== webSeq) return; }
     if (!pop.gid && Basemap.rateUse.full()) return back('Googleの表示が今日の上限（300回）に達したため、地図を表示しています。');
     if (!pop.gid) return back('施設の情報が見つからないため、地図を表示しています。');
@@ -1397,9 +1399,10 @@
   $('webClose').onclick = closeWeb;
   const ws = $('wsplit'); let wx = 0;
   ws.onpointerdown = e => { e.preventDefault(); ws.setPointerCapture(e.pointerId); ws.classList.add('drag'); document.body.classList.add('resizing'); };
-  ws.onpointermove = e => { if (!ws.classList.contains('drag')) return; wx = window.innerWidth - e.clientX - 4; if (wx >= 150) { ui.web = Math.max(300, wx); layout(); } };
-  ws.onpointerup = ws.onpointercancel = e => { if (!ws.classList.contains('drag')) return; ws.classList.remove('drag'); document.body.classList.remove('resizing'); if (e.type === 'pointerup' && window.innerWidth - e.clientX < 150) closeWeb(); else refit(); keepUi(); };
-  ws.onkeydown = e => { const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d) { e.preventDefault(); ui.web = Math.max(300, ui.web + d); refit(); keepUi(); } };
+  ws.onpointermove = e => { if (!ws.classList.contains('drag')) return; wx = window.innerWidth - e.clientX - 4; if (wx >= 150) { webShut = false; ui.web = Math.max(300, wx); layout(); } };
+  const flipWeb = () => { webShut = !webShut; refit(); keepUi(); }; ws.ondblclick = flipWeb;
+  ws.onpointerup = ws.onpointercancel = e => { if (!ws.classList.contains('drag')) return; ws.classList.remove('drag'); document.body.classList.remove('resizing'); if (e.type === 'pointerup' && !webShut && window.innerWidth - e.clientX < 150) closeWeb(); else refit(); keepUi(); };
+  ws.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); flipWeb(); return; } const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d && !webShut) { e.preventDefault(); ui.web = Math.max(300, ui.web + d); refit(); keepUi(); } };
   // 上の行（アプリ名とタブ）も同じ操作で隠す
   const hs = $('hsplit'), flipHead = () => { ui.nohead = !ui.nohead; keepUi(); };
   let hy = 0, moved = false;

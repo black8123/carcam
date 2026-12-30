@@ -17,6 +17,7 @@ header nav button[aria-selected=true] { border-bottom-color: var(--moon); color:
 main { flex: 1; display: grid; grid-template-columns: var(--panel, 440px) 9px minmax(0, 1fr); min-height: 0; }
 main.closed { grid-template-columns: 14px minmax(0, 1fr); } main.closed #panel { display: none; }
 main.web { grid-template-columns: var(--panel, 440px) 9px minmax(0, 1fr) 9px var(--web, 480px); } main.web.closed { grid-template-columns: 14px minmax(0, 1fr) 9px var(--web, 480px); }
+main.webshut { grid-template-columns: var(--panel, 440px) 9px minmax(0, 1fr) 14px; } main.webshut.closed { grid-template-columns: 14px minmax(0, 1fr) 14px; } main.webshut #web { display: none; }
 #web { display: flex; flex-direction: column; min-width: 0; min-height: 0; } #web .phead { padding: 6px 12px; border-bottom: 1px solid var(--line); }
 #webBody { flex: 1; min-height: 0; position: relative; background: #fff; } #webBody iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 #webBody .note { padding: 24px 16px; margin: 0; } body.resizing iframe { pointer-events: none; }
@@ -177,7 +178,7 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { bord
 @media (max-width: 860px) {
   header { flex-direction: column; gap: 0; padding: 0 12px; } h1 { padding: 8px 0 0; font-size: 17px; } header nav button { padding: 0 10px; min-height: 44px; }
   .pstrip { --ph: 110px; } .pstrip img { min-width: 60px; }
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 38% minmax(0, 1fr); } #mapWrap { order: -1; } #split, #wsplit, #web { display: none; } main.web, main.web.closed { grid-template-columns: minmax(0, 1fr); } #ptabs { top: -14px; margin: -14px -14px 0; } #route { position: static; margin: 0 -14px 12px; padding: 14px 14px 2px; box-shadow: none; } #route { margin-top: -14px; } main.closed #panel { display: block; } main.closed { grid-template-columns: minmax(0, 1fr); } #panel { border: 0; padding: 14px 14px 40px; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 38% minmax(0, 1fr); } #mapWrap { order: -1; } #split, #wsplit, #web { display: none; } main.web, main.web.closed, main.webshut, main.webshut.closed { grid-template-columns: minmax(0, 1fr); } #ptabs { top: -14px; margin: -14px -14px 0; } #route { position: static; margin: 0 -14px 12px; padding: 14px 14px 2px; box-shadow: none; } #route { margin-top: -14px; } main.closed #panel { display: block; } main.closed { grid-template-columns: minmax(0, 1fr); } #panel { border: 0; padding: 14px 14px 40px; }
 }
 @media print {
   body { height: auto; display: block; } header, #ptabs, #updBar, #hsplit, #mapWrap, #split, #wsplit, #web, #route, #findPart, #planForm, .sights, .alts, .actions, .leaflet-container { display: none !important; }
