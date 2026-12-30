@@ -487,7 +487,7 @@
   const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${STAYS.map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
   $('destList').addEventListener('change', e => { const i = e.target.dataset.stay; if (i != null) setStay(+i, e.target.value); });
   ['nights', 'round'].forEach(k => $(k).addEventListener('change', () => { drawDests(); stale(); }));
-  const drawMore = () => { $('moreSet').disabled = !$('useMore').checked; };
+  const drawMore = () => { $('moreSet').hidden = $('moreSet').disabled = !$('useMore').checked; }; // オンの間だけ条件を開く（本人の希望）
   $('useMore').addEventListener('change', () => { drawMore(); drawDests(); stale(); });
   $('stay').addEventListener('change', () => { drawDests(); if (!retime()) stale(); });
   function setStay(i, v) {
@@ -596,7 +596,7 @@
       ${vias.length ? '<h4 class="hvia">追加した経由地</h4><ul>' : ''}${vias.map(d => row(d.name, '経由地に追加済み', `data-lat="${d.lat}" data-lon="${d.lon}"${d.fest ? ` data-f="${esc(d.fest.id)}"` : ''}`, true)).join('')}${vias.length ? '</ul>' : ''}${evs}<select id="sightGroup" aria-label="名所の種類"><option value="">すべての種類</option>${Object.keys(GROUPS).map(g => `<option ${g === sightGroup ? 'selected' : ''}>${g}</option>`).join('')}</select>
       ${close.map(({ d, all, list }, i) => `<h4 class="haround">${esc(d.name)}の周辺</h4>${list.length ? `<ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・約${c.d < 1 ? '1km以内' : Math.round(c.d) + 'km'}`, `data-s="${c.spot.i}"`, false)).join('')}</ul>` : `<p class="note">${AROUND}km以内に候補がありません。</p>`}${all > list.length ? `<button type="button" class="more" data-act="moreAround" data-n="${i}">さらに表示（あと${all - list.length}か所）</button>` : ''}`).join('')}
       <h4 class="hway">途中</h4><ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・ルートから約${c.off < 1 ? '1km以内' : Math.round(c.off) + 'km'}`, `data-s="${c.spot.i}"`, false)).join('')}</ul>
-      ${list.length ? '' : '<p class="note">ルートの近くに候補がありません。「こだわり条件」の「寄り道の範囲」を広げると増えます。</p>'}${all > list.length ? '<button type="button" class="more" data-act="moreSights">さらに表示</button>' : ''}</details>`;
+      ${list.length ? '' : '<p class="note">ルートの近くに候補がありません。「こだわり条件を適用する」をオンにして「寄り道の範囲」を広げると増えます。</p>'}${all > list.length ? '<button type="button" class="more" data-act="moreSights">さらに表示</button>' : ''}</details>`;
     box.querySelector('details').ontoggle = e => { sightOpen = e.target.open; }; $('sightGroup').onchange = e => { sightGroup = e.target.value; sightMax = 6; aroundMax.clear(); drawSights(); };
     [...new Map([...list, ...close.flatMap(o => o.list), ...spares.flatMap(o => o.list)].map(c => [c.spot.i, c])).values()].forEach(c => L.marker([c.spot.lat, c.spot.lon], { title: '名所: ' + c.spot.name, zIndexOffset: 500, icon: L.divIcon({ className: '', html: `<div class="star${store.favs.includes(places[c.spot.i].id) ? ' fav' : ''}">★</div>`, iconSize: [26, 26] }) }).on('click', () => { if (!fillArmed(c.spot)) openSight(c.spot); }).addTo(sightLayer));
     festMarks(festAll.slice(0, festMax).map(o => o.e), sightLayer);

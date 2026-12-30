@@ -200,7 +200,7 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 .star.fav, .favfest .fest { border-color: #ffc21a; box-shadow: 0 0 0 2px #ffc21a, 0 0 0 3.5px #5c4300; }
 .sw { display: flex; justify-content: space-between; margin-top: 6px; } .sw span { display: inline-flex; align-items: center; gap: 7px; }
 .sw input { appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: #9daca5; cursor: pointer; transition: background .2s; } .sw input::after { content: ""; display: block; width: 18px; height: 18px; margin: 2px; border-radius: 50%; background: #fff; transition: transform .2s; }
-.usemore { align-items: center; margin: 4px 0; font-weight: 700; font-size: 14px; cursor: pointer; } #moreSet { margin: 0; min-width: 0; } #moreSet:disabled { opacity: .45; }
+.usemore { align-items: center; margin: 4px 0; font-weight: 700; font-size: 14px; cursor: pointer; } #moreSet { margin: 8px 0 0; min-width: 0; }
 .sw input:checked { background: var(--rv); } .sw input:checked::after { transform: translateX(18px); }
 @media (prefers-reduced-motion: reduce) { .sw input, .sw input::after { transition: none; } }
 .ask { color: var(--warn); font-weight: 700; } .over button { display: block; margin-top: 8px; } #planMsg button { display: block; margin-top: 8px; }

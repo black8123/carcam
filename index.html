@@ -59,8 +59,7 @@
           <p class="note" id="kindNote" role="status"></p>
         </fieldset>
         <label class="sw usemore"><span>こだわり条件を適用する</span><input type="checkbox" role="switch" id="useMore" checked></label>
-        <details>
-          <summary>こだわり条件</summary><fieldset id="moreSet">
+        <fieldset id="moreSet">
           <div class="row">
             <div class="field"><label for="maxH">1日の運転の上限</label><select id="maxH"><option value="3">3時間</option><option value="4">4時間</option><option value="5" selected>5時間</option><option value="6">6時間</option><option value="8">8時間</option></select></div>
             <div class="field"><label for="stay">目的地での滞在</label><select id="stay"><option value="60">1時間</option><option value="120" selected>2時間</option><option value="180">3時間</option><option value="300">5時間</option></select></div>
@@ -68,7 +67,7 @@
           </div>
           <label class="check"><input type="checkbox" id="onsen" checked> 近くに温泉・銭湯がある場所を優先</label>
             <label class="check"><input type="checkbox" id="noToll">有料道路を使わない</label>
-        </fieldset></details>
+        </fieldset>
       </form>
       <div id="planOut"></div>
       </div>
