@@ -1046,8 +1046,6 @@
   $('more').onclick = () => { limit += NEXT; drawFind(false); };
   evBox.addEventListener('change', drawEv);
   // 収録していない充電器もあるので、いま見ている所をGoogleマップでも探せるようにする
-  $('evFind').addEventListener('click', () => { const c = map.getCenter(), z = Math.max(11, Math.min(16, Math.round(map.getZoom()))), q = encodeURIComponent('EV充電スタンド'), a = $('evFind'), at = c.lat.toFixed(3) + ',' + c.lng.toFixed(3); a.href = `https://www.google.com/maps/search/${q}/@${at},${z}z`; }, true); // 埋め込み用の地図には検索結果が出ないので、別に開く
-  $('evTab').textContent = `（別の${window.PHONE ? '画面' : 'ウィンドウ'}）`;
   map.on('moveend', () => { if (current === 'plan' && $('near').value === 'map') drawFind(false); });
 
   /* ---- 月に一度の更新（tools/monthly.py が data/update.js に結果を書く） ---- */
