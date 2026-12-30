@@ -83,11 +83,7 @@
       </div>
       <label class="favbtn"><input type="checkbox" id="favOnly">★ お気に入りの一覧（<span id="favN">0</span>件）</label>
       </div>
-      <div id="findKinds"></div>
-      <div class="checks">
-        <label class="check"><input type="checkbox" id="showEv"> 充電器を地図に表示</label>
-      </div>
-      <p class="note"><span id="evNote" hidden>塗りつぶしは急速、白抜きは普通か種類が未登録の充電器です。全部は載っていません。出典: OpenStreetMap、<a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>（CC BY 4.0）、国土数値情報（道の駅データ）を加工、各店の公式ページ<br></span><a id="evFind" href="https://www.google.com/maps/search/EV%E5%85%85%E9%9B%BB%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%89" target="_blank" rel="noopener">地図の場所の充電器をGoogleマップで探す</a><small id="evTab"></small></p>
+      <div id="findKinds"><fieldset class="fgroup gev" id="evBox"><legend>充電器</legend><div class="checks"><label class="check"><input type="checkbox" id="showEv" value="charger">充電器を地図に表示</label></div><p class="note"><span id="evNote" hidden>塗りつぶしは急速、白抜きは普通か種類が未登録の充電器です。全部は載っていません。出典: OpenStreetMap、<a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>（CC BY 4.0）、国土数値情報（道の駅データ）を加工、各店の公式ページ<br></span><a id="evFind" href="https://www.google.com/maps/search/EV%E5%85%85%E9%9B%BB%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%89" target="_blank" rel="noopener">地図の場所の充電器をGoogleマップで探す</a><small id="evTab"></small></p></fieldset></div>
       <p class="note" id="rvNote">RVパークの規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認し、気に入った場所は追加してください。</p>
       <button type="button" id="addSpot">自分のスポットを追加</button>
       <p class="count" id="count" role="status"></p>
