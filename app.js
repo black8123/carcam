@@ -884,17 +884,25 @@
   const bathShut = new Set(), spareShut = new Set(); // 入浴場所の候補と、時間に余裕のある日の候補をたたんだ日
   $('planOut').addEventListener('toggle', e => { const x = e.target, how = x.open ? 'delete' : 'add'; if (!x.isConnected) return; if (x.matches('.baths')) bathShut[how](+x.dataset.d); if (x.matches('.spare')) spareShut[how](+x.dataset.d); if (x.matches('.nearby')) nearShut[how](x.dataset.k); }, true);
   const folded = new Set(); // 折りたたんだ日。宿を変えても保ち、新しい旅程では全部開く
+  // 日帰りの復路の始まり。最後の目的地（途中の経由地と入浴は除く）を出てからを復路とみる。leg: 何番目の区間からか、t: そこまでの運転時間
+  const BACKC = DAYC[1];
+  function turnOf(d) {
+    if (plan.days.length > 1 || d.last.role !== 'goal') return null;
+    const on = f => { for (let i = d.stops.length - 1; i >= 0; i--) if (d.stops[i].role === 'dest' && f(d.stops[i])) return i; return -1; };
+    let i = on(s => !s.via && !s.bath); if (i < 0) i = on(() => true); if (i < 0) return null;
+    return { leg: i + 1, t: d.legs.slice(0, i + 1).reduce((a, l) => a + l.min, 0) };
+  }
   function dayHtml(d) {
     const c = DAYC[d.index % DAYC.length], n = d.night, night = d.off + d.ship; // 宿に泊まる日
     // 乗換案内のように、場所を1本の縦線でつなぐ。場所の行（着く時刻と出る時刻）の間に、走る時間・距離・高速道路の行をはさむ
     const segKm = t => { let k = 0, s = 0; for (const l of d.legs) { if (t < s + l.min - .01) { const p = l.pts.filter(p => p.t <= t - s).pop(); return k + (p ? p.d : 0); } s += l.min; k += l.km; } return k; };
-    let h = '', at = 0, tolls = [], row = null;
-    const flush = goes => { if (!row) return; const { from, to, came, cls, mark, html, sub, plain } = row; row = null;
+    let h = '', at = 0, tolls = [], row = null, way = ''; const turn = turnOf(d), dcOf = back => back ? ` style="--dc:${BACKC}"` : '';
+    const flush = goes => { if (!row) return; const { from, to, came, cls, mark, html, sub, plain, back } = row; row = null;
       const time = plain ? plain : to == null ? clock(from) + (came ? '着' : '') : `${clock(from)}${came ? '着' : goes ? '〜' : ''}<br>${goes ? '' : '〜'}${clock(to)}${goes ? '発' : ''}`;
-      h += `<li class="stop"><time>${time}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}</div></li>`; };
-    const drive = t => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(true); at = t;
-      h += `<li class="go"><span class="circ">${dur(Math.max(5, m)).replace('時間', '時間<br>')}</span><span class="ln"></span><div><p>車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
-    const stop = (t, r) => { const came = drive(t); flush(false); row = { ...r, came }; };
+      h += `<li class="stop"${dcOf(back)}><time>${time}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}</div></li>`; };
+    const drive = t => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(true); const back = !!turn && at > turn.t - .5, name = turn ? back ? '復路' : '往路' : '', tag = name && name !== way ? `<span class="leg">${name}</span> ` : ''; way = name; at = t;
+      h += `<li class="go"${dcOf(back)}><span class="circ">${dur(Math.max(5, m)).replace('時間', '時間<br>')}</span><span class="ln"></span><div><p>${tag}車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
+    const stop = (t, r) => { const came = drive(t); flush(false); row = { ...r, came, back: !!turn && t > turn.t + .5 }; };
     row = { from: plan.req.departMin, plain: clock(plan.req.departMin), cls: '', mark: '発', html: goBtn(d, 'from', esc(d.from.name)), sub: '' };
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { plain: `${clock(e.clock)}<br>〜${clock(e.clock + e.stay)}` };
@@ -931,13 +939,24 @@
       ${p.chosen.length && !p.dayOk ? '' : `<div class="actions">${p.chosen.length ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '<button data-act="nights" data-n="1">1泊2日にする</button>'}</div>`}${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
     drawSave(); drawPlan(fit);
   }
+  // 復路のうち、往路と同じ道（約60m以内）を通る所を分ける。同じ道は往路の線の上に破線で重ね、両方の色が見えるようにする
+  function splitBack(out, back) {
+    const C = .0006, key = (a, b) => a + ',' + b, cells = new Set(), fine = (l, step) => l.flatMap((p, i) => { if (!i) return [p]; const q = l[i - 1], n = Math.min(4000, Math.ceil(P.km(q[0], q[1], p[0], p[1]) / step)) || 1; return Array.from({ length: n }, (_, k) => [q[0] + (p[0] - q[0]) * (k + 1) / n, q[1] + (p[1] - q[1]) * (k + 1) / n]); });
+    fine(out, .04).forEach(p => { const a = Math.floor(p[0] / C), b = Math.floor(p[1] / C); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) cells.add(key(a + i, b + j)); });
+    const runs = []; fine(back, .1).forEach(p => { const same = cells.has(key(Math.floor(p[0] / C), Math.floor(p[1] / C))), r = runs[runs.length - 1]; if (r && r.same === same) r.l.push(p); else runs.push({ same, l: r ? [r.l[r.l.length - 1], p] : [p] }); });
+    // 交差点などの短い切れ目は、前の続きとみる
+    const long = r => r.l.length > 6, res = []; runs.forEach((r, i) => { const e = res[res.length - 1]; if (e && (e.same === r.same || (!long(r) && i < runs.length))) e.l.push(...r.l.slice(1)); else res.push({ same: r.same, l: r.l.slice() }); });
+    return res;
+  }
   function drawPlan(fit) {
     planLayer.clearLayers(); map.closePopup(); drawSights();
     const all = L.latLngBounds([]), pin = (p, txt, c, flag, title) => L.marker([p.lat, p.lon], { title, zIndexOffset: txt[0] === '泊' ? 1000 : 0, icon: L.divIcon({ className: '', html: `<div class="daylabel ${flag ? 'flag' : ''}" style="--dc:${c};width:28px;height:28px">${txt}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(planLayer);
     const place = (m, p) => m.on('click', () => { if (!fillArmed(p)) openPlace(p); });
     plan.days.forEach(d => {
-      const c = DAYC[d.index % DAYC.length], line = d.legs.flatMap(l => l.path || l.pts.map(p => [p.lat, p.lon]));
-      L.polyline(line, { color: '#fff', weight: 8, opacity: .9, interactive: false }).addTo(planLayer); L.polyline(line, { color: c, weight: 4.5, interactive: false }).addTo(planLayer);
+      const c = DAYC[d.index % DAYC.length], lineOf = legs => legs.flatMap(l => l.path || l.pts.map(p => [p.lat, p.lon])), line = lineOf(d.legs), turn = turnOf(d), out = turn ? lineOf(d.legs.slice(0, turn.leg)) : line;
+      const back = turn ? splitBack(out, lineOf(d.legs.slice(turn.leg))) : [], draw = (l, o) => L.polyline(l, { interactive: false, ...o }).addTo(planLayer), edge = { color: '#fff', weight: 8, opacity: .9 };
+      draw(out, edge); back.forEach(r => { if (!r.same) draw(r.l, edge); });
+      draw(out, { color: c, weight: 4.5 }); back.forEach(r => draw(r.l, { color: BACKC, weight: 4.5, ...(r.same ? { dashArray: '12 12', lineCap: 'butt' } : {}) }));
       line.forEach(p => all.extend(p));
     });
     plan.days.forEach(d => {
