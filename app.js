@@ -183,7 +183,7 @@
   const gbox = (p, q) => googleOn && q ? `<div class="grate" data-q="${esc(q)}" data-lat="${p.lat}" data-lon="${p.lon}"></div>` : '';
   const popMax = () => Math.max(200, map.getSize().y - 130);
   // 開くときの移動の途中で呼ぶと、Leafletは移動を止めて何もしない。印を消してから位置を直す
-  const popW = () => { const x = map.getSize().x, w = Math.max(220, Math.min(googleOn ? 420 : 320, x - 60)); return { maxWidth: w, minWidth: Math.min(w, googleOn ? 420 : 250) }; };
+  const popW = () => { const x = map.getSize().x, w = Math.max(220, Math.min(googleOn ? 420 : 320, x - 60)); return { maxWidth: w, minWidth: Math.min(w, googleOn ? 420 : 294) }; };
   const settle = pop => { Object.assign(pop.options, popW()); pop.options.maxHeight = popMax(); pop._updateLayout(); pop._updatePosition(); pop._autopanning = false; pop._adjustPan(); };
   function popup(at, html, place) {
     showPhotos(place); // 地図の高さが変わるので、吹き出しより先に出す
@@ -282,8 +282,8 @@
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
       ${gbox(s, s.name)}
-      <div class="actions"><button data-act="fav" data-id="${esc(s.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り済み' : '☆ お気に入り'}</button>
-      <button data-act="dest" data-id="${esc(s.id)}">目的地に追加</button><button data-act="start" data-id="${esc(s.id)}">出発地にする</button>
+      <div class="actions"><button data-act="dest" data-id="${esc(s.id)}">目的地に追加</button><button data-act="start" data-id="${esc(s.id)}">出発地にする</button>
+      <button data-act="fav" data-id="${esc(s.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>
       ${plan && s.kind !== 'sapa' && s.kind !== 'subaru' && !isSee(s.kind) ? plan.days.filter(d => d.night && !d.night.fixed).map(d => `<button data-act="swap" data-night="${d.last.night}" data-id="${esc(s.id)}">${d.index + 1}泊目にする</button>`).join('') : ''}
       ${s.custom ? `<button data-act="del" data-id="${esc(s.id)}">削除</button>` : ''}</div>`;
   }
@@ -660,7 +660,7 @@
   }
   function openSight(s) {
     const id = places[s.i].id, fav = store.favs.includes(id), act = (a, t) => `<button data-act="${a}" data-id="${esc(id)}">${t}</button>`;
-    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p>${kindDot(places[s.i].kind)} ${kindText(places[s.i])}${s.pref ? '・' + esc(s.pref) : ''}・${away(s)}</p>${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り済み' : '☆ お気に入り'}</button>${act('dest', '目的地に追加')}${act('start', '出発地にする')}</div>`, { ...s, famous: true });
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p>${kindDot(places[s.i].kind)} ${kindText(places[s.i])}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true });
   }
   // 経由地を足す・外す。足すときは、いちばん遠回りにならない順番に入れる
   // day を渡すと、その日のうちに寄る順番で入れる（at は目的地の並びの位置）
@@ -791,7 +791,7 @@
     const fav = store.favs.includes('e:' + e.id), on = plan && dests.some(d => d.via && d.fest && d.fest.id === e.id), days = plan && !on ? plan.days.filter(d => e.dates.includes(isoDay(plan.req.date, d.off))) : [], host = (() => { try { return new URL(e.url).hostname; } catch (x) { return ''; } })(), inside = VENUES.frame.includes(host) && !mixed(e.url), at = { name: e.place || e.name, pref: e.area, lat: e.lat, lon: e.lon };
     popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3><p><i class="dot festdot"></i> 週末のイベント・${esc(e.tag)}</p><p><b>${festDates(e)}</b>${e.time ? '　' + esc(e.time) : ''}</p><p>${esc(e.place)}${e.area ? `（${esc(e.area)}）` : ''}${start ? '・' + away(e) : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.rough ? '<p class="ask">地図の場所はおおよそです。会場は紹介ページで確認してください。</p>' : ''}
       ${e.url ? `<p><a href="${esc(e.url)}" ${inside ? `data-web="${esc(e.name)}" ` : ''}target="_blank" rel="noopener">イベントの紹介ページ</a></p>` : ''}${gLink(at)}<p class="meta">日時は変わることがあります。行く前に紹介ページで確認してください。</p>
-      ${plan && !on && !days.length ? '<p class="meta">いまの旅程の日には開かれません。</p>' : ''}<div class="actions">${on ? `<button class="primary" data-act="via" data-f="${esc(e.id)}">経由地から外す</button>` : days.map(d => `<button class="primary" data-act="festAdd" data-f="${esc(e.id)}" data-d="${d.index}">${plan.days.length > 1 ? d.off + 1 + '日目の' : ''}経由地に追加</button>`).join('')}<button data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button><button data-act="fav" data-id="${esc('e:' + e.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り済み' : '☆ お気に入り'}</button></div>`, e.rough ? null : { ...at, famous: true });
+      ${plan && !on && !days.length ? '<p class="meta">いまの旅程の日には開かれません。</p>' : ''}<div class="actions"><button data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button><button data-act="fav" data-id="${esc('e:' + e.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${on ? `<button class="primary" data-act="via" data-f="${esc(e.id)}">経由地から外す</button>` : days.map(d => `<button class="primary" data-act="festAdd" data-f="${esc(e.id)}" data-d="${d.index}">${plan.days.length > 1 ? d.off + 1 + '日目の' : ''}経由地に追加</button>`).join('')}</div>`, e.rough ? null : { ...at, famous: true });
   }
   // 旅程の行に出す、開催日と時間の注意
   function festNote(e, d) {
@@ -1305,7 +1305,7 @@
     if (a === 'bathPick') pickBath(+b.dataset.d, b.dataset.la ? { name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo } : null);
     if (a === 'geo' && geo[+b.dataset.g]) openGeo(geo[+b.dataset.g]);
     if ((a === 'geoDest' || a === 'geoStart') && openPop && openPop.geo) { const { name, lat, lon } = openPop.geo; (a === 'geoDest' ? addDest : setStart)({ name, lat, lon }); map.closePopup(); toPlan(); }
-    if (a === 'fav') { const i = store.favs.indexOf(b.dataset.id); i < 0 ? store.favs.push(b.dataset.id) : store.favs.splice(i, 1); save(); drawSpots(shownSpots); if (festShown.length) drawFests(festShown); if (plan) drawSights(); if (current === 'plan') drawFind($('favOnly').checked); b.setAttribute('aria-pressed', String(i < 0)); b.textContent = i < 0 ? '★ お気に入り済み' : '☆ お気に入り'; }
+    if (a === 'fav') { const i = store.favs.indexOf(b.dataset.id); i < 0 ? store.favs.push(b.dataset.id) : store.favs.splice(i, 1); save(); drawSpots(shownSpots); if (festShown.length) drawFests(festShown); if (plan) drawSights(); if (current === 'plan') drawFind($('favOnly').checked); b.setAttribute('aria-pressed', String(i < 0)); b.textContent = i < 0 ? '★ お気に入り' : '☆ お気に入り'; }
     if (a === 'dest' && s) { addDest(s); map.closePopup(); toPlan(); }
     if ((a === 'start' && s) || a === 'ptStart') { setStart(s || pt); map.closePopup(); toPlan(); }
     if (a === 'via' && plan && current !== 'plan') tab('plan');
