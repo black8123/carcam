@@ -129,9 +129,10 @@
   const listText = s => isSee(s.kind) ? kindText(s) : kindText(s).slice((s.sub || KINDS[s.kind].n).length).replace(/^・/, '');
   const kindText = s => (s.sub || KINDS[s.kind].n) + (s.wh && s.sub !== '世界遺産' ? '・世界遺産' : '') + (s.cap ? '・' + s.cap : '') + (s.open && s.open.length && !/月|夏/.test(s.cap) ? '・' + openText(s.open) : '');
   // 種類のチェック欄。RVパークは規模もコンビニも1つの枠にまとめる
-  const ALLBTN = '<button type="button" class="link" data-all="1">すべて選ぶ</button><button type="button" class="link" data-all="">すべて外す</button>';
+  // 帯の右端の「すべて」。押すと全部選び、全部選んであるときは全部外す
+  const ALLBTN = '<button type="button" class="fall" data-all>すべて</button>', allOf = fs => [...fs.querySelectorAll('input[type=checkbox]:not([value=evdl])')], allOn = fs => { const l = allOf(fs); return l.length > 0 && l.every(x => x.checked); };
   // 押したボタンのある枠の中だけを、まとめて選ぶ・外す
-  const pickAll = e => { const b = e.target.closest('[data-all]'); if (b) b.closest('.kgroup, fieldset').querySelectorAll('input:not([value=evdl])').forEach(x => { x.checked = !!b.dataset.all; }); return !!b; };
+  const pickAll = e => { const b = e.target.closest('[data-all]'); if (b) { const fs = b.closest('fieldset'), on = !allOn(fs); allOf(fs).forEach(x => { x.checked = on; }); } return !!b; };
   // 最初は何も選んでいない。on は、描き直しても残す選択
   const kindChecks = (l, on) => {
     const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDS[k].s || KINDS[k].n}</label>`;
@@ -454,7 +455,7 @@
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
-  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = `<p class="kall planall">${ALLBTN}</p>` + kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'other', 'hotel', 'subaru', 'parking'], on); }; // ここのボタンは、泊まる場所の全部に効く
+  const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'other', 'hotel', 'subaru', 'parking'], on); };
   drawKinds();
   // SA・PA（仮眠だけ）とスバルのお店は、地図と一覧に出すだけで、宿の候補（planKinds）には入れない
   const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa' && k !== 'subaru')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
@@ -464,7 +465,7 @@
     $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を作成」を押してください。' : '';
     drawFind(true);
   }
-  $('kindChecks').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
+  $('stayBox').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
   $('kindChecks').onchange = () => refind();
   const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
   const drawStart = () => { $('startInput').value = start ? start.name : ''; $('startReset').hidden = !home || samePt(start, home); drawPicks(); };
@@ -984,7 +985,7 @@
   $('pref').innerHTML = '<option value="">全国</option>' + order.filter(p => prefs.includes(p)).map(p => `<option>${p}</option>`).join('');
   // 充電器の欄は index.html にあるものを、描き直すたびに観光名所の後ろへ戻す
   const evBox = $('evBox'), findBox = $('findBox'), listBox = $('listBox'), favBox = $('favBox'), drawEv = () => { evCount(); const on = EVS.concat('evac').some(k => evIn(k).checked); on ? evLayer.addTo(map) : evLayer.remove(); drawEvMarks(); $('evNote').hidden = !on; };
-  const drawFindKinds = () => { const on = checkedIn('findKinds'); evBox.remove(); $('findKinds').innerHTML = festKinds(on) + `<fieldset class="fgroup gsee"><legend>観光名所</legend><p>${ALLBTN}</p><div class="checks">${kindChecks(SEES, on)}</div></fieldset>`; $('findKinds').append(evBox); addFolds(); };
+  const drawFindKinds = () => { const on = checkedIn('findKinds'); evBox.remove(); $('findKinds').innerHTML = festKinds(on) + `<fieldset class="fgroup gsee"><legend>観光名所</legend><div class="checks">${kindChecks(SEES, on)}</div></fieldset>`; $('findKinds').append(evBox); addFolds(); };
   // 種類の欄は、見出しを押すとたためる。たたんでいる間は、選んだものを見出しの横に出す。最初は泊まる場所だけを開く
   const FOLD = 'carcam.fold2'; let shutSets = ['充電器', '観光名所', '週末のイベント']; try { const l = JSON.parse(localStorage.getItem(FOLD)); if (Array.isArray(l)) shutSets = l; } catch (e) { /* 最初の状態で始める */ }
   const foldSets = () => [...document.querySelectorAll('#panel .fgroup')];
@@ -996,9 +997,9 @@
     const l = fs === evBox ? [evBox.querySelector('.rvtop span').textContent, evIn('evac').checked && '普通充電'].filter(x => x && x !== '出さない') : [...new Set([...fs.querySelectorAll('input:checked')].filter(x => !x.value.startsWith('ed') || !fs.querySelector('[value^=et]:checked')).map(x => isRv(x.value) ? 'RVパーク' : x.closest('label').textContent.trim().replace(/（.*/, '')))];
     return l.length > 3 ? `${l.slice(0, 2).join('・')} など${l.length}種類` : l.join('・') || '未選択';
   };
-  const drawFold = fs => { const b = fs.querySelector('.fold'), shut = fs === favBox ? !$('favOnly').checked : shutSets.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); const t = shut || fs === favBox || fs === listBox ? pickedText(fs) : '', fest = fs.matches('.gfest'); b.querySelector('span').textContent = fest && t === '未選択' ? '' : t; if (fest) b.querySelector('small').textContent = festInfo && festInfo.at ? `最終更新日：${+festInfo.at.slice(5, 7)}/${+festInfo.at.slice(8, 10)}` : ''; }; // イベントの帯には、情報の更新日をいつも出す
+  const drawFold = fs => { const a = fs.querySelector('.fall'); if (a) { const on = allOn(fs); a.hidden = !allOf(fs).length; a.setAttribute('aria-pressed', String(on)); a.title = on ? 'すべて外す' : 'すべて選ぶ'; a.setAttribute('aria-label', fs.querySelector('.fold').dataset.fold + 'を' + a.title); } const b = fs.querySelector('.fold'), shut = fs === favBox ? !$('favOnly').checked : shutSets.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); const t = shut || fs === favBox || fs === listBox ? pickedText(fs) : '', fest = fs.matches('.gfest'); b.querySelector('span').textContent = fest ? (t && t !== '未選択' ? '選択中' : '') : t; if (fest) b.querySelector('small').textContent = festInfo && festInfo.at ? `最終更新日：${+festInfo.at.slice(5, 7)}/${+festInfo.at.slice(8, 10)}` : ''; }; // イベントの帯には、情報の更新日をいつも出す
   const setFold = (fs, shut) => { const k = fs.querySelector('.fold').dataset.fold; shutSets = shutSets.filter(x => x !== k); if (shut) shutSets.push(k); drawFold(fs); try { localStorage.setItem(FOLD, JSON.stringify(shutSets)); } catch (e) { /* 次回は最初の状態になるだけ */ } };
-  function addFolds() { foldSets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i><b>${n}</b><span></span>${fs.matches('.gfest') ? '<small></small>' : ''}</button>`; } drawFold(fs); }); }
+  function addFolds() { foldSets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i><b>${n}</b><span></span>${fs.matches('.gfest') ? '<small></small>' : ''}</button>${fs.matches('.gstay, .gsee, .gfest') ? ALLBTN : ''}`; } drawFold(fs); }); }
   $('panel').addEventListener('click', e => { const b = e.target.closest('.fold'); if (!b) return; const fs = b.closest('fieldset'); if (fs === favBox) { $('favOnly').checked = !$('favOnly').checked; $('favOnly').onchange(); } else holdFold(fs, b); });
   // たたむと下が短くなって画面が動くので、押した帯がその場に留まるだけの余白を下に足す。余白は、上へ動かした分だけ減らす
   const roomBox = $('findPart'), room = () => parseFloat(roomBox.style.paddingBottom) || 0;
@@ -1020,14 +1021,14 @@
   const tabFirst = () => { const t = $('festTabs'); if (t && t.clientWidth && !t.seen) { t.seen = true; tabSeen(); } else tabEdge(); }; // 寄せるのは最初に見えたときだけ。手で動かした位置は変えない
   const drawFestTabs = () => document.querySelectorAll('#festTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fp === festPref))) || tabSeen();
   // 何も選んでいないときと、選んだ県に情報がないときの案内
-  const festHint = () => { const h = $('festHint'); if (!h) return; const now = iso(new Date()), t = festPref && !fests.some(e => e.pref === festPref && e.dates.some(d => d >= now)) ? `${festPref}のイベントの情報は、まだありません。` : $('findKinds').querySelector('[value^=ed]:checked, [value^=et]:checked') ? '' : '県のタブか日付を押すと、地図と一覧に出ます。'; h.textContent = t; h.hidden = !t; tabFirst(); };
+  const festHint = () => { const h = $('festHint'); if (!h) return; const now = iso(new Date()), t = festPref && !fests.some(e => e.pref === festPref && e.dates.some(d => d >= now)) ? `${festPref}のイベントの情報は、まだありません。` : ''; h.textContent = t; h.hidden = !t; tabFirst(); };
   // イベントは日付と種類で選ぶ。片方だけ選んだときは、もう片方はすべてとみなす
   function festKinds(on) {
     const now = iso(new Date()), days = [...new Set(fests.flatMap(e => e.dates))].filter(d => d >= now).sort(), n = {}; fests.forEach(e => { n[e.tag] = (n[e.tag] || 0) + 1; });
     const next = fests.filter(e => e.dates.some(d => d >= now)), ps = [...new Set(FESTPREFS.concat(next.map(e => e.pref)))]; if (fests.length && !ps.includes(festPref)) festPref = '';
     const tab = (p, t) => `<button type="button" data-fp="${esc(p)}" aria-pressed="${p === festPref}">${esc(t)}<small>${next.filter(e => !p || e.pref === p).length}</small></button>`;
     const one = (v, t, c = '', pic = '') => `<label class="pick ${c}" style="--c:var(--fest)"><input type="checkbox" value="${esc(v)}" ${on.includes(v) ? 'checked' : ''}>${pic}${esc(t)}</label>`, week = d => /（土）/.test(mdw(d)) ? 'sat' : /（日）/.test(mdw(d)) ? 'sun' : '', pic = t => `<svg class="tagpic" viewBox="0 0 24 24" aria-hidden="true">${TAGPIC[t] || TAGPIC.その他}</svg>`;
-    return `<fieldset class="fgroup gfest"><legend>週末のイベント</legend>${days.length ? `<div id="festTabs" role="group" aria-label="イベントの県">${tab('', 'すべて') + ps.map(p => tab(p, p.replace(/[都府県]$/, ''))).join('')}</div><p class="note" id="festHint" role="status" hidden></p><p>${ALLBTN}</p><p class="note">日付</p><div class="checks days">${days.map(d => one('ed' + d, mdw(d), week(d))).join('')}</div><p class="note">種類</p><div class="checks">${Object.keys(n).sort((a, b) => n[b] - n[a]).map(t => one('et' + t, t, '', pic(t))).join('')}</div>` : '<p class="note">これから開かれるイベントの情報がありません。通信できる所で開き直してください。</p>'}</fieldset>`;
+    return `<fieldset class="fgroup gfest"><legend>週末のイベント</legend>${days.length ? `<div id="festTabs" role="group" aria-label="イベントの県">${tab('', 'すべて') + ps.map(p => tab(p, p.replace(/[都府県]$/, ''))).join('')}</div><p class="note" id="festHint" role="status" hidden></p><p class="note">日付</p><div class="checks days">${days.map(d => one('ed' + d, mdw(d), week(d))).join('')}</div><p class="note">種類</p><div class="checks">${Object.keys(n).sort((a, b) => n[b] - n[a]).map(t => one('et' + t, t, '', pic(t))).join('')}</div>` : '<p class="note">これから開かれるイベントの情報がありません。通信できる所で開き直してください。</p>'}</fieldset>`;
   }
   function festFound(ws, pf) {
     const v = [...$('findKinds').querySelectorAll('[value^=ed]:checked, [value^=et]:checked')].map(x => x.value), ds = v.filter(x => x[1] === 'd').map(x => x.slice(2)), ts = v.filter(x => x[1] === 't').map(x => x.slice(2)), now = iso(new Date());
@@ -1072,7 +1073,7 @@
   const drawFavN = () => drawFold(favBox);
   // 名前の検索、お気に入り、種類の選択は、あとから使った方を地図と一覧に出す
   const leaveFind = e => { if (e.target.closest('#evBox') || (e.type === 'click' && !e.target.closest('[data-all], [data-fp]'))) return; $('q').value = ''; geo = []; geoSeq++; $('favOnly').checked = false; };
-  ['kindChecks', 'findKinds'].forEach(i => ['change', 'click'].forEach(t => $(i).addEventListener(t, leaveFind, true)));
+  ['stayBox', 'findKinds'].forEach(i => ['change', 'click'].forEach(t => $(i).addEventListener(t, leaveFind, true)));
   // 並び順の「旅程のルート沿い」は旅程があるときだけ出し、旅程ができたら選んでおく。都道府県とは、あとから選んだ方を使う
   function syncNear() {
     const n = $('near'), o = n.querySelector('[value=route]');
