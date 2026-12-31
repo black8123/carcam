@@ -135,11 +135,14 @@
   // 押したボタンのある枠の中だけを、まとめて選ぶ・外す
   const pickAll = e => { const b = e.target.closest('[data-all]'); if (b) { const fs = b.closest('fieldset'), on = !allOn(fs); allOf(fs).forEach(x => { x.checked = on; }); } return !!b; };
   // 最初は何も選んでいない。on は、描き直しても残す選択
+  // 線の絵。帯の頭、吹き出しのボタン、泊まる場所の種類に付ける
+  const line = d => `<svg class="lead" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const KINDPIC = { rv: '<path d="M5 17H3V6h11l4 5.5h3V17h-2M9.5 17H15M3 11.5h15"/><circle cx="7.2" cy="17.5" r="2.2"/><circle cx="17" cy="17.5" r="2.2"/>', conv: '<path d="M4.5 10v10h15V10M3 10l2-6h14l2 6zM9.5 20v-6h5v6"/>', auto: '<path d="M4 17v-5l2.5-6h11L20 12v5zM4 12h16M7 17v2.5M17 17v2.5M7.5 14.5h.01M16.5 14.5h.01"/>', camp: '<path d="M10.5 3L21 20H3L13.5 3M12 12l-4.5 8M12 12l4.5 8"/>', michi: '<path d="M8 4L4 20M16 4l4 16M12 4v3M12 10.5v3M12 17v3"/>', sapa: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M10 16.5V8h2.8a2.6 2.6 0 0 1 0 5.2H10"/>', other: '<path d="M20 14.5A8.2 8.2 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', hotel: '<path d="M3 19V6M3 15.5h18V19M21 15.5V13a3 3 0 0 0-3-3h-7v5.5M7 11.5h.01"/>', subaru: '<path d="M20.5 7.5a5 5 0 0 1-6.7 5.7L7 20a2.1 2.1 0 0 1-3-3l6.8-6.8a5 5 0 0 1 5.7-6.7L13.5 6.5l.5 3.5 3.5.5z"/>' };
   const kindChecks = (l, on) => {
-    const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDS[k].s || KINDS[k].n}</label>`;
+    const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDPIC[k] ? line(KINDPIC[k]) : ''}${KINDS[k].s || KINDS[k].n}</label>`;
     if (l === SEES) return l.map(one).join('');
     // RVパークの規模はつまみで選ぶ。実際の選択は隠したチェックに持たせ、ほかの種類と同じに扱う
-    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop"><b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}<label class="sw" title="同じ施設の中か、隣の道の駅に、EVの充電器があると確かめた所だけにする"><span>充電器があるRVパークだけ</span><input type="checkbox" role="switch" value="rvev" ${on.includes('rvev') ? 'checked' : ''}></label></div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を押して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
+    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop">${line(KINDPIC.rv)}<b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}<label class="sw" title="同じ施設の中か、隣の道の駅に、EVの充電器があると確かめた所だけにする"><span>充電器があるRVパークだけ</span><input type="checkbox" role="switch" value="rvev" ${on.includes('rvev') ? 'checked' : ''}></label></div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を押して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
   };
   const RVTEXT = ['出さない', '5台以上の所', '2台以上の所', '1台の所も含む', '規模不明も含む'];
   // 選択をつまみの位置と説明に写す。前に保存した旅程の「第二だけ」のような選び方は、区分の名前で示す
@@ -186,7 +189,6 @@
   const popW = () => { const x = map.getSize().x, w = Math.max(220, Math.min(googleOn ? 420 : 320, x - 60)); return { maxWidth: w, minWidth: Math.min(w, googleOn ? 420 : 316) }; };
   const settle = pop => { Object.assign(pop.options, popW()); pop.options.maxHeight = popMax(); pop._updateLayout(); pop._updatePosition(); pop._autopanning = false; pop._adjustPan(); };
   // 吹き出しのボタンと、欄の帯の頭に付ける絵
-  const line = d => `<svg class="lead" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const ACTPIC = { 目的地に追加: line('<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>'), 出発地にする: line('<path d="M3 11l18-8-8 18-2-8z"/>') };
   const FOLDPIC = { gstay: '<path d="M10.5 3L21 20H3L13.5 3M12 12l-4.5 8M12 12l4.5 8"/>', gfest: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 11h16"/>', gsee: '<path d="M2.5 4.5c6 2 13 2 19 0M5 10.5h14M7.5 6v15M16.5 6v15M12 6v4.5"/>', gev: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>', gfind: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', glist: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>', gfav: '<path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/>' };
   function popup(at, html, place) {
@@ -1021,13 +1023,9 @@
   const foldSets = () => [...document.querySelectorAll('#panel .fgroup')];
   const favSpots = () => { const f = new Set(store.favs); return data.spots.concat(places).filter(s => f.has(s.id)).concat(fests.filter(e => f.has('e:' + e.id))); };
   let listN = 0; // 一覧の件数。帯の右端にいつも出す
-  const pickedText = fs => {
-    if (fs === listBox) return listN.toLocaleString() + '件';
-    if (fs === favBox) return favSpots().length + '件'; if (fs === findBox) return [$('q').value.trim(), $('pref').value].filter(Boolean).join('・');
-    const l = fs === evBox ? [evBox.querySelector('.rvtop span').textContent, evIn('evac').checked && '普通充電'].filter(x => x && x !== '出さない') : [...new Set([...fs.querySelectorAll('input:checked:not([value=rvev])')].filter(x => !x.value.startsWith('ed') || !fs.querySelector('[value^=et]:checked')).map(x => isRv(x.value) ? 'RVパーク' + (rvEv() ? '（充電器あり）' : '') : x.closest('label').textContent.trim().replace(/（.*/, '')))];
-    return l.length > 3 ? `${l.slice(0, 2).join('・')} など${l.length}種類` : l.join('・') || '未選択';
-  };
-  const drawFold = fs => { const a = fs.querySelector('.fall'); if (a) { const on = allOn(fs); a.hidden = !allOf(fs).length; a.setAttribute('aria-pressed', String(on)); a.title = on ? 'すべて外す' : 'すべて選ぶ'; a.setAttribute('aria-label', fs.querySelector('.fold').dataset.fold + 'を' + a.title); } const b = fs.querySelector('.fold'), shut = fs === favBox ? !$('favOnly').checked : shutSets.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); const t = shut || fs === favBox || fs === listBox ? pickedText(fs) : '', fest = fs.matches('.gfest'); b.querySelector('span').textContent = fest ? (t && t !== '未選択' ? '選択中' : '') : t; if (fest) b.querySelector('small').textContent = festInfo && festInfo.at ? `最終更新日：${+festInfo.at.slice(5, 7)}/${+festInfo.at.slice(8, 10)}` : ''; }; // イベントの帯には、情報の更新日をいつも出す
+  // 帯の右に出す件数。選んだ内容は出さない（本人の希望）
+  const bandText = fs => fs === listBox ? listN.toLocaleString() + '件' : fs === favBox ? favSpots().length + '件' : '';
+  const drawFold = fs => { const a = fs.querySelector('.fall'); if (a) { const on = allOn(fs); a.hidden = !allOf(fs).length; a.setAttribute('aria-pressed', String(on)); a.title = on ? 'すべて外す' : 'すべて選ぶ'; a.setAttribute('aria-label', fs.querySelector('.fold').dataset.fold + 'を' + a.title); } const b = fs.querySelector('.fold'), shut = fs === favBox ? !$('favOnly').checked : shutSets.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); b.querySelector('span').textContent = bandText(fs); if (fs.matches('.gfest')) b.querySelector('small').textContent = festInfo && festInfo.at ? `最終更新日：${+festInfo.at.slice(5, 7)}/${+festInfo.at.slice(8, 10)}` : ''; }; // イベントの帯には、情報の更新日をいつも出す
   const setFold = (fs, shut) => { const k = fs.querySelector('.fold').dataset.fold; shutSets = shutSets.filter(x => x !== k); if (shut) shutSets.push(k); drawFold(fs); try { localStorage.setItem(FOLD, JSON.stringify(shutSets)); } catch (e) { /* 次回は最初の状態になるだけ */ } };
   function addFolds() { foldSets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i>${(k => k ? line(FOLDPIC[k]) : '')(Object.keys(FOLDPIC).find(k => fs.classList.contains(k)))}<b>${n}</b><span></span>${fs.matches('.gfest') ? '<small></small>' : ''}</button>${fs.matches('.gstay, .gsee, .gfest') ? ALLBTN : ''}`; } drawFold(fs); }); }
   $('panel').addEventListener('click', e => { const b = e.target.closest('.fold'); if (!b) return; const fs = b.closest('fieldset'); if (fs === favBox) { $('favOnly').checked = !$('favOnly').checked; $('favOnly').onchange(); } else holdFold(fs, b); });
@@ -1150,6 +1148,11 @@
   $('pref').onchange = () => { $('favOnly').checked = false; if ($('pref').value && $('near').value === 'route') $('near').value = 'start'; festPref = ''; drawFestTabs(); drawBorder(); refind(); lookGeo(); if (words().length) return showHits(); const l = data.spots.filter(s => s.pref === $('pref').value); if (l.length && $('pref').value !== '') map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false }); };
   $('more').onclick = () => { limit += NEXT; drawFind(false); };
   evBox.addEventListener('change', drawEv);
+  // ここから下の選択をまとめてオフにする。「スバル以外のディーラーを除く」は、選んだものではなく旅程の充電の決まりなので残す
+  $('offAll').onclick = () => {
+    ['kindChecks', 'findKinds', 'moreSet'].forEach(i => $(i).querySelectorAll('input[type=checkbox]:not([value=evdl])').forEach(x => { x.checked = false; }));
+    $('q').value = ''; geo = []; geoSeq++; $('favOnly').checked = false; stale(); drawEv(); refind();
+  };
 
   /* ---- 月に一度の更新（tools/monthly.py が data/update.js に結果を書く） ---- */
   let updSeen = false;

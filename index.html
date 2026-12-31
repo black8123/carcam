@@ -33,12 +33,12 @@
     <section data-view="plan">
       <div id="route">
         <div class="field">
-          <label for="startInput">出発地</label>
+          <label for="startInput"><svg class="lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>出発地</label>
           <div class="combo"><input id="startInput" form="planForm" autocomplete="off" placeholder="地名や住所"><ul class="suggest" hidden></ul></div>
           <button type="button" class="link" id="startReset" hidden>いつもの出発地に戻す</button>
         </div>
         <div class="field">
-          <div class="labrow"><label for="destInput">目的地（訪ねる順に追加）</label><span class="labtools"><button type="button" class="link" id="destMore" aria-expanded="false" aria-controls="destBox" hidden>追加</button><button type="button" class="link" id="clearPlan" hidden>旅程をクリア</button></span></div>
+          <div class="labrow"><label for="destInput"><svg class="lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/></svg>目的地（訪ねる順に追加）</label><span class="labtools"><button type="button" class="link" id="destMore" aria-expanded="false" aria-controls="destBox" hidden>追加</button><button type="button" class="link" id="clearPlan" hidden>旅程をクリア</button></span></div>
           <ol id="destList"></ol>
           <div class="combo" id="destBox"><input id="destInput" form="planForm" autocomplete="off"><ul class="suggest" hidden></ul></div>
         </div>
@@ -53,7 +53,7 @@
           <div class="field"><label for="date">出発日</label><input type="date" id="date"></div>
           <div class="field"><label for="depart">出発時間</label><input type="time" id="depart" value="09:00" required></div>
         </div></div>
-        <label class="sw usemore"><span>こだわり条件を適用する</span><input type="checkbox" role="switch" id="useMore" checked></label>
+        <div class="morerow"><button type="button" id="offAll" title="泊まる場所・イベント・観光名所・充電器など、ここから下で選んだものを全部オフにする">選択をすべてオフ</button><label class="sw usemore"><span>こだわり条件を適用する</span><input type="checkbox" role="switch" id="useMore" checked></label></div>
         <fieldset id="moreSet">
           <div class="row">
             <div class="field"><label for="maxH">1日の運転の上限</label><select id="maxH"><option value="3">3時間</option><option value="4">4時間</option><option value="5" selected>5時間</option><option value="6">6時間</option><option value="8">8時間</option></select></div>
