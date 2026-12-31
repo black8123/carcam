@@ -536,7 +536,9 @@
   };
   drawStart();
   // 目的地が多く、固定すると下の旅程がほとんど見えなくなるときは、固定を外す
-  const fitRoute = () => $('route').classList.toggle('tall', $('route').offsetHeight > $('panel').clientHeight - 140);
+  // スクロール棒は、上に固定した欄（#route）の下から出す（PC版だけ。スマホ版の棒は端末のもの）
+  if (!window.PHONE) $('panel').classList.add('lowbar');
+  const fitRoute = () => { const r = $('route'); r.classList.toggle('tall', r.offsetHeight > $('panel').clientHeight - 140); $('panel').style.setProperty('--bar', (getComputedStyle(r).position === 'sticky' ? r.offsetHeight : 0) + 'px'); };
   { const o = new ResizeObserver(fitRoute); o.observe($('route')); o.observe($('panel')); }
   $('destList').onclick = e => { const b = e.target.dataset; if (b.rm && dests[+b.rm].via && plan) { toggleVia(dests[+b.rm]); return; } if (b.rm) dests.splice(+b.rm, 1); else return; if (!shownDests().length) dests = []; drawDests(); stale(); };
   /* ---- 目的地の並べ替え ---- 順番が変わったら、旅程があれば自動で作り直す */

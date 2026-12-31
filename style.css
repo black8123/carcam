@@ -40,6 +40,7 @@ input.armed:not([type=checkbox]) { border-color: var(--sign); box-shadow: 0 0 0 
 section > h2:first-child { margin-top: 0; }
 /* 縦のスクロールバーの分をいつも空けておき、出たり消えたりしても中の幅を変えない */
 #panel { overflow-y: auto; scrollbar-gutter: stable; min-width: 0; padding: 18px 20px 40px; }
+#panel.lowbar::-webkit-scrollbar { width: 14px; } #panel.lowbar::-webkit-scrollbar-track { margin-top: var(--bar, 0px); background: #eef1ef; border-radius: 7px; } #panel.lowbar::-webkit-scrollbar-thumb { min-height: 40px; border: 3px solid #eef1ef; border-radius: 7px; background: #8b9791; } #panel.lowbar::-webkit-scrollbar-thumb:hover { background: #66736c; }
 /* 出発地から「旅程を作成」までは、スポット検索まで進んでも上に残す（本人の希望） */
 #ptabs { position: sticky; top: -18px; z-index: 11; display: flex; margin: -18px -20px 0; background: var(--soft); border-bottom: 1px solid var(--line); }
 #ptabs button { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; height: 44px; padding: 0 8px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: inherit; white-space: nowrap; } #ptabs button:hover { background: #d3e0d9; } #saveBox { display: contents; }
