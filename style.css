@@ -170,7 +170,8 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .startpin::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 8px solid transparent; border-top: 10px solid var(--ink); border-bottom: 0; }
 .gostart { background: var(--moon); color: var(--ink); border: 2px solid var(--ink); font-weight: 700; } .gostart:hover { background: #ffd766; }
 .leaflet-container { font: 14px/1.5 "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif; }
-.leaflet-popup-content p { margin: 4px 0; } /* 目的地・出発地・お気に入りの3つを1行に収める */ .leaflet-popup-content .actions { gap: 6px 4px; } .leaflet-popup-content .actions button { padding-inline: 7px; font-size: 13px; white-space: nowrap; } .leaflet-popup-content p button.link { padding: 0; font-size: inherit; text-align: left; } .leaflet-popup-content h3 { font-size: 15px; }
+.leaflet-popup-content p { margin: 4px 0; } /* 目的地・出発地・お気に入りの3つを1行に収める */ .leaflet-popup-content .actions { gap: 6px 4px; } .leaflet-popup-content .actions button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding-inline: 5px; font-size: 13px; white-space: nowrap; } @media (max-width: 374px) { .leaflet-popup-content .actions button { padding-inline: 4px; font-size: 12px; } }
+svg.lead { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .gfav .fold svg.lead { fill: currentColor; } .fold svg.lead { width: 18px; height: 18px; margin-right: -2px; } .leaflet-popup-content p button.link { padding: 0; font-size: inherit; text-align: left; } .leaflet-popup-content h3 { font-size: 15px; }
 .leaflet-container a.leaflet-popup-close-button { color: var(--sub); }
 dialog { border: 0; border-radius: 10px; padding: 20px 24px; width: min(480px, 94vw); overflow: visible; } dialog::backdrop { background: #0007; }
 dialog h2 { margin-top: 0; }
