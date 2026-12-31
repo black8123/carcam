@@ -76,6 +76,7 @@
   // 定休日。「水曜・木曜休み」「土曜だけ」の一言から、休みの曜日を読む
   base.forEach(s => { const w = (CAMPS.week || {})[s.id]; if (w) s.cap = [s.cap, w].filter(Boolean).join('・'); const only = /([日月火水木金土])曜だけ/.exec(s.cap), m = /((?:[日月火水木金土]曜・?)+)(?:定休|休み)/.exec(s.cap), n = [...'日月火水木金土']; if (only) s.wk = n.map((x, i) => i).filter(i => n[i] !== only[1]); else if (m) s.wk = n.map((x, i) => i).filter(i => m[1].includes(n[i] + '曜')); });
   base.forEach(s => { if (s.kind === 'rv') { const o = RV.old[s.id]; s.kind = 'rv' + (o ? o[0] : 0); if (o) { s.cap = o[1]; s.url = o[2]; if (window.SITES) window.SITES[s.id] = o[2]; } } });
+  base.forEach(s => { const c = (window.RVEV || {})[s.id]; if (c) s.chg = c[0]; }); // 充電器があると確かめたRVパーク（data/rvev.js）
   const data = {
     onsen: D.onsen.filter(a => !/廃業|閉店|閉館|閉鎖|休業|休館|病院|小学校/.test(a[0]) && !/^堺浜楽天温泉/.test(a[0]) && !(/福祉|老福|介護|(?<!寿)老人|高齢者|ライフケア/.test(a[0]) && !/温泉|の湯/.test(a[0]))).map(a => ({ name: a[0], lat: a[1], lon: a[2] })),
     ev: D.ev.map((a, i) => ({ id: 'e' + i, name: a[0], lat: a[1], lon: a[2], type: a[3], kw: a[4] })).filter(e => e.type !== 'tesla'), // テスラ専用は使えないので出さない
@@ -127,10 +128,10 @@
   const openText = l => { if (l.length === 12) return '通年営業'; const a = l.find(m => !l.includes(m === 1 ? 12 : m - 1)), b = l.find(m => !l.includes(m === 12 ? 1 : m + 1)); return a === b ? a + '月だけ' : a + '〜' + b + '月'; };
   // 一覧では、色の●で分かる種類の名前は出さない（本人の希望）。観光名所は●が同じ色なので出す
   const listText = s => isSee(s.kind) ? kindText(s) : kindText(s).slice((s.sub || KINDS[s.kind].n).length).replace(/^・/, '');
-  const kindText = s => (s.sub || KINDS[s.kind].n) + (s.wh && s.sub !== '世界遺産' ? '・世界遺産' : '') + (s.cap ? '・' + s.cap : '') + (s.open && s.open.length && !/月|夏/.test(s.cap) ? '・' + openText(s.open) : '');
+  const kindText = s => (s.sub || KINDS[s.kind].n) + (s.wh && s.sub !== '世界遺産' ? '・世界遺産' : '') + (s.cap ? '・' + s.cap : '') + (s.chg ? '・充電器あり' : '') + (s.open && s.open.length && !/月|夏/.test(s.cap) ? '・' + openText(s.open) : '');
   // 種類のチェック欄。RVパークは規模もコンビニも1つの枠にまとめる
   // 帯の右端の「すべて」。押すと全部選び、全部選んであるときは全部外す
-  const ALLBTN = '<button type="button" class="fall" data-all>すべて</button>', allOf = fs => [...fs.querySelectorAll('input[type=checkbox]:not([value=evdl])')], allOn = fs => { const l = allOf(fs); return l.length > 0 && l.every(x => x.checked); };
+  const ALLBTN = '<button type="button" class="fall" data-all>すべて</button>', allOf = fs => [...fs.querySelectorAll('input[type=checkbox]:not([value=evdl]):not([value=rvev])')], allOn = fs => { const l = allOf(fs); return l.length > 0 && l.every(x => x.checked); };
   // 押したボタンのある枠の中だけを、まとめて選ぶ・外す
   const pickAll = e => { const b = e.target.closest('[data-all]'); if (b) { const fs = b.closest('fieldset'), on = !allOn(fs); allOf(fs).forEach(x => { x.checked = on; }); } return !!b; };
   // 最初は何も選んでいない。on は、描き直しても残す選択
@@ -138,12 +139,15 @@
     const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDS[k].s || KINDS[k].n}</label>`;
     if (l === SEES) return l.map(one).join('');
     // RVパークの規模はつまみで選ぶ。実際の選択は隠したチェックに持たせ、ほかの種類と同じに扱う
-    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop"><b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}</div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を押して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
+    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop"><b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}<label class="sw" title="同じ施設の中か、隣の道の駅に、EVの充電器があると確かめた所だけにする"><span>充電器があるRVパークだけ</span><input type="checkbox" role="switch" value="rvev" ${on.includes('rvev') ? 'checked' : ''}></label></div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を押して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
   };
   const RVTEXT = ['出さない', '5台以上の所', '2台以上の所', '1台の所も含む', '規模不明も含む'];
   // 選択をつまみの位置と説明に写す。前に保存した旅程の「第二だけ」のような選び方は、区分の名前で示す
   const rvCount = () => document.querySelectorAll('.kgroup').forEach(g => { const has = RVS.map(k => g.querySelector(`[value=${k}]`).checked), lv = has.lastIndexOf(true) + 1, r = g.querySelector('.rvrange'), text = has.slice(0, lv).every(Boolean) ? RVTEXT[lv] : RVS.filter((k, i) => has[i]).map(k => KINDS[k].s.split('（')[0]).join('・') + 'だけ'; r.value = lv; r.setAttribute('aria-valuetext', text); g.querySelector('.rvtop span').textContent = text; const sl = g.querySelector('.rvslide'); sl.style.setProperty('--lv', lv); sl.title = 'RVパーク: ' + text; sl.querySelectorAll('[data-lv]').forEach((x, i) => { x.className = i === lv ? 'now' : i && i < lv && has[i - 1] ? 'in' : ''; }); });
   const rvSet = (g, lv) => { RVS.forEach((k, i) => { g.querySelector(`[value=${k}]`).checked = i < lv; }); rvCount(); };
+  // 「充電器があるRVパークだけ」。RVパークを何も選んでいなければ、全部の規模を選んでから絞る
+  const rvEv = () => $('kindChecks').querySelector('[value=rvev]').checked, noChg = s => !s.chg && (isRv(s.kind) || s.kind === 'conv');
+  document.addEventListener('input', e => { const g = e.target.value === 'rvev' && e.target.checked && e.target.closest('.kgroup'), c = g && g.querySelector('[value=conv]'); if (g && !c.checked && !RVS.some(k => g.querySelector(`[value=${k}]`).checked)) { rvSet(g, 4); c.checked = true; } });
   document.addEventListener('input', e => { if (e.target.matches('.kgroup .rvrange')) rvSet(e.target.closest('.kgroup'), +e.target.value); });
   document.addEventListener('click', e => { const s = e.target.closest('.kgroup [data-lv]'); if (s) { const g = s.closest('.kgroup'); rvSet(g, +s.dataset.lv); g.querySelector('.rvrange').dispatchEvent(new Event('change', { bubbles: true })); } });
   // 充電器の出力もつまみで選ぶ。選択は隠したチェックに持たせるので、「すべて選ぶ」や次に開いたときの復元はほかの種類と同じに働く
@@ -273,7 +277,7 @@
   function popupHtml(s) {
     const on = P.nearest(data.onsen, s, 12, 3), fav = store.favs.includes(s.id);
     return `<h3>${esc(s.name)}</h3><p>${kindDot(s.kind)} ${[s.kind === 'other' ? listText(s) : kindText(s), esc(s.pref || ''), start && away(s)].filter(Boolean).join('・')}</p>
-      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
+      ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.chg ? `<p>充電器: ${esc(s.chg)}</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
       ${on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''}
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
@@ -458,10 +462,10 @@
   const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'other', 'hotel', 'subaru', 'parking'], on); };
   drawKinds();
   // SA・PA（仮眠だけ）とスバルのお店は、地図と一覧に出すだけで、宿の候補（planKinds）には入れない
-  const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa' && k !== 'subaru')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
+  const planKinds = () => new Set(checkedIn('kindChecks').filter(k => k !== 'sapa' && k !== 'subaru' && k !== 'rvev')), sapaOn = () => checkedIn('kindChecks').includes('sapa');
   // 旅程作成とスポット検索は1つの画面。地図には、選んだ種類（一覧と同じもの）と、旅程の宿を出す
   function drawPlanSpots() {
-    syncNear(); const ks = planKinds(), changed = plan && (ks.size !== plan.req.kinds.size || [...ks].some(k => !plan.req.kinds.has(k)));
+    syncNear(); const ks = planKinds(), changed = plan && (ks.size !== plan.req.kinds.size || rvEv() !== !!plan.req.rvev || [...ks].some(k => !plan.req.kinds.has(k)));
     $('kindNote').textContent = changed ? '地図に反映しました。宿も選び直すには「旅程を作成」を押してください。' : '';
     drawFind(true);
   }
@@ -822,7 +826,7 @@
       if (+$('nights').value > 0 && own > +$('nights').value) { $('nights').value = String(Math.min(10, own)); note = `泊まる目的地が${own}か所あるので、${own}泊にしました。`; }
       if (!kinds.length && +$('nights').value > own) { say('泊まる場所の種類を1つ以上選んでください。'); seeBox($('stayBox'), true); return; }
       const [h, m] = $('depart').value.split(':'), date = $('date').value || iso(new Date()); $('date').value = date;
-      const req = { start, dests: bare, round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), ...cond(), favs: new Set(store.favs), car: carFor(date) };
+      const req = { start, dests: bare, round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), rvev: rvEv(), ...cond(), favs: new Set(store.favs), car: carFor(date) };
       let p = await P.plan(req, data); if (my !== busy) return;
       if (p.error) { say(p.error); $('planMsg').insertAdjacentHTML('beforeend', fixBtn(p.fix)); return; }
       if (soaks.length) {
@@ -1013,7 +1017,7 @@
   const pickedText = fs => {
     if (fs === listBox) return listN.toLocaleString() + '件';
     if (fs === favBox) return favSpots().length + '件'; if (fs === findBox) return [$('q').value.trim(), $('pref').value].filter(Boolean).join('・');
-    const l = fs === evBox ? [evBox.querySelector('.rvtop span').textContent, evIn('evac').checked && '普通充電'].filter(x => x && x !== '出さない') : [...new Set([...fs.querySelectorAll('input:checked')].filter(x => !x.value.startsWith('ed') || !fs.querySelector('[value^=et]:checked')).map(x => isRv(x.value) ? 'RVパーク' : x.closest('label').textContent.trim().replace(/（.*/, '')))];
+    const l = fs === evBox ? [evBox.querySelector('.rvtop span').textContent, evIn('evac').checked && '普通充電'].filter(x => x && x !== '出さない') : [...new Set([...fs.querySelectorAll('input:checked:not([value=rvev])')].filter(x => !x.value.startsWith('ed') || !fs.querySelector('[value^=et]:checked')).map(x => isRv(x.value) ? 'RVパーク' + (rvEv() ? '（充電器あり）' : '') : x.closest('label').textContent.trim().replace(/（.*/, '')))];
     return l.length > 3 ? `${l.slice(0, 2).join('・')} など${l.length}種類` : l.join('・') || '未選択';
   };
   const drawFold = fs => { const a = fs.querySelector('.fall'); if (a) { const on = allOn(fs); a.hidden = !allOf(fs).length; a.setAttribute('aria-pressed', String(on)); a.title = on ? 'すべて外す' : 'すべて選ぶ'; a.setAttribute('aria-label', fs.querySelector('.fold').dataset.fold + 'を' + a.title); } const b = fs.querySelector('.fold'), shut = fs === favBox ? !$('favOnly').checked : shutSets.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); const t = shut || fs === favBox || fs === listBox ? pickedText(fs) : '', fest = fs.matches('.gfest'); b.querySelector('span').textContent = fest ? (t && t !== '未選択' ? '選択中' : '') : t; if (fest) b.querySelector('small').textContent = festInfo && festInfo.at ? `最終更新日：${+festInfo.at.slice(5, 7)}/${+festInfo.at.slice(8, 10)}` : ''; }; // イベントの帯には、情報の更新日をいつも出す
@@ -1087,7 +1091,7 @@
   }
   function filtered() {
     const ws = words(), pf = $('pref').value, ks = new Set(['kindChecks', 'findKinds'].flatMap(i => [...$(i).querySelectorAll(ws.length ? 'input' : ':checked')]).map(x => x.value)); if ($('favOnly').checked) return favSpots();
-    return data.spots.concat(places).filter(s => (ks.has(s.kind) || (s.wh && ks.has('v2'))) && (!pf || s.pref === pf) && (!ws.length || hitRank(s, ws) < 9)).concat(festFound(ws, pf));
+    return data.spots.concat(places).filter(s => (ks.has(s.kind) || (s.wh && ks.has('v2'))) && (!pf || s.pref === pf) && (ws.length ? hitRank(s, ws) < 9 : !rvEv() || !noChg(s))).concat(festFound(ws, pf));
   }
   const drawFavN = () => drawFold(favBox);
   // 名前の検索、お気に入り、種類の選択は、あとから使った方を地図と一覧に出す
@@ -1127,7 +1131,7 @@
     const ws = words(), q = $('q').value.trim(), more = l.length <= Math.max(limit, 60) ? geo : []; if (ws.length) { const r = new Map(l.map(s => [s, hitRank(s, ws)])); l.sort((a, b) => r.get(a) - r.get(b)); }
     const fo = $('favOnly').checked; drawFavN(); festHint(); const at = fo ? favBox : listBox; if ($('found').parentNode !== at) at.append($('found')); listBox.hidden = fo; listN = l.length + (ws.length ? geo.length : 0); drawFold(listBox); $('webFind').hidden = !ws.length;
     if (ws.length) $('webFind').innerHTML = `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" data-web="${esc(q)}" data-embed="${esc('https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ja&output=embed')}" target="_blank" rel="noopener">「${esc(q)}」をGoogleマップで探す</a>`;
-    $('count').textContent = ws.length ? `「${q}」の検索結果 ${(l.length + geo.length).toLocaleString()}件` + (l.length + geo.length ? '' : $('pref').value ? '。都道府県を「全国」にすると広げられます。' : '') : fo ? l.length ? '' : 'お気に入りはまだありません。地図の吹き出しの「☆ お気に入り」を押すと、ここに並びます。' : all.length ? '' : !checkedIn('kindChecks').concat(checkedIn('findKinds')).some(k => !/^ev/.test(k)) ? '' : off ? 'ルート沿いにはありません。並び順を変えると、全国から探せます。' : '条件に合う場所がありません。種類や都道府県を広げてください。';
+    $('count').textContent = ws.length ? `「${q}」の検索結果 ${(l.length + geo.length).toLocaleString()}件` + (l.length + geo.length ? '' : $('pref').value ? '。都道府県を「全国」にすると広げられます。' : '') : fo ? l.length ? '' : 'お気に入りはまだありません。地図の吹き出しの「☆ お気に入り」を押すと、ここに並びます。' : all.length ? '' : !checkedIn('kindChecks').concat(checkedIn('findKinds')).some(k => !/^(ev|rvev)/.test(k)) ? '' : off ? 'ルート沿いにはありません。並び順を変えると、全国から探せます。' : '条件に合う場所がありません。種類や都道府県を広げてください。';
     peek(null); $('results').innerHTML = l.slice(0, limit).map(s => s.ev ? `<li><button class="name" data-act="fest" data-f="${esc(s.id)}"><i class="dot festdot"></i><span>${store.favs.includes('e:' + s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta"><i class="fwhen">${festDates(s)}</i> ${esc([s.time, s.tag].filter(Boolean).join('・'))}<br>${esc(s.place)}${roughTag(s)}${dist(s)}</p></li>` : `<li><button class="name" data-act="open" data-id="${esc(s.id)}">${kindDot(s.kind)}<span>${store.favs.includes(s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta">${[listText(s), esc(s.pref || ''), dist(s).slice(1), feats(s)].filter(Boolean).join('・')}</p></li>`).join('') + more.map((g, i) => `<li><button class="name" data-act="geo" data-g="${i}"><i class="dot" style="--c:#1c2622"></i><span>${esc(g.name)}</span></button><p class="meta">${esc(g.sub)}${start ? '・' + away(g) : ''}</p></li>`).join('');
     $('more').hidden = l.length <= limit; $('more').textContent = `さらに表示（あと${(l.length - limit).toLocaleString()}件）`;
     if (redraw) { const stay = plan && !ws.length && !fo ? plan.chosen.map(c => c.spot).filter(s => !s.dest && !all.includes(s)) : []; drawSpots(all.filter(s => !s.ev).concat(stay)); drawFests(all.filter(s => s.ev)); }
@@ -1215,7 +1219,7 @@
       start = req.start; drawStart(); dests = req.dests.slice(); drawDests();
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
       $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0');
-      $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = req.kinds.has(x.value); }); $('kindChecks').onchange();
+      $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = x.value === 'rvev' ? !!req.rvev : req.kinds.has(x.value); }); $('kindChecks').onchange();
       openId = p.id; say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
     finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を作成'; }

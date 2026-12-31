@@ -407,7 +407,7 @@
     const months = nightMonths(req.date, most + ships.reduce((a, x) => a + x.n, 0)), onsen = new Map();
     // kinds の種類から宿を選ぶ。1日の運転が長くなりすぎるときは、探す幅を広げ、おまかせなら泊数も増やして、いちばん無理のないものを返す
     const search = (kinds, sure) => {
-      const pool = data.spots.filter(s => kinds.has(s.kind) && !banned.has(s.id) && !fixed.some(c => c.spot.id === s.id) && months.every(m => { const v = season(s, m); return v !== 'closed' && !(sure && v === 'ask'); })), wide = []; let best = null; // 閉まっている月の所は勧めない
+      const pool = data.spots.filter(s => kinds.has(s.kind) && (!req.rvev || s.chg || !/^(rv|conv)/.test(s.kind)) && !banned.has(s.id) && !fixed.some(c => c.spot.id === s.id) && months.every(m => { const v = season(s, m); return v !== 'closed' && !(sure && v === 'ask'); })), wide = []; let best = null; // 閉まっている月の所は勧めない
       for (let n = least; n <= most; n++) for (let reach = req.detourKm, k = 0; ; reach *= 2, k++) {
         const cands = wide[k] = wide[k] || along(r.legs, pool, reach).map(c => {
           const s = c.spot; if (!onsen.has(s.id)) onsen.set(s.id, data.onsen.some(o => Math.abs(o.lat - s.lat) < 0.08 && km(o.lat, o.lon, s.lat, s.lon) < 8));
