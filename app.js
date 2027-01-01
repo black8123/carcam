@@ -721,14 +721,20 @@
     return { name: p.called || b.textContent, lat: p.lat, lon: p.lon, pid: p.pid, sub: b.closest('.soak') ? '入浴' : t ? t.innerText.trim().replace(/\s*\n\s*/g, ' ') : '有料道路に入る付近' };
   }
   function peek(li) {
-    if (li === peeked) return; peeked = li; peekLayer.clearLayers(); if (!li) return;
-    const own = rowPlace(li), b = own ? li : li.querySelector('[data-s],[data-f],[data-lat],[data-id],[data-g]'); if (!b) return; const { s, f, lat, lon, id, g } = b.dataset, at = own ? own : s ? sights[+s] : f && festById.get(f) || (g ? geo[+g] : !lat && id && byId.get(id)) || (lat ? { lat: +lat, lon: +lon } : null); if (!at || (openPop && openPop.getLatLng().distanceTo([at.lat, at.lon]) < 1)) return; // もう詳しい吹き出しが出ている
+    if (li === peeked) return; peeked = li; peekLayer.clearLayers(); if (!li) return; const eat = peekRange(li);
+    const own = rowPlace(li) || eat, b = own ? li : li.querySelector('[data-s],[data-f],[data-lat],[data-id],[data-g]'); if (!b) return; const { s, f, lat, lon, id, g } = b.dataset, at = own ? own : s ? sights[+s] : f && festById.get(f) || (g ? geo[+g] : !lat && id && byId.get(id)) || (lat ? { lat: +lat, lon: +lon } : null); if (!at || (openPop && openPop.getLatLng().distanceTo([at.lat, at.lon]) < 1)) return; // もう詳しい吹き出しが出ている
     const name = at.name || (li.querySelector('b') || li).textContent, sub = own ? own.sub : (li.querySelector('small') || {}).textContent || ((li.querySelector('.meta') || {}).innerText || '').split('\n')[0], size = map.getSize(), p = map.latLngToContainerPoint([at.lat, at.lon]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y;
     const pos = out ? map.containerPointToLatLng([x, y]) : L.latLng(at.lat, at.lon), left = x > size.x - 200, right = x < 200;
-    L.circleMarker(pos, { radius: out ? 7 : 17, weight: out ? 2 : 4, color: out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: out ? 1 : 0, interactive: false, renderer: bigRv }).addTo(peekLayer);
+    if (own !== eat || out) L.circleMarker(pos, { radius: out ? 7 : 17, weight: out ? 2 : 4, color: out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: out ? 1 : 0, interactive: false, renderer: bigRv }).addTo(peekLayer);
     if (own && own.pid) return peekMeal(own, pos, x, y, out, size);
     const dir = left ? 'left' : right ? 'right' : y < 110 ? 'bottom' : 'top', o = out ? 10 : 20;
     L.tooltip({ permanent: true, direction: dir, className: 'peek', offset: { left: [-o, 0], right: [o, 0], bottom: [0, o], top: [0, -o] }[dir] }).setLatLng(pos).setContent(`<b>${esc(name)}</b><span>${esc(sub)}</span>${out ? '<span>地図の外にあります</span>' : ''}`).addTo(peekLayer);
+  }
+  // 昼食の行では、お店を探す範囲を地図に点線で出す。お店がまだなら、範囲の説明も出す（返したものを吹き出しにする）
+  function peekRange(el) {
+    const li = el.closest('.tl li'), t = li && li.querySelector('.mealttl'); if (!t || !plan) return null; const [di, k] = t.dataset.k.split('-').map(Number), d = plan.days[di], e = d && d.events[k]; if (!e || e.type !== 'lunch') return null;
+    const key = mealKey(d, e); if (rangeNow && rangeNow.key === key) return null; const { at, r, word } = mealAim.get(key) || { at: mealAt(d, e), r: 5, word: '' }; rangeShape(at, r, word).addTo(peekLayer);
+    return { name: '昼食のお店を探す範囲', lat: at.lat, lon: at.lon, sub: `点線の中（${word ? '縦横約' + r * 2 + 'km' : '約' + r + 'km以内'}）` };
   }
   // 昼食のお店は、名前を文字では持てないので、Googleの部品を吹き出しの中に出す
   function peekMeal(own, pos, x, y, out, size) {
@@ -1246,22 +1252,53 @@
   }
   const showMap = () => document.dispatchEvent(new CustomEvent('carcam:map')); // スマホ版は、下の画面をたたんで地図を見せる（phone.js）
   // お店を選ぶ画面を開いている間、探している範囲を地図に点線で出す。言葉で探すときは、Googleの決まりで範囲が四角になる
-  const mealRange = L.layerGroup().addTo(map);
-  function showRange(at, r, word) {
-    mealRange.clearLayers(); const o = { color: '#a8400c', weight: 3, dashArray: '4 9', fillColor: '#a8400c', fillOpacity: .06, interactive: false }, dy = r / 111, dx = dy / Math.cos(at.lat * Math.PI / 180), box = L.latLngBounds([at.lat - dy, at.lon - dx], [at.lat + dy, at.lon + dx]);
-    (word ? L.rectangle(box, o) : L.circle([at.lat, at.lon], { ...o, radius: r * 1000 })).addTo(mealRange); L.circleMarker([at.lat, at.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#a8400c', fillOpacity: 1, interactive: false }).addTo(mealRange);
-    setTimeout(() => { if (mealRange.getLayers().length) map.fitBounds(box, { padding: [14, 14], animate: false }); }, 350); // 下の画面や右側が開いて、地図の大きさが決まってから
+  const mealRange = L.layerGroup().addTo(map), mealAim = new Map(); // mealAim: 昼食ごとの、動かした範囲 { at, r, word }。開いている間だけ持つ
+  const RANGELINE = { color: '#a8400c', weight: 3, dashArray: '4 9', fillColor: '#a8400c', fillOpacity: .06, interactive: false }, AIMFAR = 20; // 元の場所から動かせる距離（km）
+  const rangeBox = (at, r) => { const dy = r / 111, dx = dy / Math.cos(at.lat * Math.PI / 180); return L.latLngBounds([at.lat - dy, at.lon - dx], [at.lat + dy, at.lon + dx]); };
+  const rangeShape = (at, r, word) => word ? L.rectangle(rangeBox(at, r), RANGELINE) : L.circle([at.lat, at.lon], { ...RANGELINE, radius: r * 1000 });
+  let rangeNow = null, rangeGrab = null, rangeEat = false; // 出している範囲 { at, r, word, key, home, shape, grip, drop }、動かしている途中、動かした直後
+  function showRange(at, r, word, o) {
+    const same = rangeNow && rangeNow.key === o.key; mealRange.clearLayers(); const shape = rangeShape(at, r, word).addTo(mealRange), box = rangeBox(at, r);
+    const grip = L.marker([at.lat, at.lon], { interactive: false, keyboard: false, zIndexOffset: 1200, icon: L.divIcon({ className: 'rangegrip', html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>', iconSize: [34, 34], iconAnchor: [17, -5] }) }).addTo(mealRange); // 目的地のピンに隠れないよう、中心のすぐ下に置く
+    rangeNow = { at, r, word, shape, grip, ...o };
+    if (same && o.moved) { if (!map.getBounds().contains(box)) map.panTo([at.lat, at.lon]); return; } // 動かしたあとは、縮尺を変えずに真ん中へ
+    setTimeout(() => { if (rangeNow && rangeNow.shape === shape) map.fitBounds(box, { padding: [14, 14], animate: false }); }, 350); // 下の画面や右側が開いて、地図の大きさが決まってから
   }
-  new MutationObserver(() => { if (!$('webBody').querySelector('.mealpane')) mealRange.clearLayers(); }).observe($('webBody'), { childList: true });
+  function hideRange() { mealRange.clearLayers(); rangeNow = rangeGrab = null; map.getContainer().classList.remove('ranging'); }
+  // 範囲の中を押さえて動かすと、範囲が動く。範囲が地図からはみ出すほど拡大しているときは、真ん中の印だけで動かす（地図を動かせるように残す）
+  function onRange(e) {
+    if (!rangeNow || armed || e.button > 0 || e.target.closest('.leaflet-popup,.leaflet-control,.leaflet-tooltip,button,a') || !e.target.closest('.leaflet-container')) return false;
+    if (e.target.closest('.rangegrip')) return true; const { at, r, word } = rangeNow, box = rangeBox(at, r), g = map.mouseEventToLatLng(e);
+    return map.getBounds().contains(box) && (word ? box.contains(g) : P.km(at.lat, at.lon, g.lat, g.lng) <= r);
+  }
+  function putRange(at) { Object.assign(rangeNow, { at }); rangeNow.grip.setLatLng([at.lat, at.lon]); if (rangeNow.word) rangeNow.shape.setBounds(rangeBox(at, rangeNow.r)); else rangeNow.shape.setLatLng([at.lat, at.lon]); }
+  {
+    const el = map.getContainer(), stop = e => { if (rangeGrab) { e.stopPropagation(); if (e.type === 'mousedown') e.preventDefault(); } };
+    const end = back => { const g = rangeGrab; rangeGrab = null; if (!g || !g.moved || !rangeNow) return; if (back) return putRange(g.at); rangeEat = true; setTimeout(() => { rangeEat = false; }, 60); rangeNow.drop(rangeNow.at); };
+    el.addEventListener('pointerdown', e => {
+      if (rangeGrab) { if (e.pointerId !== rangeGrab.id) end(true); return; } if (!e.isPrimary || !onRange(e)) return;
+      map.stop(); rangeGrab = { id: e.pointerId, x: e.clientX, y: e.clientY, from: map.latLngToContainerPoint([rangeNow.at.lat, rangeNow.at.lon]), at: rangeNow.at, moved: false }; e.stopPropagation();
+    }, true);
+    el.addEventListener('mousedown', stop, true); el.addEventListener('touchstart', e => { if (e.touches.length > 1) end(true); else stop(e); }, { capture: true, passive: true });
+    el.addEventListener('pointermove', e => { if (!rangeGrab) el.classList.toggle('ranging', e.pointerType === 'mouse' && !e.buttons && onRange(e)); });
+    document.addEventListener('pointermove', e => {
+      const g = rangeGrab; if (!g || e.pointerId !== g.id) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.moved && Math.hypot(dx, dy) < 5) return; if (!g.moved) { g.moved = true; map.closePopup(); peek(null); }
+      const t = map.containerPointToLatLng([g.from.x + dx, g.from.y + dy]), h = rangeNow.home, k = P.km(h.lat, h.lon, t.lat, t.lng), f = k > AIMFAR ? AIMFAR / k : 1; putRange({ lat: h.lat + (t.lat - h.lat) * f, lon: h.lon + (t.lng - h.lon) * f });
+    });
+    document.addEventListener('pointerup', e => { if (rangeGrab && e.pointerId === rangeGrab.id) end(false); }); document.addEventListener('pointercancel', e => { if (rangeGrab && e.pointerId === rangeGrab.id) end(true); });
+    el.addEventListener('click', e => { if (rangeEat) { rangeEat = false; e.stopPropagation(); } }, true); // 動かし終わりを、地図を押したことにしない
+  }
+  new MutationObserver(() => { if (!$('webBody').querySelector('.mealpane')) hideRange(); }).observe($('webBody'), { childList: true });
   function pickMeal(d, k, btn) {
-    const e = d.events[k], at = mealAt(d, e), key = mealKey(d, e), pane = document.createElement('div'), by = plan; pane.className = 'mealpane';
-    pane.innerHTML = `<form class="mealfind"><input type="search" aria-label="お店の種類や名前で探す" placeholder="そば、ラーメンなど"><button>探す</button></form><p class="meta" role="status"></p><div class="meallist"></div>
+    const e = d.events[k], home = mealAt(d, e), key = mealKey(d, e), pane = document.createElement('div'), by = plan; pane.className = 'mealpane'; let at = (mealAim.get(key) || { at: home }).at;
+    pane.innerHTML = `<form class="mealfind"><input type="search" aria-label="お店の種類や名前で探す" placeholder="そば、ラーメンなど"><button>探す</button></form><p class="meta" role="status"></p><p class="meta rangetip">地図の点線の中を押さえて動かすと、動かした先で探し直します。<button type="button" class="link" hidden>元の場所に戻す</button></p><div class="meallist"></div>
       <p><a href="${esc(nearUrl(at))}" target="_blank" rel="noopener">Googleマップの地図で見る</a></p><details><summary>お店の名前を自分で書いて入れる</summary><form class="mealown"><input type="text" maxlength="60" aria-label="お店の名前" placeholder="お店の名前"><button>昼食に入れる</button></form></details>`;
     const say = t => { pane.querySelector('[role=status]').textContent = t; }, list = pane.querySelector('.meallist'), put = m => { if (plan === by) setMeal(key, m); else say('旅程が変わりました。昼食の行から、もう一度開いてください。'); }; let seq = 0;
     pane.querySelector('.mealown').onsubmit = ev => { ev.preventDefault(); const m = mealOk({ name: ev.target.querySelector('input').value }); if (m) put(m); };
     const own = why => { say(why); list.textContent = ''; pane.querySelector('details').open = true; };
-    async function find(word, r) {
-      const my = ++seq; showRange(at, r, word); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
+    const back = pane.querySelector('.rangetip button'), move = p => { at = p; find(rangeNow.word, rangeNow.r, true); }; back.onclick = () => { if (rangeNow) move(home); };
+    async function find(word, r, moved) {
+      const my = ++seq, away = at !== home; if (away || mealAim.has(key) || word || r !== 5) mealAim.set(key, { at, r, word }); back.hidden = !away; showRange(at, r, word, { key, home, moved, drop: move }); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
       if (Basemap.rateUse.full()) return own('Googleの表示が、今日の上限（300回）に達しました。お店の名前を下に書くと、昼食に入れられます。'); say('お店を探しています'); list.textContent = '';
       const bad = () => { if (my === seq) own('お店の一覧を出せませんでした。お店の名前を下に書くと、昼食に入れられます。'); };
       try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { return bad(); } if (my !== seq || !pane.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) return bad();
@@ -1278,7 +1315,7 @@
     pane.querySelector('.mealfind').onsubmit = ev => { ev.preventDefault(); find(ev.target.querySelector('input').value.trim(), 5); };
     if (narrow()) { const host = btn.closest('li').lastElementChild; host.querySelector('.mealpane')?.remove(); host.append(pane); }
     else { map.closePopup(); webSeq++; $('webName').textContent = '昼食のお店' + (e.place ? `（${e.place}の周辺）` : '（走っている付近）'); $('webOut').href = nearUrl(at); $('webBody').replaceChildren(pane); const was = $('web').hidden || webShut; webShut = $('web').hidden = $('wsplit').hidden = false; if (was) refit(); }
-    find('', 5);
+    { const w = mealAim.get(key) || { r: 5, word: '' }; pane.querySelector('.mealfind input').value = w.word; find(w.word, w.r); }
   }
   $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-meal]'); if (!b || !plan) return; const [di, k] = b.dataset.meal.split('-').map(Number), d = plan.days[di]; if (b.dataset.off) setMeal(mealKey(d, d.events[k]), null); else if (b.dataset.aim) aimMeal(d, k); else pickMeal(d, k, b); });
 
@@ -1302,7 +1339,7 @@
     return res;
   }
   function drawPlan(fit) {
-    planLayer.clearLayers(); mealRange.clearLayers(); map.closePopup(); drawSights();
+    planLayer.clearLayers(); if (fit) mealAim.clear(); if (rangeNow) hideRange(); map.closePopup(); drawSights();
     const all = L.latLngBounds([]), pin = (p, txt, c, flag, title) => L.marker([p.lat, p.lon], { title, zIndexOffset: txt[0] === '泊' ? 1000 : 0, icon: L.divIcon({ className: '', html: `<div class="daylabel ${flag ? 'flag' : ''}" style="--dc:${c};width:28px;height:28px">${txt}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(planLayer);
     const place = (m, p) => m.on('click', () => { if (!fillArmed(p)) openPlace(p); });
     plan.days.forEach(d => {

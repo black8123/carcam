@@ -347,7 +347,7 @@
   }
   /* 昼食のお店の位置が分かっている日の、寄る順番。data.meals は { 昼食の番号: { lat, lon } } を返す関数。
      昼食の番号（key）は、見学地の周辺でとるときはその位置、走りながらとるときは日。after: 立ち寄り先の並びの何番目のあとに入れるか */
-  const MEALFAR = 15;
+  const MEALFAR = 32; // 範囲は元の場所から20kmまで動かせる（app.js の AIMFAR）。その先12kmまで
   function mealStops(p, data) {
     const all = data.meals ? data.meals() : {}, out = []; let base = 0;
     p.days.forEach(d => {
