@@ -58,7 +58,7 @@
   // 現在地。旅程は町内の精度で足りるので、約100mに丸めて使う
   const where = document.createElement('button'); where.type = 'button'; where.id = 'here'; where.innerHTML = svg('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') + '現在地を取得';
   const row = document.createElement('div'), lab = document.querySelector('label[for=startInput]'); row.className = 'labrow'; lab.before(row); row.append(lab, where);
-  const why = document.createElement('p'); why.className = 'note'; why.id = 'hereNote'; why.setAttribute('role', 'status'); why.hidden = true; $('startReset').after(why);
+  const why = document.createElement('p'); why.className = 'note'; why.id = 'hereNote'; why.setAttribute('role', 'status'); why.hidden = true; $('homeAsk').after(why);
   const note = t => { why.hidden = !t; why.textContent = t || ''; };
   const spot = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { timeout: 15000, maximumAge: 60000 }) : no(new Error('none')));
   const reason = e => e && e.code === 1 ? '現在地の利用が許可されていません。スマホの設定で許可するか、出発地を入力してください。' : '現在地が分かりませんでした。出発地を入力するか、もう一度お試しください。';
@@ -89,15 +89,15 @@
     new MutationObserver(l => { if (l.some(x => x.addedNodes.length)) settle(); }).observe($('destList'), { childList: true });
     // 入浴先を指定したら、結果の行が見えるように下の画面を開く
     document.addEventListener('carcam:show', e => { raised = null; if (size === 'low') setSheet(last === 'low' ? 'base' : last); e.detail.scrollIntoView({ block: 'center' }); });
-    // 旅程を消したら、出発地も現在地に戻す
-    $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (!window.APP.plan() && !(s && s.here)) startHere(); }));
+    // 旅程を消したら、出発地も自宅（登録がなければ現在地）に戻す
+    $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (window.APP.plan()) return; if (window.APP.home()) window.APP.goHome(); else if (!(s && s.here)) startHere(); }));
     // 旅程ができたら、結果の先頭を見せる
     let asked = false; $('planForm').addEventListener('submit', () => { asked = true; document.activeElement && document.activeElement.blur(); });
     new MutationObserver(() => { if (!asked || !$('planOut').firstChild) return; asked = false; settle(); if (size === 'low') setSheet(last); $('planOut').scrollIntoView({ block: 'start' }); }).observe($('planOut'), { childList: true });
     const inst = matchMedia('(display-mode: standalone)').matches || navigator.standalone, end = (window.UPDATE || {}).end;
     $('updOut').innerHTML = `<p class="note">${end ? '収録している情報: ' + end + ' 時点。' : ''}新しい情報は、公開しているファイルを入れ替えると、次に開いたときに届きます。</p>${inst ? '' : '<h3>ホーム画面に置く</h3><p class="note">iPhone: Safariの共有ボタンから「ホーム画面に追加」。<br>Android: Chromeの右上のメニューから「ホーム画面に追加」。</p>'}`;
-    // 前回の旅程がなければ、現在地を出発地にする
-    window.APP.ready.then(() => { if (!window.APP.plan()) startHere(); });
+    // 前回の旅程がなければ、自宅（登録がなければ現在地）を出発地にする
+    window.APP.ready.then(() => { if (window.APP.plan()) return; const h = window.APP.home(); if (h) map.setView([h.lat, h.lon], 9, { animate: false }); else startHere(); });
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { /* 圏外で開けないだけ */ });
   });
 })();

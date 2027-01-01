@@ -34,8 +34,8 @@
       <div id="route">
         <div class="field">
           <label for="startInput"><svg class="lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>出発地</label>
-          <div class="startrow"><div class="combo"><input id="startInput" form="planForm" autocomplete="off" placeholder="地名や住所"><ul class="suggest" hidden></ul></div><label class="pick goback" style="--c:var(--sign)" title="旅の最後に出発地へ戻る"><input type="checkbox" id="round" form="planForm" checked><span>出発地に<br>戻る</span></label></div>
-          <button type="button" class="link" id="startReset" hidden>いつもの出発地に戻す</button>
+          <div class="startrow"><div class="combo"><input id="startInput" form="planForm" autocomplete="off" placeholder="地名や住所"><ul class="suggest" hidden></ul></div><button type="button" id="homeBtn" aria-pressed="false" title="出発地を自宅にする"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5L12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6"/></svg>自宅</button><label class="pick goback" style="--c:var(--sign)" title="旅の最後に出発地へ戻る"><input type="checkbox" id="round" form="planForm" checked><span>出発地に<br>戻る</span></label></div>
+          <div id="homeAsk" role="status" hidden></div>
         </div>
         <div class="field">
           <div class="labrow"><label for="destInput"><svg class="lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/></svg>目的地（訪ねる順に追加）</label><span class="labtools"><button type="button" class="link" id="destMore" aria-expanded="false" aria-controls="destBox" hidden>追加</button><button type="button" class="link" id="clearPlan" hidden>旅程をクリア</button></span></div>
@@ -128,6 +128,7 @@
         </div>
       </form>
       <div id="carOut"></div>
+      <div id="homeSet" hidden></div>
     </section>
   </div>
   <div id="split" role="separator" aria-orientation="vertical" aria-label="左の画面の幅" aria-controls="panel" tabindex="0" title="ドラッグで幅を変更。左端まで動かすか、ダブルクリックで隠す"></div>

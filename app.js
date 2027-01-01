@@ -464,7 +464,10 @@
   }
 
   /* ---- 旅程フォーム ---- */
-  const home = window.HOME || null, samePt = (a, b) => !!a && !!b && a.lat === b.lat && a.lon === b.lon;
+  // 自宅。PC版は data/home.js の場所。スマホ版は公開するファイルに入れられないので、本人が登録した場所をその端末の中だけに持つ
+  const HOMEKEY = 'carcam.home'; let home = window.HOME || null;
+  if (!home) try { const h = JSON.parse(localStorage.getItem(HOMEKEY)); if (h && Number.isFinite(h.lat) && Number.isFinite(h.lon)) home = { name: '自宅', lat: h.lat, lon: h.lon }; } catch (e) { /* 未登録として始める */ }
+  const samePt = (a, b) => !!a && !!b && a.lat === b.lat && a.lon === b.lon;
   let start = home, dests = [], plan = null, busy = 0;
   const pickLayer = L.layerGroup().addTo(map), startLayer = L.layerGroup().addTo(map);
   // 出発地と目的地は、どの画面でも出す
@@ -509,7 +512,7 @@
   $('stayBox').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
   $('kindChecks').onchange = () => refind();
   const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
-  const drawStart = () => { $('startInput').value = start ? start.name : ''; $('startReset').hidden = !home || samePt(start, home); drawPicks(); };
+  const drawStart = () => { $('startInput').value = start ? start.name : ''; $('homeBtn').setAttribute('aria-pressed', String(!!home && samePt(start, home))); $('homeAsk').hidden = true; drawPicks(); };
   const stale = () => { if (plan) say(''); }; // 条件を変えたら、前の知らせを消す。作り直しの案内文は出さない（本人の希望）
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
@@ -517,7 +520,17 @@
   function addDest(p) {
     const vi = dests.findIndex(x => x.via && !x.bath && samePt(x, p)); if (vi >= 0) { dests[vi] = copy({ ...dests[vi], via: false }); drawDests(); stale(); return; } // 経由地を目的地に格上げする
     const d = copy(p); if (/^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
-  $('startReset').onclick = () => setStart(home);
+  const goHome = () => { setStart(home); const n = $('hereNote'); if (n) n.hidden = true; };
+  const drawHome = () => { $('homeSet').hidden = !home || !!window.HOME; $('homeSet').innerHTML = '<h3>自宅</h3><p class="note">自宅の場所を、この端末の中だけに登録しています。</p><button type="button" id="homeDrop">自宅の登録を消す</button>'; };
+  $('homeBtn').onclick = () => {
+    if (home) { if (!samePt(start, home) || $('startInput').value !== start.name) goHome(); return; }
+    const typed = $('startInput').value.trim(), ok = start && typed === start.name; $('homeAsk').hidden = false;
+    $('homeAsk').innerHTML = ok ? `<p>いまの出発地「${esc(start.name)}」を、自宅として登録しますか？登録した場所は、この端末の中だけに保存します。</p><button type="button" class="primary" data-h="1">自宅に登録</button> <button type="button" data-h="">やめる</button>` : '<p>自宅がまだ登録されていません。出発地の欄に自宅の場所を入れて候補から選び、もう一度「自宅」を押すと登録できます。</p>';
+  };
+  $('homeAsk').onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; $('homeAsk').hidden = true; if (!b.dataset.h || !start) return;
+    home = { name: '自宅', lat: start.lat, lon: start.lon }; try { localStorage.setItem(HOMEKEY, JSON.stringify(home)); } catch (x) { say('自宅を保存できませんでした。アプリを閉じるまでは使えます。'); } goHome(); drawHome(); };
+  $('homeSet').onclick = e => { if (e.target.id !== 'homeDrop') return; home = null; try { localStorage.removeItem(HOMEKEY); } catch (x) { /* 保存できない端末では残っていない */ } drawStart(); drawHome(); };
+  drawHome();
   $('startInput').addEventListener('focus', () => $('startInput').select());
   $('startInput').addEventListener('blur', () => { if (!$('startInput').value.trim() && start) $('startInput').value = start.name; });
   const resolveStart = combo($('startInput'), setStart);
@@ -1594,13 +1607,13 @@
     FLAGS.forEach(i => { if (typeof s.v[i] === 'boolean') $(i).checked = s.v[i]; }); drawMore(); if (typeof s.festPref === 'string') { festPref = s.festPref; if (!FESTPREFS.includes(festPref) && !fests.some(e => e.pref === festPref)) festPref = ''; drawFestTabs(); }
     const kinds = Array.isArray(s.kinds) ? s.kinds : [], find = Array.isArray(s.find) ? s.find : [], had = kinds.length ? kinds.concat(find.filter(k => k === 'subaru')) : find; // 2つの画面に分かれていたころの控えも読む
     [['kindChecks', had], ['findKinds', find]].forEach(([id, l]) => $(id).querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = l.includes(x.value) || (EVS.includes(x.value) && l.includes('charger')); })); drawEv();
-    if (pt(s.start)) start = s.start; dests = (Array.isArray(s.dests) ? s.dests : []).filter(pt); drawStart(); drawDests(); refind();
+    if (pt(s.start) && (waiting || !home)) start = s.start; /* 旅程がなければ、いつも自宅から始める */ dests = (Array.isArray(s.dests) ? s.dests : []).filter(pt); drawStart(); drawDests(); refind();
     if (!waiting) return; const my = ++busy; say('前回の旅程を開いています。');
     try { const q = await rebuild(waiting, my); if (!q) return; if (q.error) { say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); return; } showPlan(q, current === 'plan'); }
     catch (e) { console.error(e); say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); }
     finally { waiting = null; }
   }
-  window.APP = { map, setStart, refit, plan: () => plan, start: () => start, ready: bringBack().finally(keepLast) }; // スマホ版（mobile/phone.js）が使う
+  window.APP = { map, setStart, refit, plan: () => plan, start: () => start, home: () => home, goHome, ready: bringBack().finally(keepLast) }; // スマホ版（mobile/phone.js）が使う
   loadFests();
   ['click', 'change'].forEach(t => document.addEventListener(t, () => { clearTimeout(lastTimer); lastTimer = setTimeout(keepLast, 400); }));
   window.addEventListener('pagehide', keepLast);
