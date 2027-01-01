@@ -997,7 +997,7 @@
   function placePic(p) {
     const out = (d, c, t) => `<span class="lead" title="${esc(t)}" style="--c:${c}">${line(d)}</span>`;
     if (p.fest) return out(PLACEPIC.催し, 'var(--fest)', '週末イベント');
-    const near = p.id && byId.get(p.id) ? [byId.get(p.id)] : data.spots.concat(places).filter(s => samePt(s, p)), s = near.find(x => x.name === p.name) || near[0];
+    const s = spotAt(p);
     if (s) return out((isRv(s.kind) ? KINDPIC.rv : KINDPIC[s.kind]) || PLACEPIC[s.sub && seePic(s)] || PLACEPIC.場所, KINDS[s.kind].c, kindText(s));
     if (data.onsen.some(o => samePt(o, p))) return out(PLACEPIC.湯, 'var(--bath)', '入浴施設');
     if (data.ev.some(o => samePt(o, p))) return out(PLACEPIC.電, 'var(--ev)', '充電器');
@@ -1062,10 +1062,80 @@
       ${alts.length ? `<details class="alts"><summary>宿を変える（候補${alts.length}件）</summary><ul>${alts.map(a => `<li><div>${spotBtn(a.spot)}<p class="meta">${kindDot(a.spot.kind)} ${kindText(a.spot)}・ルートから約${a.off.toFixed(0)}km${a.onsen ? '・近くに入浴施設' : ''}${seasonTag(a.spot, night)}${a.spot.nc ? '<br>連絡先は未登録' : ''}</p></div><button data-act="swap" data-night="${d.last.night}" data-id="${esc(a.spot.id)}">ここにする</button></li>`).join('')}</ul></details>` : ''}
       </div></article>`;
   }
+  /* ---- 旅の名前と、旅程の頭の帯 ----
+     名前は、目的地の名前と種類・日帰りか・船に乗るかから決まった言い回しで付ける。本人が書き換えたら、目的地が同じ間はそれを使う */
+  const spotAt = p => { const near = p.id && byId.get(p.id) ? [byId.get(p.id)] : data.spots.concat(places).filter(s => samePt(s, p)); return near.find(x => x.name === p.name) || near[0]; };
+  // 色、言い回し、帯の絵（右寄せで、x は 430〜720 がいつも見える）
+  const HILL = 'M0 44L70 18l60 22 70-30 80 34 60-22 80 20 60-26 70 28 60-20 110 26v14H0z', TRIPS = {
+    城: ['#8a2f5c', 'お城めぐりの旅', '<path d="M585 52l6-13h40l6 13zM593 39v-9h36v9zM588 30l8-6h30l8 6zM599 24v-7h24v7zM594 17l17-11 17 11z"/>'],
+    参: ['#a83a2a', 'お参りの旅', '<path d="M584 12h54v5h-54zM588 22h46v4h-46zM594 17h5v35h-5zM623 17h5v35h-5z"/>'],
+    湯: ['#0b6fb3', '湯けむりの旅', '<path d="M580 36h62c0 10-12 16-31 16s-31-6-31-16z"/><path d="M597 31c-5-7 5-11 0-20M611 31c-5-7 5-13 0-24M625 31c-5-7 5-11 0-20" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>'],
+    海: ['#14627d', '潮風の旅', '<path d="M580 42h62l-9 10h-44zM609 8v31h-22zM613 14v25h20z"/>'],
+    水: ['#14627d', '水辺の旅', '<path d="M580 42h62l-9 10h-44zM609 8v31h-22zM613 14v25h20z"/>'],
+    船: ['#1f3a93', '海をわたる旅', '<path d="M570 38h84l-10 14h-64zM584 26h54v10h-54zM594 16h30v8h-30zM603 6h9v8h-9z"/>'],
+    山: ['#3f6a22', '絶景を見にゆく旅', '<path d="M566 52l30-42 16 22 9-11 25 31z"/>'],
+    町: ['#7a4a1c', '町あるきの旅', '<path d="M574 52V32l14-11 14 11v20zM606 52V26l14-11 14 11v26z"/>'],
+    史: ['#7a4a1c', '歴史をたどる旅', '<path d="M580 24l31-16 31 16zM585 28h6v18h-6zM599 28h6v18h-6zM617 28h6v18h-6zM631 28h6v18h-6zM580 47h62v5h-62z"/>'],
+    館: ['#7a4a1c', '文化にふれる旅', '<path d="M580 24l31-16 31 16zM585 28h6v18h-6zM599 28h6v18h-6zM617 28h6v18h-6zM631 28h6v18h-6zM580 47h62v5h-62z"/>'],
+    遊: ['#a8450c', 'わくわくの旅', '<path d="M611 29l-14 23h28z"/><circle cx="611" cy="27" r="20" fill="none" stroke="#fff" stroke-width="3"/><path d="M611 7v40M591 27h40M597 13l28 28M625 13l-28 28" stroke="#fff" stroke-width="2"/>'],
+    園: ['#4d6b1a', 'のんびり散歩の旅', '<path d="M608 52V34h6v18z"/><circle cx="611" cy="21" r="15"/><path d="M640 52V40h4v12z"/><circle cx="642" cy="33" r="9"/>'],
+    眺: ['#2f5f8a', '景色をながめる旅', '<path d="M609 4h4l3 20 9 28h-7l-7-20-7 20h-7l9-28z"/><path d="M600 22h22v4h-22z"/>'],
+    祭: ['#6a2f8f', 'イベントを楽しむ旅', '<path d="M572 8q38 16 76 0" fill="none" stroke="#fff" stroke-width="2"/><path d="M581 13h12l-6 13zM605 17h12l-6 13zM629 13h12l-6 13z"/><path d="M590 52l21-16 21 16z"/>'],
+    名: ['#3d5a50', '名所をたずねる旅', '<path d="M611 7l6 14 15 1-12 10 4 15-13-8-13 8 4-15-12-10 15-1z"/>'],
+    泊: ['#1f6b4f', '', '<path d="M584 52l24-34 24 34z"/><path d="M604 52l4-15 4 15z" fill="#1f6b4f"/>'],
+    野: ['#6b5200', '', '<path d="M584 52l24-34 24 34z"/><path d="M604 52l4-15 4 15z" fill="#6b5200"/><path d="M652 52V42h4v10zM642 43l12-26 12 26z"/>'],
+    宿: ['#5a3210', '', '<path d="M590 52V14h42v38z"/><path d="M597 20h6v6h-6zM608 20h6v6h-6zM619 20h6v6h-6zM597 32h6v6h-6zM608 32h6v6h-6zM619 32h6v6h-6z" fill="#5a3210"/>'],
+    道: ['#3d5a50', '気ままな旅', '<path d="M611 52c12-15 17-22 17-30a17 17 0 00-34 0c0 8 5 15 17 30z"/><circle cx="611" cy="22" r="6" fill="#3d5a50"/>']
+  };
+  const SUBTRIP = { 城: '城', 神社: '参', 寺: '参', 湯: '湯', 魚: '遊', 動物: '遊', 遊園地: '遊', 公園: '園', 塔: '眺', 橋: '眺', 町: '町', 星: '名', 山: '山' };
+  const tripKind = p => { if (p.fest) return '祭'; const s = spotAt(p); if (!s) return data.onsen.some(o => samePt(o, p)) ? '湯' : '道';
+    if (!s.sub) return s.kind === 'hotel' ? '宿' : s.kind === 'auto' || s.kind === 'camp' ? '野' : isRv(s.kind) || s.kind === 'conv' || s.kind === 'other' || s.kind === 'parking' || p.sleep ? '泊' : '道';
+    return /^(岬|海岸)$/.test(s.sub) ? '海' : /^(美術館|博物館)$/.test(s.sub) ? '館' : SUBTRIP[seePic(s)] || (seePic(s) === '水' ? '水' : seePic(s) === '館' ? '史' : '名'); };
+  const shortName = n => n.replace(/[（(].*?[）)]/g, '').replace(/^RVパーク(ライト|スマート)?[\s　:：・]*/, '').replace(/^道の駅[\s　]*/, '').replace(/[「」]/g, '').trim() || n;
+  // 宿の名前から地名を取り出す。近くの名所か道の駅と同じ漢字の並びがあれば、それを地名とみる（ロマントピア月ヶ瀬と月ヶ瀬梅林 → 月ヶ瀬）
+  const PLAIN = /公園|温泉|高原|神社|大社|神宮|海岸|水浴|牧場|自然|中央|森林|文化|会館|博物|美術|資料|記念|城跡|国際|総合|健康|農園|運動|広場|駐車|野営|観光|体験|物産|会場|前店|本店|支店|駅前|市場|交流|施設|古墳|遺跡|庭園|展望|渓谷|湖畔|大橋|公民|県立|国立|市立|町立/;
+  function areaOf(p) {
+    const runs = n => shortName(n).replace(/店$/, '').match(/[一-龠々][一-龠々ヶケ]+/g) || [], mine = runs(p.name); let best = '';
+    data.spots.filter(s => s.kind === 'michi').concat(sights).forEach(s => { if (s.name === p.name || Math.abs(s.lat - p.lat) > .14 || P.km(s.lat, s.lon, p.lat, p.lon) > 15) return;
+      runs(s.name).forEach(r => mine.forEach(m => { for (let i = 0; i < m.length; i++) for (let j = m.length; j - i >= Math.max(2, best.length + 1); j--) { const c = m.slice(i, j); if ((i === 0 || j === m.length) && (r.startsWith(c) || r.endsWith(c)) && !PLAIN.test(c)) { best = c; break; } } })); });
+    return best || shortName(p.name);
+  }
+  const tripDests = l => { const d = l.filter(x => !x.bath), m = d.filter(x => !x.via); return m.length ? m : d; };
+  function tripOf(p) {
+    const main = tripDests(p.req.dests), all = main.map(d => ({ d, k: tripKind(d) })), lodge = x => '泊野宿'.includes(x.k), see = all.filter(x => !lodge(x)), day = !p.nights, end = t => day ? t.replace(/旅$/, '日帰り旅') : t;
+    const names = [...new Set((see.length ? see : all).map(x => lodge(x) ? areaOf(x.d) : shortName(x.d.name)))], two = (a, b) => b && (a + b).length <= 13 ? `${a}と${b}` : a;
+    if (!names.length) return { kind: '道', name: end('気ままな旅') };
+    if (!see.length) { const k = all[0].k, a = two(names[0], names[1]), n = p.nights; return { kind: p.shipMin ? '船' : k, name: p.shipMin ? `${a}へ、${end('海をわたる旅')}` : day ? `${a}へ、日帰り旅` : k === '宿' ? `${a}で、ごほうびの宿` : k === '野' ? `${a}で、キャンプの夜` : n > 1 ? `${a}で、のんびり${n}泊` : `${a}で、ひと晩の車中泊` }; }
+    const stay = all.find(lodge), a = two(names[0], names[1] || (stay && areaOf(stay.d))), k = p.shipMin ? '船' : see[0].k, same = see.every(x => TRIPS[x.k][1] === TRIPS[see[0].k][1]);
+    return { kind: k, name: p.shipMin ? `${a}へ、${end(TRIPS.船[1])}` : `${a}、${end(same ? TRIPS[k][1] : '名所めぐりの旅')}` };
+  }
+  let tripName = null; // 本人が付けた名前 { key, name }
+  const tripKey = l => tripDests(l).map(d => d.lat + ',' + d.lon).sort().join(' '), ownName = p => tripName && tripName.key === tripKey(p.req.dests) ? tripName.name : '';
+  const takeName = p => { tripName = p && p.named === true && typeof p.name === 'string' && p.name ? { key: tripKey(p.req.dests), name: p.name.slice(0, 40) } : null; };
+  const factPic = { 距離: '<path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h7"/>', 時間: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 円: '<path d="M6 4l6 8 6-8M12 12v8M7 13h10M7 17h10"/>', 泊: '<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>', 船: '<path d="M4 14h16l-2.5 5h-11zM7 14V9h10v5M12 9V5"/>', 着: '<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>' };
+  function tripHtml(p, rate) {
+    const t = tripOf(p), own = ownName(p), [c, , art] = TRIPS[t.kind], last = p.days[p.days.length - 1], via = p.req.dests.filter(d => d.via && !d.bath);
+    const lodges = [...new Set(p.chosen.map(x => isRv(x.spot.kind) ? 'RVパーク' : x.spot.kind === 'conv' ? 'コンビニ' : KINDS[x.spot.kind].n))], back = last.off + (last.ship || 0);
+    const facts = [['距離', `${Math.round(p.km)}km`, '走行', '#1b5fc1'], ['時間', dur(p.min), '運転', '#14804f'], !p.approx && ['円', p.yen ? `約${p.yen.toLocaleString()}円` : 'なし', p.yen ? '高速・有料' : '有料道路', '#c4500a'], p.shipMin && ['船', dur(p.shipMin), '船', '#1f3a93'], p.nights ? ['泊', `${p.nights}泊`, lodges.length === 1 ? lodges[0] : '宿', '#6a3fb5'] : ['着', clock(last.arriveClock), '到着', '#6a3fb5']].filter(Boolean);
+    return `<div class="trip" style="--tc:${c}"><div class="triptop"><span class="triptag">${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}　${dateOf(p.req.date, 0)}${back ? '〜' + dateOf(p.req.date, back) : ''}</span>
+      <div class="tripline"><h2>${esc(own || t.name)}</h2><button type="button" data-trip="edit" aria-label="旅の名前を書き換える" title="旅の名前を書き換える">${line('<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/>')}</button></div>
+      <div class="tripedit" hidden><input type="text" maxlength="40" aria-label="旅の名前" value="${esc(own || t.name)}"><button type="button" data-trip="ok">決定</button><button type="button" data-trip="auto">自動の名前</button></div>
+      <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
+      <svg class="scene" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="690" cy="13" r="9" fill="#f6c544"/><path d="${HILL}" fill="#fff" opacity=".16"/><g fill="#fff">${art}</g><path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><path d="M502 28h34a5 5 0 0 1 5 5v14h-46V34a6 6 0 0 1 7-6z" fill="#fff"/><path d="M500 32h11v7h-11zM515 32h11v7h-11z" fill="var(--tc)"/><path d="M530 32h5l3 7h-8z" fill="var(--tc)"/><circle cx="505" cy="48" r="4.5" fill="#1c2622"/><circle cx="531" cy="48" r="4.5" fill="#1c2622"/></svg></div>
+      <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>
+      <details><summary>計算のめやす</summary><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
+  }
+  function setTrip(act) {
+    const box = $('planOut').querySelector('.trip'), edit = box.querySelector('.tripedit'), row = box.querySelector('.tripline'), inp = edit.querySelector('input'), auto = tripOf(plan).name;
+    if (act === 'edit') { row.hidden = true; edit.hidden = false; inp.focus(); inp.select(); return; }
+    if (act !== 'cancel') { const v = act === 'auto' ? '' : inp.value.trim().slice(0, 40); tripName = v && v !== auto ? { key: tripKey(plan.req.dests), name: v } : null; drawSave(); keepLast(); }
+    const now = ownName(plan) || auto; row.querySelector('h2').textContent = now; inp.value = now; edit.hidden = true; row.hidden = false; row.querySelector('button').focus();
+  }
+  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (b && plan) setTrip(b.dataset.trip); });
+  $('planOut').addEventListener('keydown', e => { if (!e.target.closest('.tripedit input') || e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); setTrip('ok'); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTrip('cancel'); } });
   function showPlan(p, fit) {
     if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
-    $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `<div class="summary"><p><strong>${esc(destNames(p.req.dests))}</strong></p>${p.req.dests.some(d => d.via && !d.bath) ? `<p class="meta">経由: ${esc(p.req.dests.filter(d => d.via && !d.bath).map(d => d.name).join('・'))}</p>` : ''}<p>${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}・${Math.round(p.km)}km・運転${dur(p.min)}${p.shipMin ? '・船' + dur(p.shipMin) : ''}</p>${p.approx ? '' : p.yen ? `<p>高速・有料道路 約${p.yen.toLocaleString()}円<small>（普通車・ETC・割引なしの目安${p.shipMin ? '。船の運賃は別' : ''}）</small></p>` : `<p>有料道路は使いません${p.shipMin ? '（船の運賃は別）' : ''}</p>`}
-      <p class="meta">電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></div>
+    $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `${tripHtml(p, rate)}
       ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
@@ -1333,15 +1403,15 @@
 
   /* ---- 保存した旅 ---- */
   function drawSaved() {
-    $('savedList').innerHTML = store.plans.length ? store.plans.map((p, i) => `<li><h3>${esc(p.title)}</h3><p class="meta">${dateOf(p.req.date, 0)}出発・${p.spots.length ? '宿: ' + p.spots.map(s => esc(s.name)).join('、') : '日帰り'}</p><div class="actions"><button data-act="load" data-i="${i}">開く</button><button data-act="unsave" data-i="${i}">削除</button></div></li>`).join('') : '<li>まだありません。「旅程作成」で提案された旅を保存すると、ここに並びます。</li>';
+    $('savedList').innerHTML = store.plans.length ? store.plans.map((p, i) => `<li><h3>${esc(typeof p.name === 'string' && p.name || p.title)}</h3><p class="meta">${typeof p.name === 'string' && p.name ? esc(p.title) + '<br>' : ''}${dateOf(p.req.date, 0)}出発・${p.spots.length ? '宿: ' + p.spots.map(s => esc(s.name)).join('、') : '日帰り'}</p><div class="actions"><button data-act="load" data-i="${i}">開く</button><button data-act="unsave" data-i="${i}">削除</button></div></li>`).join('') : '<li>まだありません。「旅程作成」で提案された旅を保存すると、ここに並びます。</li>';
   }
   function packPlan() {
     const r = plan.req, cut = c => ({ leg: c.leg, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) });
-    return { title: destNames(r.dests) + ' ' + (plan.nights ? plan.nights + '泊' : '日帰り'), req: { ...r, kinds: [...r.kinds], favs: [], car: undefined }, spots: plan.chosen.map(c => ({ id: c.spot.id, name: c.spot.name, spot: c.spot, ...cut(c) })) };
+    const own = ownName(plan); return { title: destNames(r.dests) + ' ' + (plan.nights ? plan.nights + '泊' : '日帰り'), name: own || tripOf(plan).name, named: !!own, req: { ...r, kinds: [...r.kinds], favs: [], car: undefined }, spots: plan.chosen.map(c => ({ id: c.spot.id, name: c.spot.name, spot: c.spot, ...cut(c) })) };
   }
   // 同じ旅を二重に保存しない。openId は、開いている（または直前に保存した）旅。行き先が1つも重ならない旅になったら、別の旅とみなす
   let openId = null;
-  const sigOf = p => JSON.stringify([p.req.start, ...p.req.dests].map(d => [d.name, d.lat, d.lon, d.stay || 0, !!d.sleep]).concat([[p.req.date, p.req.departMin, p.req.round, !!p.req.noToll, p.req.stayMin], p.spots.map(s => s.id)]));
+  const sigOf = p => JSON.stringify([p.req.start, ...p.req.dests].map(d => [d.name, d.lat, d.lon, d.stay || 0, !!d.sleep]).concat([[p.req.date, p.req.departMin, p.req.round, !!p.req.noToll, p.req.stayMin], p.spots.map(s => s.id)], p.named ? p.name : ''));
   const openOne = () => store.plans.find(p => p.id === openId && p.req.dests.some(a => !a.via && plan.req.dests.some(b => samePt(a, b))));
   function saveHtml(done) {
     const g = sigOf(packPlan());
@@ -1375,7 +1445,7 @@
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
       $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0'); drawMore();
       $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = x.value === 'rvev' ? !!req.rvev : req.kinds.has(x.value); }); $('kindChecks').onchange();
-      openId = p.id; say(''); tab('plan'); showPlan(q, true);
+      openId = p.id; takeName(p); say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
     finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を作成'; }
   }
@@ -1612,7 +1682,7 @@
     [['kindChecks', had], ['findKinds', find]].forEach(([id, l]) => $(id).querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = l.includes(x.value) || (EVS.includes(x.value) && l.includes('charger')); })); drawEv();
     if (pt(s.start) && (waiting || !home)) start = s.start; /* 旅程がなければ、いつも自宅から始める */ dests = (Array.isArray(s.dests) ? s.dests : []).filter(pt); drawStart(); drawDests(); refind();
     if (!waiting) return; const my = ++busy; say('前回の旅程を開いています。');
-    try { const q = await rebuild(waiting, my); if (!q) return; if (q.error) { say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); return; } showPlan(q, current === 'plan'); }
+    try { const q = await rebuild(waiting, my); if (!q) return; if (q.error) { say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); return; } takeName(waiting); showPlan(q, current === 'plan'); }
     catch (e) { console.error(e); say('前回の旅程を開けませんでした。「旅程を作成」を押すと作り直せます。'); }
     finally { waiting = null; }
   }

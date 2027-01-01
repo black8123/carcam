@@ -50,3 +50,4 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 #findPart { --gap: 14px; } #findPart::before, #planPart:has(#planOut:empty) + #findPart::before { height: 18px; margin-top: 8px; }
 :root { --dh: 44px; }
 .tl .pstay { font-size: 16px; }
+.tripline button { width: 44px; height: 44px; } .trip summary { padding: 8px 0; }
