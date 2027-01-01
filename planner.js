@@ -350,7 +350,7 @@
     // hop: 昼食の場所への移動。to 見学のあと、back 昼食のあと見学へ、both 見学の途中（行きと戻り）
     const on = (t, o, at) => ({ t, o, type: 'lunch', eat: LUNCH, hopMin: HOP, stay: LUNCH + (at && at.hop ? HOP * (at.hop === 'both' ? 2 : 1) : 0), ...at }), drive = () => on(t0 + Math.max(0, NOON - end), o0 + .2);
     for (const x of ev) {
-      const a = depart + x.t + add, b = a + x.stay, o = x.o || 0, see = x.type === 'dest' && !x.stop.slept && !x.stop.bath;
+      const a = depart + x.t + add, b = a + x.stay, o = x.o || 0, see = x.type === 'dest' && !x.stop.slept && !x.stop.bath && x.stop.shop == null;
       if (see && a >= 690 && a <= 780) return on(x.t, o - .3, { place: x.name, see: x.stop, hop: 'back' });
       if (a > NOON) return drive();
       if (x.type === 'ferry' && b > 840) return null;

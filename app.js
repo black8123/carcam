@@ -393,6 +393,60 @@
     });
   }
   map.on('moveend', drawPark); $('parkBox').addEventListener('change', drawPark); $('parkAt').textContent = PARKING.at.replace(/-0?/g, '/') + '時点';
+  /* ---- 買い出し・生活のお店 ----
+     data/shops.js は地域の範囲だけを持ち、中身（data/shop番号.js）は、見ている所や宿のまわりの分だけ読み込む。tools/fetch_shops.py が作る */
+  const SHOPK = [{ n: 'スーパー', c: '#a33a12', pic: '<path d="M3 4h2.5l2 11h10l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>' }, { n: '薬・日用品', c: '#8a1f5c', pic: '<rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M9.2 9.2l5.6 5.6"/>' }, { n: 'ランドリー', c: '#1d5fa8', pic: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13.5" r="4.5"/><path d="M7.5 6.5h.01M11 6.5h.01"/>' }, { n: '公衆トイレ', c: '#33691e', pic: '<path d="M5 3h4.5v8.5H5zM5 11.5h15a7 7 0 0 1-6 6.5l.8 3H8l.6-3.6A6 6 0 0 1 5 11.5z"/>' }];
+  const SHOPAREA = window.SHOPAREAS || { at: '', list: [] }, shopAll = [], shopGot = new Map(), SHOPZ = 10, SHOPKM = 10, shopLayer = L.layerGroup().addTo(map);
+  const shopTab = new Map(), shopMax = new Map(), shopShut = new Set(); // 日ごとの、選んだ種類・出す件数・たたんだか
+  $('shopChecks').innerHTML = SHOPK.map((k, i) => `<label class="pick" style="--c:${k.c}"><input type="checkbox" value="sh${i}">${line(k.pic)}${k.n}</label>`).join(''); $('shopAt').textContent = SHOPAREA.at.replace(/-0?/g, '/') + '時点';
+  // 範囲 [南, 西, 北, 東] にかかる地域を読み込む。もう読んであれば true、読み込むときは Promise を返す
+  function getShops(s, w, n, e) {
+    const need = SHOPAREA.list.map((a, i) => i).filter(i => { const a = SHOPAREA.list[i]; return a[0] < n && a[2] > s && a[1] < e && a[3] > w; }); if (need.every(i => shopGot.get(i) === true)) return true;
+    return Promise.all(need.map(i => { if (!shopGot.has(i)) shopGot.set(i, new Promise((ok, ng) => { const el = document.createElement('script'); el.src = `data/shop${i}.js`;
+      el.onload = () => { (window.SHOPS[i] || []).forEach((l, k) => l.forEach(([lat, lon, name, h]) => shopAll.push({ k: shopAll.length, shop: k, lat, lon, name: name || SHOPK[k].n, hours: h === 1 ? '24時間' : (h || '').replace(/(^|-)0/g, '$1').replace('-', '〜') }))); delete window.SHOPS[i]; shopGot.set(i, true); ok(); };
+      el.onerror = () => { shopGot.delete(i); el.remove(); ng(new Error('お店の情報を読み込めません')); }; document.head.append(el); })); return shopGot.get(i); }));
+  }
+  const around1 = (p, k, d = k / 111.2, c = d / Math.cos(p.lat * Math.PI / 180)) => [p.lat - d, p.lon - c, p.lat + d, p.lon + c];
+  function shopMark(s) { const c = SHOPK[s.shop]; return L.marker([s.lat, s.lon], { pane: 'pkTop', icon: L.divIcon({ className: '', html: `<div class="pmark smark" style="--pk:${c.c}">${line(c.pic)}</div>`, iconSize: [24, 24] }) }).on('click', () => { if (!fillArmed(s)) openShop(s); }).bindTooltip(esc(s.name)); }
+  let shopSeq = 0;
+  async function drawShops() {
+    const my = ++shopSeq, on = SHOPK.map((_, i) => $('shopChecks').querySelector(`[value=sh${i}]`).checked), z = map.getZoom(), hint = t => { $('shopHint').textContent = t; $('shopHint').hidden = !t; }; if (!on.includes(true) || z < SHOPZ) { shopLayer.clearLayers(); return hint(on.includes(true) ? '地図を拡大すると出ます。' : ''); }
+    const b = map.getBounds().pad(.1), got = getShops(b.getSouth(), b.getWest(), b.getNorth(), b.getEast());
+    if (got !== true) { hint('読み込んでいます。'); try { await got; } catch (e) { if (my === shopSeq) hint('お店の情報を読み込めませんでした。通信状態を確認して、地図を動かしてください。'); return; } if (my !== shopSeq) return; }
+    hint(''); shopLayer.clearLayers(); const groups = new Map();
+    shopAll.forEach(s => { if (!on[s.shop] || !b.contains([s.lat, s.lon])) return; const p = map.project([s.lat, s.lon], z), k = z >= 17 ? s.k : Math.floor(p.x / 54) + ',' + Math.floor(p.y / 54); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); });
+    groups.forEach(g => {
+      if (g.length === 1) return void shopMark(g[0]).addTo(shopLayer);
+      const lat = g.reduce((a, s) => a + s.lat, 0) / g.length, lon = g.reduce((a, s) => a + s.lon, 0) / g.length, same = g.every(s => s.shop === g[0].shop), c = same ? SHOPK[g[0].shop] : null, d = g.length < 100 ? 28 : 36;
+      L.marker([lat, lon], { pane: 'pkTop', title: `${c ? c.n : '買い出し・生活'} ${g.length}か所。クリックで拡大`, icon: L.divIcon({ className: '', html: `<div class="pmark many"${c ? ` style="--pk:${c.c}"` : ''}>${g.length}</div>`, iconSize: [d, 28] }) }).on('click', () => map.setView([lat, lon], Math.min(z + 2, 17))).addTo(shopLayer);
+    });
+  }
+  map.on('moveend', drawShops); $('parkBox').addEventListener('change', drawShops);
+  // いちばん近い宿の日。10km以内になければ null
+  const shopDay = s => { const l = plan ? plan.days.filter(d => d.night).map(d => ({ d, k: P.km(s.lat, s.lon, d.night.spot.lat, d.night.spot.lon) })).filter(x => x.k <= SHOPKM).sort((a, b) => a.k - b.k) : []; return l[0] || null; };
+  const shopIn = s => dests.some(d => d.shop === s.shop && sameVia(d, s));
+  function openShop(s) {
+    const near = shopDay(s), into = plan && s.k >= 0 && (shopIn(s) || near), m = shopMark(s);
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p><span class="shopk" style="--c:${SHOPK[s.shop].c}">${line(SHOPK[s.shop].pic)}</span> ${SHOPK[s.shop].n}${s.hours ? '・' + s.hours : ''}</p>${near ? `<p>${esc(near.d.night.spot.name)}まで約${Math.max(.1, near.k).toFixed(1)}km（直線）</p>` : ''}${parkLine(s)}${bathLine(s)}${gLink(s, true)}${s.shop === 3 ? '' : gbox(s, s.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button>${into ? `<button class="primary" data-act="shopVia" data-k="${s.k}">${shopIn(s) ? '旅程から外す' : '宿の前に寄る'}</button>` : ''}</div>`);
+    openPop.geo = { name: s.name, lat: s.lat, lon: s.lon }; backTo(s, () => openShop(s)); if (!shopIn(s)) { m.addTo(map); openPop.on('remove', () => m.remove()); }
+  }
+  // 宿に着く前に寄る。入浴場所を選んである日は、その前に入れる。もう入っていれば外す
+  function stopAt(s, day) {
+    if (!plan || busyPlan()) return; if (!sameDests()) return say('目的地が変わっています。先に「旅程を作成」を押してください。');
+    if (current !== 'plan') tab('plan'); const near = day == null ? (shopDay(s) || { d: {} }).d.index : day, hold = day == null ? undefined : 'shop' + day; if (shopIn(s)) return toggleVia(s, undefined, undefined, hold); if (near === undefined) return;
+    const { cur, at } = bathSlot(near); toggleVia(s, near, cur < 0 ? at : cur, hold);
+  }
+  // 旅程の、宿の近くのお店の枠。day を渡すとその日だけを作り直し、focus の所へ戻る
+  function fillShops(day, focus) {
+    const p = plan; document.querySelectorAll('#planOut .shopslot').forEach(async box => {
+      const i = +box.dataset.d, d = p.days[i]; if (day !== undefined && i !== day) return; const spot = d.night.spot, t = shopTab.get(i) || 0, max = shopMax.get(i) || 4;
+      const frame = h => { box.innerHTML = `<details class="sights shopbox" data-d="${i}" data-k="shop${i}" ${shopShut.has(i) ? '' : 'open'}><summary>宿の近くの買い出し・生活</summary><div class="ktabs" role="group" aria-label="お店の種類">${SHOPK.map((k, j) => `<button type="button" data-act="shopTab" data-d="${i}" data-t="${j}" aria-pressed="${j === t}">${k.n}</button>`).join('')}</div>${h}</details>`; };
+      const got = getShops(...around1(spot, SHOPKM)); if (got !== true) { frame('<p class="note">読み込んでいます。</p>'); try { await got; } catch (e) { if (box.isConnected) frame('<p class="note">お店の情報を読み込めませんでした。</p>'); return; } if (!box.isConnected) return; }
+      const all = P.nearest(shopAll.filter(s => s.shop === t), spot, SHOPKM, 200), l = all.slice(0, max);
+      frame(l.length ? `<ul>${l.map(({ x, d: k }) => { const on = shopIn(x); return `<li class="${on ? 'on' : ''}"><button type="button" class="pick" data-act="shop" data-k="${x.k}" data-lat="${x.lat}" data-lon="${x.lon}"><span><b>${esc(x.name)}</b><small>宿から約${Math.max(.1, k).toFixed(1)}km${x.hours ? '・' + x.hours : ''}</small></span></button><button type="button" class="add" data-act="shopVia" data-d="${i}" data-k="${x.k}" aria-pressed="${on}" aria-label="${esc(x.name)}${on ? 'を旅程から外す' : 'に寄る'}">${on ? '外す' : '寄る'}</button></li>`; }).join('')}</ul>${all.length > max ? `<button type="button" class="more" data-act="shopMore" data-d="${i}">さらに表示</button>` : ''}` : `<p class="note">${SHOPKM}km以内に登録がありません。</p>`);
+      const f = focus && box.querySelector(focus); if (f) f.focus({ preventScroll: true });
+    });
+  }
   const GEOACTS = '<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button></div>';
   function setFix(id, p) {
     const e = emp.find(x => x.id === id); if (!e) return; if (p) evFix[e.name] = [+p.lat.toFixed(5), +p.lon.toFixed(5)]; else delete evFix[e.name];
@@ -517,13 +571,14 @@
     pickLayer.clearLayers(); startLayer.clearLayers();
     // 目的地は、左の一覧と同じ番号の札で出す。同じ場所を2度訪ねるときは1つの札にまとめ、泊まる所では「泊」の丸の上に立てる
     const mark = (p, txt, label) => { const w = Math.max(34, 16 + txt.length * 11), up = plan && plan.days.some(d => d.night && P.km(d.night.spot.lat, d.night.spot.lon, p.lat, p.lon) < .05) ? 12 : 0;
-      L.marker([p.lat, p.lon], { title: label + ': ' + p.name, zIndexOffset: 6000 - parseInt(txt, 10) * 10 || 4000, icon: L.divIcon({ className: '', html: `<div class="numpin" style="--dc:${p.via ? color('sight') : '#1c2622'}">${txt}</div>`, iconSize: [w, 42], iconAnchor: [w / 2, 42 + up] }) }).on('click', () => { if (!fillArmed(p)) openPlace(p); }).addTo(pickLayer); };
+      L.marker([p.lat, p.lon], { title: label + ': ' + p.name, zIndexOffset: 6000 - parseInt(txt, 10) * 10 || 4000, icon: L.divIcon({ className: '', html: `<div class="numpin" style="--dc:${p.shop >= 0 ? SHOPK[p.shop].c : p.via ? color('sight') : '#1c2622'}">${txt}</div>`, iconSize: [w, 42], iconAnchor: [w / 2, 42 + up] }) }).on('click', () => { if (!fillArmed(p)) openPlace(p); }).addTo(pickLayer); };
     const s = start;
     if (s) L.marker([s.lat, s.lon], { title: '出発地: ' + s.name, zIndexOffset: 5000, icon: L.divIcon({ className: '', html: '<div class="startpin">出発地</div>', iconSize: [76, 42], iconAnchor: [38, 42] }) }).on('click', () => { if (!fillArmed(s)) openPlace(s); }).addTo(startLayer);
     const l = dests.filter(d => !d.bath), nums = d => l.flatMap((x, i) => samePt(x, d) ? [i + 1] : []);
     l.forEach((d, i) => { const n = nums(d); if (n[0] === i + 1) mark(d, l.length > 1 ? n.join('・') : '目', l.length > 1 ? (d.via ? '経由地' : '目的地') + n.join('・') : '目的地'); });
   }
   function openPlace(p) {
+    if (p.shop >= 0) return openShop(shopAll.find(s => samePt(s, p) && s.shop === p.shop) || p);
     const f = p.fest && festById.get(p.fest.id); if (f) return openFest(f); if (p.bath) { const n = bathNight(p), x = bathNap(p); return openBath(p, n ? n.night.spot : x >= 0 ? dests[x] : null); }
     const x = p.point ? null : data.spots.concat(places).find(s => samePt(s, p) && s.name === p.name) || parkOf(p), id = x ? x.id : '', fav = store.favs.includes(id);
     popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${x && x.pk >= 0 ? parkFacts(x) : parkLine(p)}${p.bath ? '' : bathLine(p)}${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${samePt(p, start) ? '' : '<button data-act="geoStart">出発地にする</button>'}${id ? `<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>` : ''}</div>`, p.point ? null : { ...p, famous: true }); openPop.geo = p; backTo(p, () => openPlace(p));
@@ -553,7 +608,7 @@
   }
   $('stayBox').onclick = e => { if (pickAll(e)) $('kindChecks').onchange(); };
   $('kindChecks').onchange = () => refind();
-  const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
+  const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.shop >= 0 ? { shop: p.shop } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
   const drawStart = () => { $('startInput').value = start ? start.name : ''; $('homeBtn').setAttribute('aria-pressed', String(!!home && samePt(start, home))); $('homeAsk').hidden = true; drawPicks(); };
   const stale = () => { if (plan) say(''); }; // 条件を変えたら、前の知らせを消す。作り直しの案内文は出さない（本人の希望）
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
@@ -727,7 +782,7 @@
   }
   function drawSights() {
     sightLayer.clearLayers(); peek(null); const box = $('sightBox'); if (!plan || !box) return;
-    const evs = festHtml(), { n: wayN, all, list } = suggest(), close = around(), vias = dests.filter(d => d.via && !d.bath), row = (n, sub, attr, on) => `<li><button type="button" class="pick" data-act="${on ? 'viaSee' : 'sight'}" ${attr}><span><b>${esc(n)}</b><small>${sub}</small></span></button><button type="button" class="add ${on ? 'on' : ''}" data-act="via" ${attr} aria-label="${esc(n)}を経由地${on ? 'から外す' : 'に追加'}">${on ? '外す' : '＋ 追加'}</button></li>`;
+    const evs = festHtml(), { n: wayN, all, list } = suggest(), close = around(), vias = dests.filter(d => d.via && !d.bath && d.shop == null), row = (n, sub, attr, on) => `<li><button type="button" class="pick" data-act="${on ? 'viaSee' : 'sight'}" ${attr}><span><b>${esc(n)}</b><small>${sub}</small></span></button><button type="button" class="add ${on ? 'on' : ''}" data-act="via" ${attr} aria-label="${esc(n)}を経由地${on ? 'から外す' : 'に追加'}">${on ? '外す' : '＋ 追加'}</button></li>`;
     // 目的地の周辺の候補は、その目的地を訪ねる日の枠の中に出す（本人の希望）
     const nearHtml = ({ d, n, all, list }, i) => { const cur = nearGroup.get(nearKey(d)) || ''; return `<details class="sights nearby" data-k="${nearKey(d)}" ${nearShut.has(nearKey(d)) ? '' : 'open'}><summary>${esc(d.name)}の周辺の候補（${all}件）</summary><div class="ktabs" role="group" aria-label="${esc(d.name)}の周辺の名所の種類">${kTabs(n, cur, i)}</div>${list.length ? `<ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・約${c.d < 1 ? '1km以内' : Math.round(c.d) + 'km'}`, `data-s="${c.spot.i}"`, false)).join('')}</ul>` : `<p class="note">${AROUND}km以内に候補がありません。</p>`}${all > list.length ? `<button type="button" class="more" data-act="moreAround" data-n="${i}">さらに表示（あと${all - list.length}か所）</button>` : ''}</details>`; };
     const slots = [...document.querySelectorAll('#planOut .nearBox')], dayOf = d => plan.days.findIndex(x => x.stops.some(s => s.role === 'dest' && samePt(s, d)) || (x.night && samePt(x.night.spot, d))), put = slots.map(() => '');
@@ -803,10 +858,10 @@
   // 経由地を足す・外す。足すときは、いちばん遠回りにならない順番に入れる
   // day を渡すと、その日のうちに寄る順番で入れる（at は目的地の並びの位置）
   async function toggleVia(s, day, spot, hold) {
-    if (!plan) return; const my = ++busy, before = dests.slice(), at = dests.findIndex(d => sameVia(d, s)), pos = $('panel').scrollTop, boxAt = () => { const x = hold ? [...document.querySelectorAll('.nearby, .spare')].find(x => (x.dataset.k || x.dataset.d) === hold) : $('sightBox'); return x ? x.getBoundingClientRect().top : top0; }, /* 押した枠がなくなったら、動かさない */ top0 = boxAt(), inBox = !!hold || top0 < $('panel').getBoundingClientRect().top + $('panel').clientHeight / 2; // 名所の一覧から押したときは、上の旅程が伸び縮みしても一覧の位置を保つ
+    if (!plan) return; const my = ++busy, before = dests.slice(), at = dests.findIndex(d => sameVia(d, s)), pos = $('panel').scrollTop, boxAt = () => { const x = hold ? [...document.querySelectorAll('.nearby, .spare, .shopbox')].find(x => (x.dataset.k || x.dataset.d) === hold) : $('sightBox'); return x ? x.getBoundingClientRect().top : top0; }, /* 押した枠がなくなったら、動かさない */ top0 = boxAt(), inBox = !!hold || top0 < $('panel').getBoundingClientRect().top + $('panel').clientHeight / 2; // 名所の一覧から押したときは、上の旅程が伸び縮みしても一覧の位置を保つ
     let legs = null;
     if (at >= 0) { dests.splice(at, 1); if (plan.req.dests.length === before.length) legs = plan.chosen.map(c => c.leg > at ? c.leg - 1 : c.leg); }
-    else if (day != null) { dests.splice(spot, 0, copy({ ...s, via: true, stay: 60 })); legs = plan.chosen.map((c, i) => i < day ? c.leg : c.leg + 1); }
+    else if (day != null) { dests.splice(spot, 0, copy({ ...s, via: true, stay: s.shop >= 0 ? 30 : 60 })); legs = plan.chosen.map((c, i) => i < day ? c.leg : c.leg + 1); }
     else {
       const pts = [start, ...dests, ...($('round').checked ? [start] : [])], d = (a, b) => P.km(a.lat, a.lon, b.lat, b.lon); let bi = 0, bv = Infinity;
       for (let i = 0; i < pts.length - 1; i++) { const v = d(pts[i], s) + d(s, pts[i + 1]) - d(pts[i], pts[i + 1]); if (v < bv - .01) { bv = v; bi = i; } }
@@ -1027,7 +1082,7 @@
   // 宿の近くの入浴施設の候補。名所の候補と同じく、カーソルを合わせると地図に名前、押すと詳しい吹き出し
   const bathsHtml = d => !d.night || !d.onsen.length || (d.night.spot.kind === 'hotel' && !d.stops.some(s => s.bath)) ? '' : `<details class="sights baths" data-d="${d.index}" ${bathShut.has(d.index) ? '' : 'open'}><summary>近くの入浴場所の候補（${d.onsen.length}件）</summary><p>${esc(d.night.spot.name)}からの直線距離です。選ぶと、その日の最後の入浴として旅程に入ります。入浴の時間は、到着時刻などの計算に含めません。</p><ul>${d.onsen.map(o => ({ ...o, on: d.stops.some(s => s.bath && samePt(s, o.x)) })).map(o => `<li class="${o.on ? 'on' : ''}"><button type="button" class="pick" data-act="bath" data-n="${esc(o.x.name)}" data-la="${o.x.lat}" data-lo="${o.x.lon}" data-lat="${o.x.lat}" data-lon="${o.x.lon}" data-id="${esc(d.night.spot.id)}"><span><b>${esc(o.x.name)}</b><small>宿から約${o.d.toFixed(1)}km</small></span></button><button type="button" class="add" data-act="bathPick" data-d="${d.index}" aria-pressed="${o.on}" aria-label="${esc(o.x.name)}を${o.on ? '旅程から外す' : '旅程に入れる'}"${o.on ? '' : ` data-n="${esc(o.x.name)}" data-la="${o.x.lat}" data-lo="${o.x.lon}"`}>${o.on ? '✓ 選択中' : '選択'}</button></li>`).join('')}</ul></details>`;
   const bathShut = new Set(), spareShut = new Set(); // 入浴場所の候補と、時間に余裕のある日の候補をたたんだ日
-  $('planOut').addEventListener('toggle', e => { const x = e.target, how = x.open ? 'delete' : 'add'; if (!x.isConnected) return; if (x.matches('.baths')) bathShut[how](+x.dataset.d); if (x.matches('.spare')) spareShut[how](+x.dataset.d); if (x.matches('.nearby')) nearShut[how](x.dataset.k); }, true);
+  $('planOut').addEventListener('toggle', e => { const x = e.target, how = x.open ? 'delete' : 'add'; if (!x.isConnected) return; if (x.matches('.baths')) bathShut[how](+x.dataset.d); if (x.matches('.spare')) spareShut[how](+x.dataset.d); if (x.matches('.shopbox')) shopShut[how](+x.dataset.d); if (x.matches('.nearby')) nearShut[how](x.dataset.k); }, true);
   const folded = new Set(); // 折りたたんだ日。宿を変えても保ち、新しい旅程では全部開く
   // 日帰りの復路の始まり。最後の目的地（途中の経由地と入浴は除く）を出てからを復路とみる。leg: 何番目の区間からか、t: そこまでの運転時間
   // 旅程の目的地・経由地・宿の名前の前に付ける絵。宿は KINDPIC、名所は種類ごと（世界遺産は名前から城・神社・寺を見分ける）
@@ -1053,6 +1108,7 @@
   const seePic = s => s.sub !== '世界遺産' ? SEEPIC[s.sub] : /城跡?$/.test(s.name) ? '城' : /神社|神宮|大社|天満宮|東照宮/.test(s.name) ? '神社' : /[寺院堂]$/.test(s.name) ? '寺' : /[山島地岳]$/.test(s.name) ? '山' : '館';
   function placePic(p) {
     const out = (d, c, t) => `<span class="lead" title="${esc(t)}" style="--c:${c}">${line(d)}</span>`;
+    if (p.shop >= 0) return out(SHOPK[p.shop].pic, SHOPK[p.shop].c, SHOPK[p.shop].n);
     if (p.fest) return out(PLACEPIC.催し, 'var(--fest)', '週末イベント');
     const s = spotAt(p);
     if (s) return out((isRv(s.kind) ? KINDPIC.rv : KINDPIC[s.kind]) || PLACEPIC[s.sub && seePic(s)] || PLACEPIC.場所, KINDS[s.kind].c, kindText(s));
@@ -1088,7 +1144,7 @@
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { ...span, stay: gap(e.clock, e.clock + e.stay) };
       const eat = next && next.type === 'lunch' && next.at ? next : null; // 滞在の途中で昼食をとるときは、滞在を昼食の前と後に分けて出す
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : ((eat && eat.hop === 'both') || e.full ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via && e.stop.shop == null ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : ((eat && eat.hop === 'both') || e.full ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
       if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${Math.round(e.ship.km)}km。所要時間は見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
       if (e.type === 'lunch') {
@@ -1115,7 +1171,7 @@
     const alts = n ? P.alternatives(plan.cands, plan.chosen, d.last.night, plan.total, plan.req.date, night) : [];
     return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}${daySky(d)}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${battBar}</i></span></button></h3><div class="daybody">
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
-      <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${spareHtml(d)}
+      <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${n ? `<div class="shopslot" data-d="${d.index}"></div>` : ''}${spareHtml(d)}
       <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a>${daySky(d) ? SKYBY : ''}</div>
       ${alts.length ? `<details class="alts"><summary>宿を変える（候補${alts.length}件）</summary><ul>${alts.map(a => `<li><div>${spotBtn(a.spot)}<p class="meta">${kindDot(a.spot.kind)} ${kindText(a.spot)}・ルートから約${a.off.toFixed(0)}km${a.onsen ? '・近くに入浴施設' : ''}${seasonTag(a.spot, night)}${a.spot.nc ? '<br>連絡先は未登録' : ''}</p></div><button data-act="swap" data-night="${d.last.night}" data-id="${esc(a.spot.id)}">ここにする</button></li>`).join('')}</ul></details>` : ''}
       </div></article>`;
@@ -1172,7 +1228,7 @@
   const takeName = p => { tripName = p && p.named === true && typeof p.name === 'string' && p.name ? { key: tripKey(p.req.dests), name: p.name.slice(0, 40) } : null; };
   const factPic = { 店: '<path d="M7 3v7a2 2 0 0 1-4 0V3M5 12v9M5 3v6M17 21v-7h-3V8c0-3 1.5-5 3-5z"/>', 距離: '<path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h7"/>', 時間: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 円: '<path d="M6 4l6 8 6-8M12 12v8M7 13h10M7 17h10"/>', 泊: '<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>', 船: '<path d="M4 14h16l-2.5 5h-11zM7 14V9h10v5M12 9V5"/>', 着: '<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>' };
   function tripHtml(p, rate) {
-    const t = tripOf(p), own = ownName(p), [c, , art] = TRIPS[t.kind], last = p.days[p.days.length - 1], via = p.req.dests.filter(d => d.via && !d.bath);
+    const t = tripOf(p), own = ownName(p), [c, , art] = TRIPS[t.kind], last = p.days[p.days.length - 1], via = p.req.dests.filter(d => d.via && !d.bath && d.shop == null);
     const lodges = [...new Set(p.chosen.map(x => isRv(x.spot.kind) ? 'RVパーク' : x.spot.kind === 'conv' ? 'コンビニ' : KINDS[x.spot.kind].n))], back = last.off + (last.ship || 0);
     const facts = [['距離', `${Math.round(p.km)}km`, '走行', '#1b5fc1'], ['時間', dur(p.min), '運転', '#14804f'], !p.approx && ['円', p.yen ? `約${p.yen.toLocaleString()}円` : 'なし', p.yen ? '高速・有料' : '有料道路', '#c4500a'], p.shipMin && ['船', dur(p.shipMin), '船', '#1f3a93'], p.nights ? ['泊', `${p.nights}泊`, lodges.length === 1 ? lodges[0] : '宿', '#6a3fb5'] : ['着', clock(last.arriveClock), '到着', '#6a3fb5']].filter(Boolean);
     return `<div class="trip" style="--tc:${c}"><div class="triptop"><span class="triptag">${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}　${dateOf(p.req.date, 0)}${back ? '〜' + dateOf(p.req.date, back) : ''}</span>
@@ -1189,7 +1245,7 @@
   const sky = new Map(), skyKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2), SKYBY = '<a class="skyby" href="https://open-meteo.com/" target="_blank" rel="noopener">天気: Open-Meteo.com</a>'; let howOpen = false;
   // その日の天気を出す場所。いちばん長くいる目的地、なければ経由地、宿、前の晩の宿の順
   function skySpot(d, req) {
-    const l = d.stops.filter(s => s.role === 'dest' && !s.bath && P.km(s.lat, s.lon, req.start.lat, req.start.lon) > .5), m = l.filter(s => !s.via), last = d.stops[d.stops.length - 1];
+    const l = d.stops.filter(s => s.role === 'dest' && !s.bath && s.shop == null && P.km(s.lat, s.lon, req.start.lat, req.start.lon) > .5), m = l.filter(s => !s.via), last = d.stops[d.stops.length - 1];
     return (m.length ? m : l).slice().sort((a, b) => (b.stay || 0) - (a.stay || 0))[0] || [last, d.from].find(s => s && s.role === 'night') || null;
   }
   const skyPts = (days, req) => days.flatMap(d => [skySpot(d, req), d.stops.find(s => s.role === 'night')]).filter(Boolean);
@@ -1400,14 +1456,14 @@
   $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-meal]'); if (!b || !plan) return; const [di, k] = b.dataset.meal.split('-').map(Number), d = plan.days[di]; if (b.dataset.off) setMeal(mealKey(d, d.events[k]), null); else if (b.dataset.aim) aimMeal(d, k); else pickMeal(d, k, b); });
 
   function showPlan(p, fit) {
-    if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
+    if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); shopShut.clear(); shopMax.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
     $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `${tripHtml(p, rate)}
       ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
       ${p.widened ? `<p class="warn">近くに候補が少なく、ルートから${p.widened}kmまで広げて探しました。</p>` : ''}
       ${p.chosen.length && !p.dayOk ? '' : `<div class="actions">${p.chosen.length ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '<button data-act="nights" data-n="1">1泊2日にする</button>'}</div>`}${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
-    drawSave(); drawPlan(fit); fillMeals();
+    drawSave(); drawPlan(fit); fillMeals(); fillShops();
   }
   // 復路のうち、往路と同じ道（約60m以内）を通る所を分ける。同じ道は往路の線の上に破線で重ね、両方の色が見えるようにする
   function splitBack(out, back) {
@@ -1478,7 +1534,7 @@
   const order = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
   $('pref').innerHTML = '<option value="">全国</option>' + order.filter(p => prefs.includes(p)).map(p => `<option>${p}</option>`).join('');
   // 駐車場と充電器の欄は index.html にあるものを、描き直すたびに観光名所の後ろへ戻す
-  const evBox = $('evBox'), parkBox = $('parkBox'), listBox = $('listBox'), favBox = $('favBox'), drawEv = () => { evCount(); const on = EVS.concat('evac').some(k => evIn(k).checked); on ? evLayer.addTo(map) : evLayer.remove(); drawEvMarks(); $('evNote').hidden = !on; drawPark(); };
+  const evBox = $('evBox'), parkBox = $('parkBox'), listBox = $('listBox'), favBox = $('favBox'), drawEv = () => { evCount(); const on = EVS.concat('evac').some(k => evIn(k).checked); on ? evLayer.addTo(map) : evLayer.remove(); drawEvMarks(); $('evNote').hidden = !on; drawPark(); drawShops(); };
   const drawFindKinds = () => { const on = checkedIn('findKinds'); evBox.remove(); parkBox.remove(); $('findKinds').innerHTML = festKinds(on) + `<fieldset class="fgroup gsee"><legend>観光名所</legend><div class="checks">${kindChecks(SEES, on)}</div></fieldset>`; $('findKinds').append(parkBox, evBox); addFolds(); };
   // 種類の欄は、見出しを押すとたためる。たたんでいる間は、選んだものを見出しの横に出す。最初は泊まる場所だけを開く
   const FOLD = 'carcam.fold2'; let shutSets = ['充電器', '駐車場', '観光名所', '週末イベント']; try { const l = JSON.parse(localStorage.getItem(FOLD)); if (Array.isArray(l)) shutSets = l.map(x => x === '週末の' + 'イベント' ? '週末イベント' : x); /* 前の帯の名前 */ } catch (e) { /* 最初の状態で始める */ }
@@ -1792,6 +1848,10 @@
     const a = b.dataset.act, s = byId.get(b.dataset.id), pt = b.dataset.lat ? point(+b.dataset.lat, +b.dataset.lon) : null;
     if (a === 'open' && s) openSpot(s, true);
     if (a === 'park' && parks[+b.dataset.k]) openPark(parks[+b.dataset.k], openPop && openPop.back);
+    if (a === 'shop' && shopAll[+b.dataset.k]) { const x = shopAll[+b.dataset.k]; map.setView([x.lat, x.lon], Math.max(map.getZoom(), 15), { animate: false }); openShop(x); }
+    if (a === 'shopVia' && shopAll[+b.dataset.k]) stopAt(shopAll[+b.dataset.k], b.dataset.d === undefined ? null : +b.dataset.d);
+    if (a === 'shopTab') { shopTab.set(+b.dataset.d, +b.dataset.t); shopMax.delete(+b.dataset.d); fillShops(+b.dataset.d, `[data-act=shopTab][data-t="${b.dataset.t}"]`); }
+    if (a === 'shopMore') { shopMax.set(+b.dataset.d, (shopMax.get(+b.dataset.d) || 4) + 6); fillShops(+b.dataset.d, '[data-act=shopMore], li:last-child .add'); }
     if (a === 'bath') openBath({ name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo }, s || (b.closest('.leaflet-popup') && openPop ? openPop.back : null));
     if (a === 'bathBack' && bathFrom) { const f = bathFrom; map.setView([f.lat, f.lon], map.getZoom(), { animate: false }); f.again(); }
     if (a === 'gsite') { const l = b.closest('.leaflet-popup').querySelector('a[data-embed]'); if (l) l.click(); }
