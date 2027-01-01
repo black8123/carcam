@@ -51,3 +51,4 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 :root { --dh: 44px; }
 .tl .pstay { font-size: 16px; }
 .tripline button { width: 44px; height: 44px; } .trip summary { padding: 8px 0; }
+.mealbtns button { min-height: 40px; }
