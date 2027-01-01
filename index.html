@@ -34,7 +34,7 @@
       <div id="route">
         <div class="field">
           <label for="startInput"><svg class="lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>出発地</label>
-          <div class="combo"><input id="startInput" form="planForm" autocomplete="off" placeholder="地名や住所"><ul class="suggest" hidden></ul></div>
+          <div class="startrow"><div class="combo"><input id="startInput" form="planForm" autocomplete="off" placeholder="地名や住所"><ul class="suggest" hidden></ul></div><label class="pick goback" style="--c:var(--sign)" title="旅の最後に出発地へ戻る"><input type="checkbox" id="round" form="planForm" checked><span>出発地に<br>戻る</span></label></div>
           <button type="button" class="link" id="startReset" hidden>いつもの出発地に戻す</button>
         </div>
         <div class="field">
@@ -49,9 +49,9 @@
       <form id="planForm">
         <div class="whenbox"><div class="row when">
           <div class="field"><label for="nights">泊数</label><select id="nights"></select></div>
-          <label class="pick goback" style="--c:var(--sign)"><input type="checkbox" id="round" checked>出発地に戻る</label>
           <div class="field"><label for="date">出発日</label><input type="date" id="date"></div>
-          <div class="field"><div class="lrow"><label for="depart">出発時間</label><button type="button" id="nowBtn" title="出発時間に、いまの時刻を入れる">現在時刻</button></div><input type="time" id="depart" value="09:00" required></div>
+          <div class="field"><label for="depart">出発時間</label><input type="time" id="depart" value="09:00" required></div>
+          <button type="button" id="nowBtn" title="出発時間に、いまの時刻を入れる">現在<br>時刻</button>
         </div></div>
         <div class="morerow"><button type="button" id="offAll" title="泊まる場所・イベント・観光名所・充電器など、ここから下で選んだものを全部オフにする">選択をすべてオフ</button><label class="sw usemore"><span>こだわり条件を適用する</span><input type="checkbox" role="switch" id="useMore" checked></label></div>
         <fieldset id="moreSet">
