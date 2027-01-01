@@ -89,6 +89,8 @@
     new MutationObserver(l => { if (l.some(x => x.addedNodes.length)) settle(); }).observe($('destList'), { childList: true });
     // 入浴先を指定したら、結果の行が見えるように下の画面を開く
     document.addEventListener('carcam:show', e => { raised = null; if (size === 'low') setSheet(last === 'low' ? 'base' : last); e.detail.scrollIntoView({ block: 'center' }); });
+    // 昼食のお店の場所を地図で押すときは、下の画面をたたむ
+    document.addEventListener('carcam:map', () => setTimeout(() => { raised = null; setSheet('low'); }));
     // 旅程を消したら、出発地も自宅（登録がなければ現在地）に戻す
     $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (window.APP.plan()) return; if (window.APP.home()) window.APP.goHome(); else if (!(s && s.here)) startHere(); }));
     // 旅程ができたら、結果の先頭を見せる

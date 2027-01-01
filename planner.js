@@ -329,11 +329,11 @@
     const on = (t, o, at) => ({ t, o, type: 'lunch', eat: LUNCH, hopMin: HOP, stay: LUNCH + (at && at.hop ? HOP * (at.hop === 'both' ? 2 : 1) : 0), ...at }), drive = () => on(t0 + Math.max(0, NOON - end), o0 + .2);
     for (const x of ev) {
       const a = depart + x.t + add, b = a + x.stay, o = x.o || 0, see = x.type === 'dest' && !x.stop.slept && !x.stop.bath;
-      if (see && a >= 690 && a <= 780) return on(x.t, o - .3, { place: x.name, hop: 'back' });
+      if (see && a >= 690 && a <= 780) return on(x.t, o - .3, { place: x.name, see: x.stop, hop: 'back' });
       if (a > NOON) return drive();
       if (x.type === 'ferry' && b > 840) return null;
-      if (see && b > 840) return on(x.t, o + .3, { place: x.name, hop: 'both', at: Math.max(NOON, a + HOP) });
-      if ((see || x.type === 'ferry') && b >= 690) return on(x.t, o + .3, see ? { place: x.name, hop: 'to' } : {});
+      if (see && b > 840) return on(x.t, o + .3, { place: x.name, see: x.stop, hop: 'both', at: Math.max(NOON, a + HOP) });
+      if ((see || x.type === 'ferry') && b >= 690) return on(x.t, o + .3, see ? { place: x.name, see: x.stop, hop: 'to' } : {});
       add += x.stay; t0 = x.t; end = b; o0 = o;
     }
     const goal = depart + min + add; return goal <= NOON || (home && goal <= 780) ? null : drive();
@@ -341,6 +341,28 @@
 
   /* 宿が決まったあとの確定計算。実際に宿と目的地を通る道のりで日ごとに組み直す。 */
   async function finalize(req, chosen, data) {
+    const p = await build(req, chosen, data, []), add = mealStops(p, data); if (!add.length) return p;
+    // 昼食のお店に寄る道のりで計算し直す。行けないときや、船が増えるときは、お店までの道筋なしで返す
+    try { const q = await build(req, chosen, data, add); return q.approx || q.shipMin > p.shipMin + 1 ? p : q; } catch (e) { console.warn('昼食の道筋', e); return p; }
+  }
+  /* 昼食のお店の位置が分かっている日の、寄る順番。data.meals は { 昼食の番号: { lat, lon } } を返す関数。
+     昼食の番号（key）は、見学地の周辺でとるときはその位置、走りながらとるときは日。after: 立ち寄り先の並びの何番目のあとに入れるか */
+  const MEALFAR = 15;
+  function mealStops(p, data) {
+    const all = data.meals ? data.meals() : {}, out = []; let base = 0;
+    p.days.forEach(d => {
+      const e = d.events.find(x => x.type === 'lunch'), n0 = base; base += d.stops.length; if (!e) return;
+      const key = e.see ? e.see.lat + ',' + e.see.lon : 'day' + d.off, m = all[key]; if (!m || !Number.isFinite(m.lat) || !Number.isFinite(m.lon)) return;
+      let t = 0, leg = d.legs.findIndex(l => e.t <= (t += l.min) + .01); if (leg < 0) leg = d.legs.length - 1;
+      const t0 = d.legs.slice(0, leg).reduce((a, l) => a + l.min, 0), near = e.see || d.legs[leg].pts.filter(x => x.t <= e.t - t0 + .01).pop() || d.legs[leg].pts[0];
+      if (!near || km(near.lat, near.lon, m.lat, m.lon) > MEALFAR) return; // 前の旅で選んだ遠いお店
+      const i = e.see ? d.stops.indexOf(e.see) : -1, seen = e.see && d.events.find(x => x.type === 'dest' && x.stop === e.see); if (e.see && (i < 0 || !seen)) return;
+      const first = e.hop === 'both' ? Math.round((e.at - HOP - seen.clock) / 5) * 5 : 0;
+      out.push({ after: e.see ? n0 + 1 + i - (e.hop === 'back' ? 1 : 0) : n0 + leg, split: e.hop === 'both' ? { first, rest: Math.max(5, seen.stay - first), full: seen.stay } : null, stop: { lat: m.lat, lon: m.lon, name: '昼食', role: 'meal', key, place: e.place, near: { lat: near.lat, lon: near.lon } } });
+    });
+    return out;
+  }
+  async function build(req, chosen, data, add) {
     const dests = req.dests, stops = [{ ...req.start, role: 'start' }];
     const lastLeg = dests.length - (req.round ? 0 : 1);
     // 宿の前に寄る入浴場所。組み直しで宿がその手前の区間に入ったら、入浴のあとに泊まる順番へ直す
@@ -355,6 +377,10 @@
       if (leg < dests.length) stops.push({ ...dests[leg], role: 'dest' });
     }
     if (req.round) stops.push({ ...req.start, role: 'goal' });
+    add.slice().sort((a, b) => b.after - a.after).forEach(({ after, split, stop }) => {
+      const s = stops[after]; if (split) stops[after] = { ...s, stay: split.first, full: split.full };
+      stops.splice(after + 1, 0, stop, ...(split ? [{ ...s, role: 'again', stay: split.rest }] : []));
+    });
     // 目的地とそこでの宿は同じ場所なので、間の道のりは0とする
     const r = await route(stops.filter(s => !s.same), req.noToll), days = []; { let k = 0; r.legs = stops.slice(1).map(s => s.same ? { km: 0, min: 0, pts: [{ lat: s.lat, lon: s.lon, d: 0, t: 0 }], sea: [], toll: [] } : r.legs[k++]); }
     let cur = { from: stops[0], legs: [], stops: [] };
@@ -371,11 +397,11 @@
       const last = day.stops[day.stops.length - 1], night = last.role === 'night' ? chosen[last.night] : null;
       day.km = day.legs.reduce((a, l) => a + l.km, 0); day.min = day.legs.reduce((a, l) => a + l.min, 0); day.toll = day.legs.flatMap(l => l.toll); day.yen = day.toll.reduce((a, x) => a + x.yen, 0);
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
-      day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin }); } });
-      const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = lunchAt(order(ev.slice()), req.departMin, day.min, home);
+      day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin, full: day.stops[i].full }); } const s = day.stops[i]; if (s.role === 'meal' || s.role === 'again') { destT.push(t); ev.push({ t, o: i * 2 + 1, stay: s.role === 'meal' ? LUNCH : s.stay, ...(s.role === 'meal' ? { type: 'lunch', eat: LUNCH, place: s.place, key: s.key, near: s.near, stop: s } : { type: 'again', name: s.name, stop: s }) }); } }); const eaten = day.stops.some(s => s.role === 'meal');
+      const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = eaten ? null : lunchAt(order(ev.slice()), req.departMin, day.min, home);
       const run = () => { const stops = lunch ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, night && night.spot.kind === 'hotel' ? { ...req.car, acHours: 0 } : req.car, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0)); }; let e = run();
       // 充電の分だけ時刻がずれるので、昼食の所を選び直す。変わったら、充電器の開いている時間も確かめ直す
-      const again = lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.min }))]), req.departMin, day.min, home);
+      const again = eaten ? null : lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.min }))]), req.departMin, day.min, home);
       if ((again && again.t) !== (lunch && lunch.t) || (again && again.stay !== lunch.stay)) { lunch = again; e = run(); } else lunch = again;
       if (lunch) { ev.push(lunch); destT.push(lunch.t); }
       day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning;

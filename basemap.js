@@ -119,6 +119,15 @@
   }
 
   window.Basemap = {
+    /* 地図（OpenStreetMap）に載っている、その地点にいちばん近いお店や施設。飲食店を先に探す。
+       いま出している地図の中身から探すので、先に地図をそこへ動かしておく。見つからなければ null */
+    async near(map, lat, lon, m) {
+      let gl = null; const look = l => { if (l.getMaplibreMap) gl = l.getMaplibreMap(); else if (l.eachLayer) l.eachLayer(look); }; map.eachLayer(look); if (!gl) return null;
+      for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 250)); if (i > 1 && gl.isStyleLoaded() && gl.areTilesLoaded()) break; }
+      const src = Object.keys(gl.getStyle().sources).find(k => gl.getStyle().sources[k].type === 'vector'); if (!src) return null;
+      const l = gl.querySourceFeatures(src, { sourceLayer: 'poi' }).filter(f => f.geometry.type === 'Point' && f.properties.name).map(f => { const [x, y] = f.geometry.coordinates; return { lat: +y.toFixed(5), lon: +x.toFixed(5), label: f.properties['name:ja'] || f.properties.name, food: /^(restaurant|fast_food|cafe|bar|beer)$/.test(f.properties.class), d: L.latLng(lat, lon).distanceTo([y, x]) }; }).filter(x => x.d <= m).sort((a, b) => b.food - a.food || a.d - b.d);
+      return l[0] || null;
+    },
     usage, MAX_DAY, rateUse, loadPlaces, authBad: () => authBad,
     setCap: n => localStorage.setItem(GKEY + '.cap', String(n)),
     onLimit: f => { onLimit = f; },
