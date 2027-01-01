@@ -1069,6 +1069,7 @@
   async function makePlan(auto) {
     if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('useMore').checked = true; drawMore(); $('date').focus(); return; }
     if (!$('depart').value) $('depart').value = '09:00';
+    if (!plan || tripKey(plan.req.dests) !== tripKey(dests)) apart.clear(); // 昼食を充電と分ける設定は、別の旅に持ち越さない
     const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
       const st = $('startInput').value.trim();
