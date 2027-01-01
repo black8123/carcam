@@ -272,8 +272,8 @@
   const away = s => { const o = origin(); if (!o) return ''; const d = P.km(o.lat, o.lon, s.lat, s.lon); return '出発地から約' + (d < 10 ? d.toFixed(1) : Math.round(d)) + 'km（直線）'; };
   // 入浴施設の名前。押すと地図をその場所へ動かす。元の場所に戻れるよう、どこから来たかも渡す
   const bathBtn = (o, s) => `<button type="button" class="link" data-act="bath" data-n="${esc(o.name)}" data-la="${o.lat}" data-lo="${o.lon}" data-id="${esc(s.id)}">${esc(o.name)}</button>`;
-  // どの吹き出しにも出す、近くの入浴施設の行（12kmまで、近い順に3か所）。その場所自身は除く
-  const bathLine = s => { const on = P.nearest(data.onsen, s, 12, 4).filter(o => o.d > .05).slice(0, 3); return on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''; };
+  // どの吹き出しにも出す、近くの入浴施設の行（近い順に3か所。範囲は P.bathKm）。その場所自身は除く
+  const bathLine = s => { const far = P.bathKm(s, data), on = P.nearest(data.onsen, s, far, 4).filter(o => o.d > .05).slice(0, 3); return on.length ? `<p>${far > 12 ? 'いちばん近い' : '近くの'}入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''; };
   // 元の吹き出しに戻るための覚え書き。again は元の吹き出しを開き直す関数
   const backTo = (at, again) => { openPop.back = { name: at.name, pref: at.pref || at.area || '', lat: at.lat, lon: at.lon, again }; };
   let bathFrom = null;
@@ -559,26 +559,26 @@
   const bathLayer = L.layerGroup().addTo(map);
   function drawBaths() {
     bathLayer.clearLayers(); const near = new Map(), big = map.getZoom() >= 10;
-    dests.filter(d => !d.via).forEach(d => P.nearest(data.onsen, d, 10, 12).forEach(o => { const was = near.get(o.x); if (o.d > .05 && (!was || o.d < was.d)) near.set(o.x, { d: o.d, from: d }); }));
+    dests.filter(d => !d.via).forEach(d => P.nearest(data.onsen, d, Math.max(10, P.bathKm(d, data)), 12).forEach(o => { const was = near.get(o.x); if (o.d > .05 && (!was || o.d < was.d)) near.set(o.x, { d: o.d, from: d }); }));
     near.forEach(({ d, from }, o) => {
       const title = `${o.name}（入浴施設・${from.name}から約${d.toFixed(1)}km）`, m = big ? L.marker([o.lat, o.lon], { title, zIndexOffset: 300, icon: L.divIcon({ className: '', html: '<div class="bath">♨\uFE0E</div>', iconSize: [26, 26] }) }) : L.circleMarker([o.lat, o.lon], { radius: 4, weight: 1.5, color: '#fff', fillColor: '#d6281f', fillOpacity: 1 }).bindTooltip(esc(title));
       m.on('click', e => { L.DomEvent.stopPropagation(e); if (!fillArmed(o)) openBath(o, { name: from.name, lat: from.lat, lon: from.lon }); }).addTo(bathLayer);
     });
   }
   { let was = map.getZoom() >= 10; map.on('zoomend', () => { const z = map.getZoom() >= 10; if (z !== was) { was = z; drawBaths(); } }); }
-  /* 入浴先。目的地の並びには bath の印を付けて持ち、近く（12kmまで）の宿に結び付ける。旅程があればその日の宿、なければ「泊まる」目的地 */
+  /* 入浴先。目的地の並びには bath の印を付けて持ち、近く（P.bathKm の範囲）の宿に結び付ける。旅程があればその日の宿、なければ「泊まる」目的地 */
   const bathAt = o => dests.findIndex(d => d.bath && samePt(d, o));
-  const bathNap = b => { const l = sleepIdx().map(i => ({ i, d: P.km(b.lat, b.lon, dests[i].lat, dests[i].lon) })).filter(x => x.d <= 12).sort((a, c) => a.d - c.d); return l.length ? l[0].i : -1; };
+  const bathNap = b => { const l = sleepIdx().map(i => ({ i, d: P.km(b.lat, b.lon, dests[i].lat, dests[i].lon) })).filter(x => x.d <= P.bathKm(dests[x.i], data)).sort((a, c) => a.d - c.d); return l.length ? l[0].i : -1; };
   const hasBath = d => d.stops.some(s => s.bath);
   const bathNight = b => { if (!plan || !sameDests()) return null; const had = plan.days.find(d => d.night && d.stops.some(s => s.bath && samePt(s, b))); if (had) return had;
-    const l = plan.days.filter(d => d.night).map(d => ({ d, k: P.km(b.lat, b.lon, d.night.spot.lat, d.night.spot.lon) })).filter(x => x.k <= 12).sort((a, c) => a.k - c.k || hasBath(a.d) - hasBath(c.d)); return l.length ? l[0].d : null; };
+    const l = plan.days.filter(d => d.night).map(d => ({ d, k: P.km(b.lat, b.lon, d.night.spot.lat, d.night.spot.lon) })).filter(x => x.k <= P.bathKm(x.d.night.spot, data)).sort((a, c) => a.k - c.k || hasBath(a.d) - hasBath(c.d)); return l.length ? l[0].d : null; };
   const showAt = el => document.dispatchEvent(new CustomEvent('carcam:show', { detail: el })); // スマホ版は、閉じている下の画面を開いて見せる（phone.js）
   async function setBath(b) {
     if (busyPlan()) return; const i = bathAt(b), day = bathNight(b);
     if (day) { const on = i < 0; await pickBath(day.index, on ? b : null); const x = on && document.querySelector(`.soak [data-d="${day.index}"]`); if (x) { tab('plan'); const pn = $('panel'), rt = $('route'); pn.scrollTop += x.getBoundingClientRect().top - (getComputedStyle(rt).position === 'sticky' ? rt : $('ptabs')).getBoundingClientRect().bottom - 90; showAt(x); } return; }
     if (i >= 0) { dests.splice(i, 1); map.closePopup(); drawDests(); stale(); return; }
     const n = bathNap(b); toPlan();
-    if (n < 0) { say('入浴先は、12km以内の「泊まる」場所に付けます。先に泊まる場所を目的地に追加するか、旅程を作成してください。'); return showAt($('planMsg')); }
+    if (n < 0) { say('近くに「泊まる」場所がないため、入浴先に指定できません。先に泊まる場所を目的地に追加するか、旅程を作成してください。'); return showAt($('planMsg')); }
     const home = dests[n]; dests = dests.filter(d => !(d.bath && bathNap(d) === n)); dests.splice(dests.indexOf(home), 0, copy({ ...b, via: true, bath: true })); map.closePopup(); drawDests(); stale(); showAt($('destList'));
   }
   const soakRow = i => { const k = dests.findIndex(b => b.bath && bathNap(b) === i); return k < 0 ? '' : `<div class="soak">入浴場所：<button type="button" class="link" data-act="bath" data-n="${esc(dests[k].name)}" data-la="${dests[k].lat}" data-lo="${dests[k].lon}">${esc(dests[k].name)}</button><button type="button" class="link" data-act="unsoak" data-b="${k}" aria-label="入浴場所の${esc(dests[k].name)}を外す">外す</button></div>`; };
@@ -893,7 +893,7 @@
       if (p.error) { say(p.error); $('planMsg').insertAdjacentHTML('beforeend', fixBtn(p.fix)); return; }
       if (soaks.length) {
         const left = soaks.slice(), list = bare.slice(); let legs = p.chosen.map(c => c.leg), put = 0;
-        p.days.forEach((d, i) => { const k = d.night ? left.findIndex(b => P.km(b.lat, b.lon, d.night.spot.lat, d.night.spot.lon) <= 12) : -1; if (k < 0) return; list.splice(bathSlot(i, p).at + put++, 0, left.splice(k, 1)[0]); legs = legs.map((l, j) => j < i ? l : l + 1); });
+        p.days.forEach((d, i) => { const k = d.night ? left.findIndex(b => P.km(b.lat, b.lon, d.night.spot.lat, d.night.spot.lon) <= P.bathKm(d.night.spot, data)) : -1; if (k < 0) return; list.splice(bathSlot(i, p).at + put++, 0, left.splice(k, 1)[0]); legs = legs.map((l, j) => j < i ? l : l + 1); });
         let q = null; if (put) { q = await P.revise(p, { ...req, dests: list }, data, legs); if (my !== busy) return; }
         const out = put && q.error ? soaks : left; if (q && !q.error) p = Object.assign(q, { lack: p.lack, fix: p.fix });
         if (snap.length === dests.length && snap.every((d, i) => d === dests[i])) { dests = p.req.dests.slice(); drawDests(); }
@@ -1042,7 +1042,7 @@
     const my = ++busy, pos = $('panel').scrollTop; $('go').disabled = true; say('');
     try {
       // 前の宿の近くで選んだ入浴場所は、新しい宿から遠ければ外す
-      const k = sameDests() ? bathSlot(night).cur : -1, gone = k >= 0 && P.km(dests[k].lat, dests[k].lon, s.lat, s.lon) > 12 ? dests[k] : null; let from = plan;
+      const k = sameDests() ? bathSlot(night).cur : -1, gone = k >= 0 && P.km(dests[k].lat, dests[k].lon, s.lat, s.lon) > P.bathKm(s, data) ? dests[k] : null; let from = plan;
       if (gone) from = await P.revise(plan, { ...plan.req, dests: plan.req.dests.filter((d, i) => i !== k) }, data, plan.chosen.map(c => c.leg > k ? c.leg - 1 : c.leg));
       if (from.error) return say(from.error);
       const p = await P.swap(from, night, s, data); if (my === busy) { if (gone) { dests.splice(k, 1); drawDests(); } showPlan(p, false); if (gone) say(`新しい宿から遠いため、「${gone.name}」を旅程から外しました。`); tab('plan'); $('panel').scrollTop = pos; } }

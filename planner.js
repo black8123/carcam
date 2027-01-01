@@ -304,6 +304,8 @@
     return out;
   }
 
+  // 入浴施設を探す範囲。12km以内に1つもない宿だけ、20kmまで広げる
+  const bathKm = (s, data) => nearest(data.onsen, s, 12, 1).length ? 12 : 20;
   function nearest(list, p, maxKm, n) {
     return list.map(x => ({ x, d: km(p.lat, p.lon, x.lat, x.lon) })).filter(o => o.d <= maxKm).sort((a, b) => a.d - b.d).slice(0, n);
   }
@@ -344,7 +346,7 @@
     chosen = chosen.slice();
     for (let i = chosen.length - 1; i >= 0; i--) {
       const c = chosen[i], b = dests[c.leg], n = chosen[i + 1];
-      if (b && b.bath && !c.fixed && c.leg < lastLeg && km(b.lat, b.lon, c.spot.lat, c.spot.lon) < 12.5 && !(dests[c.leg + 1] && dests[c.leg + 1].sleep) && !(n && n.leg <= c.leg + 1)) chosen[i] = { ...c, leg: c.leg + 1 };
+      if (b && b.bath && !c.fixed && c.leg < lastLeg && km(b.lat, b.lon, c.spot.lat, c.spot.lon) < bathKm(c.spot, data) + .5 && !(dests[c.leg + 1] && dests[c.leg + 1].sleep) && !(n && n.leg <= c.leg + 1)) chosen[i] = { ...c, leg: c.leg + 1 };
     }
     for (let leg = 0; leg <= lastLeg; leg++) {
       chosen.map((c, i) => ({ c, i })).filter(o => o.c.leg === leg).sort((a, b) => a.i - b.i)
@@ -384,7 +386,7 @@
       ev.forEach(x => { x.clock = x.at || base + x.t + add; add += x.stay; });
       day.events = ev; day.arriveClock = base + day.min + add; day.night = night; day.last = last; day.index = di;
       day.off = from; day.ship = day.shipMin ? shipNights(day.arriveClock) : 0; from += day.ship + 1; // off: 出発日から何日目に始まるか。ship: 船で越す夜の数
-      if (night) day.onsen = nearest(data.onsen, night.spot, 12, 5);
+      if (night) day.onsen = nearest(data.onsen, night.spot, bathKm(night.spot, data), 5);
     });
     return { req, chosen, days, nights: from - 1, yen: days.reduce((a, d) => a + d.yen, 0), shipMin: days.reduce((a, d) => a + d.shipMin, 0), approx: r.approx, ferry: r.ferry, km: days.reduce((a, d) => a + d.km, 0), min: days.reduce((a, d) => a + d.min, 0) };
   }
@@ -513,5 +515,5 @@
     return out.filter(o => o.list.length);
   }
 
-  window.Planner = { lodge, sleeps, shut, overSea, spare, season, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay, openAt };
+  window.Planner = { bathKm, lodge, sleeps, shut, overSea, spare, season, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay, openAt };
 })();
