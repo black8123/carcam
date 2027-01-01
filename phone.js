@@ -87,6 +87,8 @@
     new MutationObserver(() => { if (!$('findPane').hidden) return; const k = findBack; findBack = null; if (k && size === 'low' && !prev && !document.querySelector('.leaflet-popup')) setSheet(k); }).observe($('findPane'), { attributes: true, attributeFilter: ['hidden'] });
     // 目的地を選んだら、地図とまわりの入浴施設が見えるようにする
     new MutationObserver(l => { if (l.some(x => x.addedNodes.length)) settle(); }).observe($('destList'), { childList: true });
+    // 入浴先を指定したら、結果の行が見えるように下の画面を開く
+    document.addEventListener('carcam:show', e => { raised = null; if (size === 'low') setSheet(last === 'low' ? 'base' : last); e.detail.scrollIntoView({ block: 'center' }); });
     // 旅程を消したら、出発地も現在地に戻す
     $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (!window.APP.plan() && !(s && s.here)) startHere(); }));
     // 旅程ができたら、結果の先頭を見せる
