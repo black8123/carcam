@@ -582,7 +582,7 @@
     const home = dests[n]; dests = dests.filter(d => !(d.bath && bathNap(d) === n)); dests.splice(dests.indexOf(home), 0, copy({ ...b, via: true, bath: true })); map.closePopup(); drawDests(); stale(); showAt($('destList'));
   }
   // 入浴場所は、宿泊先の中にぶら下がる目的地の形で見せる（目的地の一覧と旅程で同じ形）
-  const soakBox = (link, name, attr) => `<div class="soak"><i aria-hidden="true">湯</i><span>入浴場所：${link}</span><button type="button" class="out" ${attr} aria-label="入浴場所の${esc(name)}を外す" title="外す">×</button></div>`;
+  const soakBox = (link, name, attr) => `<div class="soak"><i role="img" aria-label="入浴場所">♨\uFE0E</i><span>${link}</span><button type="button" class="out" ${attr} aria-label="入浴場所の${esc(name)}を外す" title="外す">×</button></div>`;
   const soakRow = i => { const k = dests.findIndex(b => b.bath && bathNap(b) === i); return k < 0 ? '' : soakBox(`<button type="button" class="link" data-act="bath" data-n="${esc(dests[k].name)}" data-la="${dests[k].lat}" data-lo="${dests[k].lon}">${esc(dests[k].name)}</button>`, dests[k].name, `data-act="unsoak" data-b="${k}"`); };
   const shownDests = () => dests.map((d, i) => ({ d, i })).filter(x => !x.d.bath); // 入浴場所は旅程の中だけに出し、目的地の一覧には出さない
   const drawDests = () => { drawMore(); drawPicks(); drawBaths(); drawClear(); destBox(destOpen); const l = shownDests(), nap = sleepIdx(); $('destList').innerHTML = l.map(({ d, i }) => `<li class="${nap.includes(i) ? 'nap' : ''}">${l.length > 1 ? `<button type="button" class="grab" data-grab="${i}" aria-label="${esc(d.name)}の順番を変える。ドラッグか上下の矢印キーで動かせます" title="ドラッグで順番を変更"></button>` : ''}${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す" title="外す">×</button>${nap.includes(i) ? soakRow(i) : ''}</li>`).join(''); };
@@ -955,7 +955,7 @@
   $('planOut').addEventListener('toggle', e => { const x = e.target, how = x.open ? 'delete' : 'add'; if (!x.isConnected) return; if (x.matches('.baths')) bathShut[how](+x.dataset.d); if (x.matches('.spare')) spareShut[how](+x.dataset.d); if (x.matches('.nearby')) nearShut[how](x.dataset.k); }, true);
   const folded = new Set(); // 折りたたんだ日。宿を変えても保ち、新しい旅程では全部開く
   // 日帰りの復路の始まり。最後の目的地（途中の経由地と入浴は除く）を出てからを復路とみる。leg: 何番目の区間からか、t: そこまでの運転時間
-  const BACKC = DAYC[1];
+  const BACKC = DAYC[1], BATHC = '#0a8fe0';
   function turnOf(d) {
     if (plan.days.length > 1 || d.last.role !== 'goal') return null;
     const on = f => { for (let i = d.stops.length - 1; i >= 0; i--) if (d.stops[i].role === 'dest' && f(d.stops[i])) return i; return -1; };
@@ -976,7 +976,7 @@
     row = { from: plan.req.departMin, plain: clock(plan.req.departMin), cls: '', mark: '発', html: goBtn(d, 'from', esc(d.from.name)), sub: '' };
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { plain: `${clock(e.clock)}<br>〜${clock(e.clock + e.stay)}` };
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '湯' : '', html: (e.stop.bath ? '入浴: ' : e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: (e.stop.bath ? '入浴: ' : e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
       if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${dur(gap(span.from, span.to))}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
       if (e.type === 'lunch') stop(e.t, e.clock, { ...range, cls: 'eat', mark: '食', html: '昼食', sub: dur(e.stay) + (e.place ? `（${esc(e.place)}の周辺で）` : '') });
@@ -1029,9 +1029,14 @@
       draw(out, { color: c, weight: 4.5 }); back.forEach(r => draw(r.l, { color: BACKC, weight: 4.5, ...(r.same ? { dashArray: '12 12', lineCap: 'butt' } : {}) }));
       line.forEach(p => all.extend(p));
     });
+    // 入浴先から宿までの道は青。行きや翌日と同じ道でも見えるように、いちばん上に引く
+    plan.days.forEach(d => {
+      const k = d.night ? d.stops.findIndex(s => s.role === 'dest' && s.bath) : -1; if (k < 0) return;
+      const l = d.legs.slice(k + 1).flatMap(x => x.path || x.pts.map(p => [p.lat, p.lon])); [{ color: '#fff', weight: 9, opacity: .9 }, { color: BATHC, weight: 5 }].forEach(o => L.polyline(l, { interactive: false, ...o }).addTo(planLayer));
+    });
     plan.days.forEach(d => {
       const c = DAYC[d.index % DAYC.length];
-      d.stops.forEach(s => { if (s.role === 'dest' && s.bath) place(pin(s, '湯', color('bath'), true, s.name), s); }); // 目的地と経由地は drawPicks が番号で出す
+      d.stops.forEach(s => { if (s.role === 'dest' && s.bath) place(pin(s, '♨\uFE0E', color('bath'), true, s.name), s); }); // 目的地と経由地は drawPicks が番号で出す
       d.charges.forEach(x => pin(x.station || x.pos, '電', color('ev'), true, x.station ? x.station.name : '充電が必要な付近').on('click', () => { if (!fillArmed(x.station || x.pos)) openCharge(x); }));
       if (d.night) pin(d.night.spot, '泊' + (d.index + 1), c, false, d.night.spot.name).on('click', () => { if (!fillArmed(d.night.spot)) openSpot(d.night.spot); });
     });
