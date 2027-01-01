@@ -581,7 +581,9 @@
     if (n < 0) { say('近くに「泊まる」場所がないため、入浴先に指定できません。先に泊まる場所を目的地に追加するか、旅程を作成してください。'); return showAt($('planMsg')); }
     const home = dests[n]; dests = dests.filter(d => !(d.bath && bathNap(d) === n)); dests.splice(dests.indexOf(home), 0, copy({ ...b, via: true, bath: true })); map.closePopup(); drawDests(); stale(); showAt($('destList'));
   }
-  const soakRow = i => { const k = dests.findIndex(b => b.bath && bathNap(b) === i); return k < 0 ? '' : `<div class="soak">入浴場所：<button type="button" class="link" data-act="bath" data-n="${esc(dests[k].name)}" data-la="${dests[k].lat}" data-lo="${dests[k].lon}">${esc(dests[k].name)}</button><button type="button" class="link" data-act="unsoak" data-b="${k}" aria-label="入浴場所の${esc(dests[k].name)}を外す">外す</button></div>`; };
+  // 入浴場所は、宿泊先の中にぶら下がる目的地の形で見せる（目的地の一覧と旅程で同じ形）
+  const soakBox = (link, name, attr) => `<div class="soak"><i aria-hidden="true">湯</i><span>入浴場所：${link}</span><button type="button" class="out" ${attr} aria-label="入浴場所の${esc(name)}を外す" title="外す">×</button></div>`;
+  const soakRow = i => { const k = dests.findIndex(b => b.bath && bathNap(b) === i); return k < 0 ? '' : soakBox(`<button type="button" class="link" data-act="bath" data-n="${esc(dests[k].name)}" data-la="${dests[k].lat}" data-lo="${dests[k].lon}">${esc(dests[k].name)}</button>`, dests[k].name, `data-act="unsoak" data-b="${k}"`); };
   const shownDests = () => dests.map((d, i) => ({ d, i })).filter(x => !x.d.bath); // 入浴場所は旅程の中だけに出し、目的地の一覧には出さない
   const drawDests = () => { drawMore(); drawPicks(); drawBaths(); drawClear(); destBox(destOpen); const l = shownDests(), nap = sleepIdx(); $('destList').innerHTML = l.map(({ d, i }) => `<li class="${nap.includes(i) ? 'nap' : ''}">${l.length > 1 ? `<button type="button" class="grab" data-grab="${i}" aria-label="${esc(d.name)}の順番を変える。ドラッグか上下の矢印キーで動かせます" title="ドラッグで順番を変更"></button>` : ''}${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す" title="外す">×</button>${nap.includes(i) ? soakRow(i) : ''}</li>`).join(''); };
   // 目的地・経由地と旅程をまとめて消す。次の目的地を入れるまでは、同じボタンで取り消せる
@@ -767,7 +769,7 @@
     finally { $('planOut').removeAttribute('aria-busy'); if (my === busy) { $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
   }
 
-  /* ---- 週末のイベント ----
+  /* ---- 週末イベント ----
      別に作っている「週末イベント」の情報（毎週更新）を読む。約2週間先までの土日。奈良・京都・大阪と、別のファイルの滋賀・和歌山・三重。
      位置は、情報に付いていればそれを、なければ data/venues.js の表、名所の名前、市町村の中心の順で決める */
   const FEED = 'https://black8123.github.io/widget-data/weekend_events.json', MORE = FEED.replace('.json', '_more.json'), FESTS = 'carcam.events', VENUES = window.VENUES || { place: {}, city: {}, frame: [] };
@@ -795,7 +797,7 @@
     try { const read = async u => { const r = await fetch(u + '?d=' + iso(new Date()), { signal: stop.signal }); if (!r.ok) throw new Error(r.status); return r.json(); }, [j, more] = await Promise.all([read(FEED), read(MORE).catch(() => null)]); // 3県の分は、読めなくてもほかを出す
       if (more && Array.isArray(more.events) && more.events.length && Array.isArray(j.events)) { j.events = j.events.concat(more.events); j.area = [j.area, more.area].filter(Boolean).join('・'); }
       if (!takeFests(j)) return; try { localStorage.setItem(FESTS, JSON.stringify(j)); } catch (e) { /* 次回もネットから読む */ } }
-    catch (e) { console.warn('週末のイベント', e.message); festAt = 0; return; } finally { clearTimeout(t); }
+    catch (e) { console.warn('週末イベント', e.message); festAt = 0; return; } finally { clearTimeout(t); }
     drawFindKinds(); rvCount(); if (current === 'plan') { if (plan) drawSights(); drawPlanSpots(); }
   }
   // 開いたままのときは、半日たってから画面に戻ったときに読み直す
@@ -851,7 +853,7 @@
   function openFest(e, zoom) {
     if (zoom) map.setView([e.lat, e.lon], Math.max(map.getZoom(), 12), { animate: false });
     const fav = store.favs.includes('e:' + e.id), on = plan && dests.some(d => d.via && d.fest && d.fest.id === e.id), days = plan && !on ? plan.days.filter(d => e.dates.includes(isoDay(plan.req.date, d.off))) : [], host = (() => { try { return new URL(e.url).hostname; } catch (x) { return ''; } })(), inside = VENUES.frame.includes(host) && !mixed(e.url), at = { name: e.place || e.name, pref: e.area, lat: e.lat, lon: e.lon };
-    popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3><p><i class="dot festdot"></i> 週末のイベント・${esc(e.tag)}</p><p><b>${festDates(e)}</b>${e.time ? '　' + esc(e.time) : ''}</p><p>${esc(e.place)}${e.area ? `（${esc(e.area)}）` : ''}${start ? '・' + away(e) : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.rough ? '<p class="ask">地図の場所はおおよそです。会場は紹介ページで確認してください。</p>' : ''}${bathLine(e)}
+    popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3><p><i class="dot festdot"></i> 週末イベント・${esc(e.tag)}</p><p><b>${festDates(e)}</b>${e.time ? '　' + esc(e.time) : ''}</p><p>${esc(e.place)}${e.area ? `（${esc(e.area)}）` : ''}${start ? '・' + away(e) : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.rough ? '<p class="ask">地図の場所はおおよそです。会場は紹介ページで確認してください。</p>' : ''}${bathLine(e)}
       ${e.url ? `<p><a href="${esc(e.url)}" ${inside ? `data-web="${esc(e.name)}" ` : ''}target="_blank" rel="noopener">イベントの紹介ページ</a></p>` : ''}${gLink(at)}<p class="meta">日時は変わることがあります。行く前に紹介ページで確認してください。</p>
       ${plan && !on && !days.length ? '<p class="meta">いまの旅程の日には開かれません。</p>' : ''}<div class="actions"><button data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button><button data-act="fav" data-id="${esc('e:' + e.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${on ? `<button class="primary" data-act="via" data-f="${esc(e.id)}">経由地から外す</button>` : days.map(d => `<button class="primary" data-act="festAdd" data-f="${esc(e.id)}" data-d="${d.index}">${plan.days.length > 1 ? d.off + 1 + '日目の' : ''}経由地に追加</button>`).join('')}</div>`, e.rough ? null : { ...at, famous: true }); backTo(e, () => openFest(e));
   }
@@ -965,9 +967,9 @@
     // 乗換案内のように、場所を1本の縦線でつなぐ。場所の行（着く時刻と出る時刻）の間に、走る時間・距離・高速道路の行をはさむ
     const segKm = t => { let k = 0, s = 0; for (const l of d.legs) { if (t < s + l.min - .01) { const p = l.pts.filter(p => p.t <= t - s).pop(); return k + (p ? p.d : 0); } s += l.min; k += l.km; } return k; };
     let h = '', at = 0, tolls = [], row = null, way = ''; const turn = turnOf(d), dcOf = back => back ? ` style="--dc:${BACKC}"` : '';
-    const flush = goes => { if (!row) return; const { from, to, came, cls, mark, html, sub, plain, back } = row; row = null;
+    const flush = goes => { if (!row) return; const { from, to, came, cls, mark, html, sub, nest, plain, back } = row; row = null;
       const time = plain ? plain : to == null ? clock(from) + (came ? '着' : '') : `${clock(from)}${came ? '着' : goes ? '〜' : ''}<br>${goes ? '' : '〜'}${clock(to)}${goes ? '発' : ''}`;
-      h += `<li class="stop"${dcOf(back)}><time>${time}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}</div></li>`; };
+      h += `<li class="stop"${dcOf(back)}><time>${time}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}${nest || ''}</div></li>`; };
     const drive = (t, arr) => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(true); const back = !!turn && at > turn.t - .5, name = turn ? back ? '復路' : '往路' : '', tag = name && name !== way ? `<span class="leg">${name}</span> ` : ''; way = name; at = t;
       h += `<li class="go"${dcOf(back)}><span class="circ">${gap(arr - m, arr) ? dur(gap(arr - m, arr)).replace('時間', '時間<br>') : '5分<br>以内'}</span><span class="ln"></span><div><p>${tag}車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
     const stop = (t, arr, r) => { const came = drive(t, arr); flush(false); row = { ...r, came, back: !!turn && t > turn.t + .5 }; };
@@ -983,7 +985,7 @@
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : `<span class="dotname" title="${kindText(s)}">${kindDot(s.kind)}${spotBtn(s)}</span>`, sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${be ? `<br><span class="soak">入浴場所：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}`.replace(/^<br>/, '') }); // 種類は●だけで示す（本人の希望。県や設備は吹き出しにある）
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : `<span class="dotname" title="${kindText(s)}">${kindDot(s.kind)}${spotBtn(s)}</span>`, sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は●だけで示す（本人の希望。県や設備は吹き出しにある）
     } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(false);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
@@ -1074,7 +1076,7 @@
   const evBox = $('evBox'), listBox = $('listBox'), favBox = $('favBox'), drawEv = () => { evCount(); const on = EVS.concat('evac').some(k => evIn(k).checked); on ? evLayer.addTo(map) : evLayer.remove(); drawEvMarks(); $('evNote').hidden = !on; };
   const drawFindKinds = () => { const on = checkedIn('findKinds'); evBox.remove(); $('findKinds').innerHTML = festKinds(on) + `<fieldset class="fgroup gsee"><legend>観光名所</legend><div class="checks">${kindChecks(SEES, on)}</div></fieldset>`; $('findKinds').append(evBox); addFolds(); };
   // 種類の欄は、見出しを押すとたためる。たたんでいる間は、選んだものを見出しの横に出す。最初は泊まる場所だけを開く
-  const FOLD = 'carcam.fold2'; let shutSets = ['充電器', '観光名所', '週末のイベント']; try { const l = JSON.parse(localStorage.getItem(FOLD)); if (Array.isArray(l)) shutSets = l; } catch (e) { /* 最初の状態で始める */ }
+  const FOLD = 'carcam.fold2'; let shutSets = ['充電器', '観光名所', '週末イベント']; try { const l = JSON.parse(localStorage.getItem(FOLD)); if (Array.isArray(l)) shutSets = l.map(x => x === '週末の' + 'イベント' ? '週末イベント' : x); /* 前の帯の名前 */ } catch (e) { /* 最初の状態で始める */ }
   const foldSets = () => [...document.querySelectorAll('#panel .fgroup')];
   const favSpots = () => { const f = new Set(store.favs); return data.spots.concat(places).filter(s => f.has(s.id)).concat(fests.filter(e => f.has('e:' + e.id))); };
   let listN = 0; // 一覧の件数。帯の右端にいつも出す
@@ -1094,7 +1096,7 @@
   $('panel').addEventListener('scroll', () => { const r = room(), p = $('panel'); if (r) { const spare = Math.floor(p.scrollHeight - p.scrollTop - p.clientHeight); if (spare > 0) roomBox.style.paddingBottom = Math.max(0, r - spare) + 'px'; } });
   // 何も選ばずに「旅程を作成」を押したときは、選べるように開く
   $('planForm').addEventListener('submit', () => { if (!$('stayBox').querySelector('input:checked')) setFold($('stayBox'), false); });
-  // 週末のイベントの県。空はすべて。「都道府県」の欄とは、あとから選んだ方を使う
+  // 週末イベントの県。空はすべて。「都道府県」の欄とは、あとから選んだ方を使う
   let festPref = '';
   const FESTPREFS = ['奈良県', '京都府', '大阪府', '滋賀県', '和歌山県', '三重県']; // 情報がまだない県も、タブはいつも出す（本人の希望）
   const TAGPIC = { 行事: '<path d="M4 5c5 1.5 11 1.5 16 0M6 9.5h12M8 6v14M16 6v14"/>', 展覧会: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="m4 16 5-5 4 4 3-2.5 4 3.5"/><circle cx="15.5" cy="9" r="1.2"/>', 夜: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>', 自然: '<path d="M5 19c0-9 5-14 15-14 0 10-5 14-12 14M5 20c2-5 5-8 9-9.5"/>', 体験: '<path d="M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3"/>', グルメ: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2.5 1-4 4-4 7.5V13h4"/>', その他: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>' };
@@ -1111,7 +1113,7 @@
     const next = fests.filter(e => e.dates.some(d => d >= now)), ps = [...new Set(FESTPREFS.concat(next.map(e => e.pref)))]; if (fests.length && !ps.includes(festPref)) festPref = '';
     const tab = (p, t) => `<button type="button" data-fp="${esc(p)}" aria-pressed="${p === festPref}">${esc(t)}<small>${next.filter(e => !p || e.pref === p).length}</small></button>`;
     const one = (v, t, c = '', pic = '') => `<label class="pick ${c}" style="--c:var(--fest)"><input type="checkbox" value="${esc(v)}" ${on.includes(v) ? 'checked' : ''}>${pic}${esc(t)}</label>`, week = d => /（土）/.test(mdw(d)) ? 'sat' : /（日）/.test(mdw(d)) ? 'sun' : '', pic = t => `<svg class="tagpic" viewBox="0 0 24 24" aria-hidden="true">${TAGPIC[t] || TAGPIC.その他}</svg>`;
-    return `<fieldset class="fgroup gfest"><legend>週末のイベント</legend>${days.length ? `<div id="festTabs" role="group" aria-label="イベントの県">${tab('', 'すべて') + ps.map(p => tab(p, p.replace(/[都府県]$/, ''))).join('')}</div><p class="note" id="festHint" role="status" hidden></p><p class="note">日付</p><div class="checks days">${days.map(d => one('ed' + d, mdw(d), week(d))).join('')}</div><p class="note">種類</p><div class="checks">${Object.keys(n).sort((a, b) => n[b] - n[a]).map(t => one('et' + t, t, '', pic(t))).join('')}</div>` : '<p class="note">これから開かれるイベントの情報がありません。通信できる所で開き直してください。</p>'}</fieldset>`;
+    return `<fieldset class="fgroup gfest"><legend>週末イベント</legend>${days.length ? `<div id="festTabs" role="group" aria-label="イベントの県">${tab('', 'すべて') + ps.map(p => tab(p, p.replace(/[都府県]$/, ''))).join('')}</div><p class="note" id="festHint" role="status" hidden></p><p class="note">日付</p><div class="checks days">${days.map(d => one('ed' + d, mdw(d), week(d))).join('')}</div><p class="note">種類</p><div class="checks">${Object.keys(n).sort((a, b) => n[b] - n[a]).map(t => one('et' + t, t, '', pic(t))).join('')}</div>` : '<p class="note">これから開かれるイベントの情報がありません。通信できる所で開き直してください。</p>'}</fieldset>`;
   }
   function festFound(ws, pf) {
     const v = [...$('findKinds').querySelectorAll('[value^=ed]:checked, [value^=et]:checked')].map(x => x.value), ds = v.filter(x => x[1] === 'd').map(x => x.slice(2)), ts = v.filter(x => x[1] === 't').map(x => x.slice(2)), now = iso(new Date());
