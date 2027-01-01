@@ -245,3 +245,4 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 .lrow { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 #nowBtn { min-height: 24px; margin: -3px 0; padding: 0 7px; font-size: 12px; line-height: 1.2; white-space: nowrap; position: relative; }
 #nowBtn::after { content: ''; position: absolute; inset: -6px -4px -4px; }
+#offAll.on { background: var(--sign); border-color: var(--sign); color: #fff; font-weight: 700; } #offAll.on:hover { background: var(--sign-deep); }
