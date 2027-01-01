@@ -119,7 +119,8 @@
 
   /* ---- 地図 ---- */
   const map = L.map('map', { preferCanvas: true, minZoom: 5, maxZoom: 18, zoomControl: false }).setView(window.HOME ? [HOME.lat, HOME.lon] : [36.6, 138.2], window.HOME ? 8 : 6);
-  L.control.zoom({ position: 'topright' }).addTo(map); L.control.scale({ imperial: false }).addTo(map);
+  if (window.PHONE) L.control.zoom({ position: 'topright' }).addTo(map); // ＋−ボタンはスマホ版だけ（本人の希望）。PC版はホイールで拡大・縮小する
+  L.control.scale({ imperial: false }).addTo(map);
   const useMap = Basemap.attach(map);
   const spotLayer = L.layerGroup().addTo(map), evLayer = L.layerGroup(), planLayer = L.layerGroup().addTo(map);
 
