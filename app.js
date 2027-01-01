@@ -611,7 +611,7 @@
     ++busy; $('go').disabled = false; $('go').textContent = '旅程を作成'; map.closePopup(); // 計算中なら、その結果は使わない
     if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
     cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests }; const c = cleared;
-    plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); sightLayer.clearLayers(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
+    plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); mealLayer.clearLayers(); sightLayer.clearLayers(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
   };
   drawStart();
   // 目的地が多く、固定すると下の旅程がほとんど見えなくなるときは、固定を外す
@@ -705,7 +705,7 @@
     const r = el.closest('#destList li'); if (r) { const d = dests[+(r.querySelector('[data-rm]') || { dataset: {} }).dataset.rm]; return d ? { name: d.name, lat: d.lat, lon: d.lon, sub: d.via ? '経由地' : '目的地' } : null; }
     const li = el.closest('.tl li'), b = li && (el.matches('button') ? el : li.querySelector('[data-act=goto],[data-act=open]')); if (!b || !plan) return null;
     const p = b.dataset.act === 'open' ? byId.get(b.dataset.id) : goAt(plan.days[+b.dataset.d], b.dataset.k), t = li.querySelector('time'); if (!p) return null;
-    return { name: b.textContent, lat: p.lat, lon: p.lon, sub: b.closest('.soak') ? '入浴' : t ? t.innerText.trim().replace(/\s*\n\s*/g, ' ') : '有料道路に入る付近' };
+    return { name: b.textContent, lat: p.lat, lon: p.lon, pid: p.pid, sub: b.closest('.soak') ? '入浴' : t ? t.innerText.trim().replace(/\s*\n\s*/g, ' ') : '有料道路に入る付近' };
   }
   function peek(li) {
     if (li === peeked) return; peeked = li; peekLayer.clearLayers(); if (!li) return;
@@ -713,8 +713,16 @@
     const name = at.name || (li.querySelector('b') || li).textContent, sub = own ? own.sub : (li.querySelector('small') || {}).textContent || ((li.querySelector('.meta') || {}).innerText || '').split('\n')[0], size = map.getSize(), p = map.latLngToContainerPoint([at.lat, at.lon]), x = Math.max(16, Math.min(size.x - 16, p.x)), y = Math.max(16, Math.min(size.y - 16, p.y)), out = x !== p.x || y !== p.y;
     const pos = out ? map.containerPointToLatLng([x, y]) : L.latLng(at.lat, at.lon), left = x > size.x - 200, right = x < 200;
     L.circleMarker(pos, { radius: out ? 7 : 17, weight: out ? 2 : 4, color: out ? '#fff' : '#d6281f', fillColor: '#d6281f', fillOpacity: out ? 1 : 0, interactive: false, renderer: bigRv }).addTo(peekLayer);
+    if (own && own.pid) return peekMeal(own, pos, x, y, out, size);
     const dir = left ? 'left' : right ? 'right' : y < 110 ? 'bottom' : 'top', o = out ? 10 : 20;
     L.tooltip({ permanent: true, direction: dir, className: 'peek', offset: { left: [-o, 0], right: [o, 0], bottom: [0, o], top: [0, -o] }[dir] }).setLatLng(pos).setContent(`<b>${esc(name)}</b><span>${esc(sub)}</span>${out ? '<span>地図の外にあります</span>' : ''}`).addTo(peekLayer);
+  }
+  // 昼食のお店は、名前を文字では持てないので、Googleの部品を吹き出しの中に出す
+  function peekMeal(own, pos, x, y, out, size) {
+    const mid = x > 165 && x < size.x - 165, right = x < size.x / 2, dir = mid ? y < size.y / 2 ? 'bottom' : 'top' : right ? 'right' : 'left', w = Math.max(180, Math.min(300, mid ? 300 : (right ? size.x - x : x) - 50)), o = out ? 10 : 20, el = document.createElement('div');
+    el.style.width = w + 'px'; el.innerHTML = `<b>昼食のお店</b><span>${esc(own.sub)}</span>${out ? '<span>地図の外にあります</span>' : ''}<div class="mealcard"></div>`;
+    const tip = L.tooltip({ permanent: true, direction: dir, className: 'peek meal', opacity: 1, offset: { left: [-o, 0], right: [o, 0], bottom: [0, o], top: [0, -o] }[dir] }).setLatLng(pos).setContent(el).addTo(peekLayer);
+    mealInto(el.querySelector('.mealcard'), own.pid, () => { if (peekLayer.hasLayer(tip)) tip._updatePosition(); });
   }
   // 吹き出しの中の入浴施設にマウスを合わせたら、その吹き出しは開いたまま、場所を地図に示す。名前は吹き出しに重ならない側へ出す
   map.createPane('peekTop').style.zIndex = 760; map.getPane('peekTop').style.pointerEvents = 'none'; const peekTop = L.svg({ pane: 'peekTop' });
@@ -942,7 +950,7 @@
   function goAt(d, k) {
     if (!d) return null; const e = d.events[k];
     if (k === 'from') { const n = d.index && plan.days[d.index - 1].night; return n ? n.spot : d.from; }
-    return k === 'last' ? d.last : !e ? null : e.type === 'dest' ? e.stop : e.type === 'ferry' ? e.ship : e.type === 'toll' ? e.toll : e.type === 'charge' ? e.charge.station || e.charge.pos : null;
+    return k === 'last' ? d.last : !e ? null : e.type === 'dest' ? e.stop : e.type === 'ferry' ? e.ship : e.type === 'toll' ? e.toll : e.type === 'charge' ? e.charge.station || e.charge.pos : mealOf(d, k);
   }
   function goTo(d, k) {
     const see = (p, open) => { map.setView([p.lat, p.lon], Math.max(map.getZoom(), 12), { animate: false }); open(p); }, e = d.events[k];
@@ -951,6 +959,7 @@
     if (e.type === 'dest') see(e.stop, openPlace);
     if (e.type === 'ferry') see({ name: '乗船する付近', lat: e.ship.lat, lon: e.ship.lon, point: true }, openPlace);
     if (e.type === 'toll') see({ name: '有料道路に入る付近', lat: e.toll.lat, lon: e.toll.lon, point: true }, openPlace);
+    if (e.type === 'lunch') { const p = mealOf(d, k); if (p) see(p, () => openMeal(d, k)); }
     if (e.type === 'charge') see(e.charge.station || e.charge.pos, () => openCharge(e.charge));
   }
   const monthOf = i => { const [y, m, d] = plan.req.date.split('-').map(Number); return new Date(y, m - 1, d + i).getMonth() + 1; };
@@ -1037,7 +1046,7 @@
       if (e.type === 'lunch') {
         const on = e.at || e.clock + (e.hop === 'to' ? e.hopMin : 0), off = on + e.eat, was = d.events[k - 1];
         if (e.hop === 'to' || e.hop === 'both') hop(e.t, e.hopMin, '昼食場所へ移動');
-        stop(e.t, on, { from: on, to: off, stay: gap(on, off), cls: 'eat', mark: '食', html: '昼食', sub: e.place ? `${esc(e.place)}の周辺で` : '', nest: mealHtml(d, k, e) });
+        stop(e.t, on, { from: on, to: off, stay: gap(on, off), cls: 'eat', mark: '食', html: `<span class="mealttl" data-k="${d.index}-${k}">昼食</span>`, sub: e.place ? `${esc(e.place)}の周辺で` : '', nest: mealHtml(d, k, e) });
         if (e.hop === 'back' || e.hop === 'both') hop(e.t, e.hopMin, `${esc(e.place)}へ移動`);
         if (e.hop === 'both') { const from = off + e.hopMin, to = was.clock + was.stay + e.stay; stop(e.t, from, { from, to, stay: gap(from, to), cls: 'o', mark: '', html: named(was.stop, goBtn(d, k - 1, esc(was.name))), sub: '滞在の続き' }); }
       }
@@ -1151,26 +1160,63 @@
     const m = meals[mealKey(d, e)], at = `data-meal="${d.index}-${k}"`;
     return m ? `${m.id ? `<div class="mealcard" data-pid="${esc(m.id)}"></div>` : `<p class="mealname">${esc(m.name)}</p>`}<div class="mealbtns"><button type="button" ${at}>お店を変える</button><button type="button" ${at} data-off="1">外す</button></div>` : `<div class="mealbtns"><button type="button" ${at}>${line(factPic.店)}近くのごはん屋さんを選ぶ</button></div>`;
   }
-  // 選んだお店の名前と星。旅程を描き直しても回数を使わないよう、作った部品を使い回す
-  const mealEls = new Map();
+  // 選んだお店の名前と星。旅程を描き直しても回数を使わないよう、作った部品を使い回す（旅程の行用と、地図の吹き出し用）
+  const mealEls = new Map(), mealPops = new Map(), mealPos = new Map(); // mealPos: お店の位置。部品が表示のたびに教えるものを、開いている間だけ持つ（保存しない）
+  const mealLayer = L.layerGroup().addTo(map), BADMEAL = 'お店の名前を表示できませんでした。'; let mealRun = 0;
+  function mealCard(id, ok, ng) {
+    const c = document.createElement('gmp-place-details-compact'), q = document.createElement('gmp-place-details-place-request'); q.place = id; c.setAttribute('orientation', 'horizontal'); c.append(q, document.createElement('gmp-place-standard-content'));
+    const t = setTimeout(ng, 15000); c.addEventListener('gmp-load', () => { clearTimeout(t); ok(c); }); c.addEventListener('gmp-error', () => { clearTimeout(t); ng(); }); return c;
+  }
   async function fillMeals() {
+    const my = ++mealRun, seen = {}; drawMeals();
     for (const box of $('planOut').querySelectorAll('.mealcard')) {
-      const id = box.dataset.pid, old = mealEls.get(id); if (old) { box.append(old); continue; }
-      const plain = why => { mealEls.delete(id); if (box.isConnected) box.innerHTML = `<p><a href="${esc(mealUrl({ id }))}" target="_blank" rel="noopener">選んだお店をGoogleマップで見る</a></p>${why ? `<p class="meta">${why}</p>` : ''}`; };
+      const id = box.dataset.pid, key = id + '#' + (seen[id] = (seen[id] || 0) + 1), old = mealEls.get(key); if (old && googleOn) { box.replaceChildren(old); continue; }
+      const plain = why => { mealEls.delete(key); const b = [...$('planOut').querySelectorAll('.mealcard')].filter(x => x.dataset.pid === id)[+key.split('#')[1] - 1]; if (b) b.innerHTML = `<p><a href="${esc(mealUrl({ id }))}" target="_blank" rel="noopener">選んだお店をGoogleマップで見る</a></p>${why ? `<p class="meta">${why}</p>` : ''}`; };
       if (!googleOn) { plain(''); continue; } if (Basemap.rateUse.full()) { plain('Googleの表示が今日の上限（300回）に達したため、名前を出せません。'); continue; }
       box.innerHTML = '<p class="meta">お店の名前を読み込んでいます</p>';
-      try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { plain('お店の名前を読み込めませんでした。'); continue; }
-      if (!box.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) { plain('お店の名前を表示できませんでした。'); continue; }
-      const c = document.createElement('gmp-place-details-compact'), q = document.createElement('gmp-place-details-place-request'); q.place = id; c.setAttribute('orientation', 'horizontal'); c.append(q, document.createElement('gmp-place-standard-content'));
-      const t = setTimeout(() => plain('お店の名前を表示できませんでした。'), 15000); c.addEventListener('gmp-load', () => { clearTimeout(t); c.parentElement?.querySelector('.meta')?.remove(); }); c.addEventListener('gmp-error', () => { clearTimeout(t); plain('お店の名前を表示できませんでした。'); });
-      mealEls.set(id, c); box.append(c);
+      try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { if (my !== mealRun) return; plain('お店の名前を読み込めませんでした。'); continue; }
+      if (my !== mealRun || !box.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) { plain(BADMEAL); continue; }
+      const c = mealCard(id, c => {
+        c.parentElement?.querySelector('.meta')?.remove(); const l = c.place && c.place.location, v = x => typeof x === 'function' ? x.call(l) : +x;
+        if (l && Number.isFinite(v(l.lat)) && Number.isFinite(v(l.lng))) { mealPos.set(id, { lat: v(l.lat), lon: v(l.lng) }); drawMeals(); }
+      }, () => plain(BADMEAL)); mealEls.set(key, c); box.append(c);
     }
+  }
+  // 位置が分かったお店を、地図に「食」の印で出し、旅程の「昼食」を、押すと地図で開くボタンにする
+  function drawMeals() {
+    mealLayer.clearLayers(); if (!plan || !googleOn) return;
+    plan.days.forEach(d => d.events.forEach((e, k) => {
+      const p = mealOf(d, k); if (!p) return; const t = $('planOut').querySelector(`.mealttl[data-k="${d.index}-${k}"]`); if (t && !t.querySelector('button')) t.innerHTML = goBtn(d, k, '昼食');
+      L.marker([p.lat, p.lon], { title: `${d.off + 1}日目の昼食のお店`, zIndexOffset: 900, icon: L.divIcon({ className: '', html: '<div class="daylabel mealpin">食</div>', iconSize: [30, 30], iconAnchor: [15, -7] }) }).on('click', () => openMeal(d, k)).addTo(mealLayer);
+    }));
+  }
+  function mealOf(d, k) { const e = d.events[k], m = e && e.type === 'lunch' && meals[mealKey(d, e)], p = m && m.id && googleOn && mealPos.get(m.id); return p ? { ...p, pid: m.id } : null; }
+  // 吹き出しの中のお店の情報。ok は大きさが変わったときに呼ぶ
+  function mealInto(box, id, ok) {
+    const old = mealPops.get(id); if (old) { box.replaceChildren(old); setTimeout(ok); return; }
+    const bad = why => { const w = mealPops.get(id), b = w && w.parentElement; mealPops.delete(id); const at = b || box; at.innerHTML = `<p class="meta">${why}</p>`; ok(); };
+    if (Basemap.authBad()) return bad(BADMEAL); if (!Basemap.rateUse.take()) return bad('Googleの表示が今日の上限（300回）に達しました。');
+    const c = mealCard(id, () => { ok(); setTimeout(ok, 300); }, () => bad(BADMEAL)); mealPops.set(id, c); box.replaceChildren(c);
+  }
+  function openMeal(d, k) {
+    const p = mealOf(d, k); if (!p) return; peek(null);
+    popup([p.lat, p.lon], `<h3>${d.off + 1}日目の昼食</h3><div class="mealcard"></div><p><a href="${esc(mealUrl({ id: p.pid }))}" target="_blank" rel="noopener">Googleマップ</a></p><div class="actions"><button type="button" class="mealchg">お店を変える</button></div>`, null);
+    const pop = openPop, el = pop.getElement(); mealInto(el.querySelector('.mealcard'), p.pid, () => { if (pop.isOpen()) settle(pop); });
+    el.querySelector('.mealchg').onclick = () => { const b = $('planOut').querySelector(`[data-meal="${d.index}-${k}"]`); if (b) pickMeal(d, k, b); };
   }
   function setMeal(key, m) {
     if (m) meals[key] = m; else delete meals[key];
     if (!$('web').hidden && $('webBody').querySelector('.mealpane')) closeWeb();
     const pos = $('panel').scrollTop; showPlan(plan, false); $('panel').scrollTop = pos; keepLast();
   }
+  // お店を選ぶ画面を開いている間、探している範囲を地図に点線で出す。言葉で探すときは、Googleの決まりで範囲が四角になる
+  const mealRange = L.layerGroup().addTo(map);
+  function showRange(at, r, word) {
+    mealRange.clearLayers(); const o = { color: '#a8400c', weight: 3, dashArray: '4 9', fillColor: '#a8400c', fillOpacity: .06, interactive: false }, dy = r / 111, dx = dy / Math.cos(at.lat * Math.PI / 180), box = L.latLngBounds([at.lat - dy, at.lon - dx], [at.lat + dy, at.lon + dx]);
+    (word ? L.rectangle(box, o) : L.circle([at.lat, at.lon], { ...o, radius: r * 1000 })).addTo(mealRange); L.circleMarker([at.lat, at.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#a8400c', fillOpacity: 1, interactive: false }).addTo(mealRange);
+    setTimeout(() => { if (mealRange.getLayers().length) map.fitBounds(box, { padding: [14, 14], animate: false }); }, 350); // 下の画面や右側が開いて、地図の大きさが決まってから
+  }
+  new MutationObserver(() => { if (!$('webBody').querySelector('.mealpane')) mealRange.clearLayers(); }).observe($('webBody'), { childList: true });
   function pickMeal(d, k, btn) {
     const e = d.events[k], at = mealAt(d, e), key = mealKey(d, e), pane = document.createElement('div'), by = plan; pane.className = 'mealpane';
     pane.innerHTML = `<form class="mealfind"><input type="search" aria-label="お店の種類や名前で探す" placeholder="そば、ラーメンなど"><button>探す</button></form><p class="meta" role="status"></p><div class="meallist"></div>
@@ -1179,7 +1225,7 @@
     pane.querySelector('.mealown').onsubmit = ev => { ev.preventDefault(); const m = mealOk({ name: ev.target.querySelector('input').value }); if (m) put(m); };
     const own = why => { say(why); list.textContent = ''; pane.querySelector('details').open = true; };
     async function find(word, r) {
-      const my = ++seq; pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
+      const my = ++seq; showRange(at, r, word); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
       if (Basemap.rateUse.full()) return own('Googleの表示が、今日の上限（300回）に達しました。お店の名前を下に書くと、昼食に入れられます。'); say('お店を探しています'); list.textContent = '';
       const bad = () => { if (my === seq) own('お店の一覧を出せませんでした。お店の名前を下に書くと、昼食に入れられます。'); };
       try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { return bad(); } if (my !== seq || !pane.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) return bad();
@@ -1187,7 +1233,7 @@
         const s = document.createElement('gmp-place-search'), q = document.createElement(word ? 'gmp-place-text-search-request' : 'gmp-place-nearby-search-request'), dy = r / 111, dx = dy / Math.cos(at.lat * Math.PI / 180), t = setTimeout(bad, 15000);
         q.maxResultCount = 20; if (word) { q.textQuery = word; q.locationRestriction = { south: at.lat - dy, north: at.lat + dy, west: at.lon - dx, east: at.lon + dx }; } else { q.includedTypes = ['restaurant']; q.locationRestriction = { center: { lat: at.lat, lng: at.lon }, radius: r * 1000 }; }
         s.selectable = true; s.setAttribute('selectable', '');
-        s.addEventListener('gmp-load', () => { clearTimeout(t); if (my !== seq) return; if (s.places && !s.places.length) { if (r < 10) return find(word, 12); list.textContent = ''; return say('近くに見つかりませんでした。言葉を変えて探してください。'); } say(`お店を押すと、昼食に入ります（${r < 10 ? '約' + r + 'km' : '約12km'}以内）。`); });
+        s.addEventListener('gmp-load', () => { clearTimeout(t); if (my !== seq) return; if (s.places && !s.places.length) { if (r < 10) return find(word, 12); list.textContent = ''; return say('近くに見つかりませんでした。言葉を変えて探してください。'); } say(`お店を押すと、昼食に入ります（地図の点線の中。${word ? '縦横約' + r * 2 : '約' + r}km${word ? '' : '以内'}）。`); });
         s.addEventListener('gmp-error', () => { clearTimeout(t); bad(); });
         s.addEventListener('gmp-select', ev => { const m = mealOk({ id: ev.place && ev.place.id }); if (m) put(m); });
         s.append(document.createElement('gmp-place-all-content'), q); list.append(s);
@@ -1220,7 +1266,7 @@
     return res;
   }
   function drawPlan(fit) {
-    planLayer.clearLayers(); map.closePopup(); drawSights();
+    planLayer.clearLayers(); mealRange.clearLayers(); map.closePopup(); drawSights();
     const all = L.latLngBounds([]), pin = (p, txt, c, flag, title) => L.marker([p.lat, p.lon], { title, zIndexOffset: txt[0] === '泊' ? 1000 : 0, icon: L.divIcon({ className: '', html: `<div class="daylabel ${flag ? 'flag' : ''}" style="--dc:${c};width:28px;height:28px">${txt}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(planLayer);
     const place = (m, p) => m.on('click', () => { if (!fillArmed(p)) openPlace(p); });
     plan.days.forEach(d => {
@@ -1564,7 +1610,7 @@
     const k = Basemap.getKey(), want = !!k && Basemap.isOn(), full = Basemap.usage.full(), on = want && !full;
     limited = want && full; showUse();
     $('gKey').value = k; $('gDel').hidden = !k; $('gOff').disabled = !want; if (note) $('gMsg').textContent = '切り替えています';
-    const r = await useMap(on ? k : ''); googleOn = !!r.google || limited;
+    const r = await useMap(on ? k : ''); googleOn = !!r.google || limited; if (plan) fillMeals(); // 開いたときに戻した旅程は、ここまでお店の名前を出せない
     showUse();
     $('gMsg').textContent = limited ? '今日の上限に達したため、無料の航空写真を表示しています。日本時間の午後4時か5時を過ぎると、Googleに戻ります。' : r.google ? '航空写真はGoogle、「地図」は無料の地図で表示しています。' : r.error ? 'Googleマップを使えませんでした。キー、請求先、Map Tiles APIの有効化を確認してください。（' + r.error + '）'
       : note || (k ? 'キーは保存してあります。「使う」を押すと、航空写真がGoogleになります。' : '');
