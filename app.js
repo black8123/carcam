@@ -191,7 +191,7 @@
   const gbox = (p, q) => googleOn && q ? `<div class="grate" data-q="${esc(q)}" data-lat="${p.lat}" data-lon="${p.lon}"></div>` : '';
   const popMax = () => Math.max(200, map.getSize().y - 130);
   // 開くときの移動の途中で呼ぶと、Leafletは移動を止めて何もしない。印を消してから位置を直す
-  const popW = () => { const x = map.getSize().x, w = Math.max(220, Math.min(googleOn ? 420 : 320, x - 60)); return { maxWidth: w, minWidth: Math.min(w, googleOn ? 420 : 316) }; };
+  const popW = () => { const x = map.getSize().x, w = Math.max(170, Math.min(googleOn ? 420 : 320, x - 60)); return { maxWidth: w, minWidth: Math.min(w, googleOn ? 420 : 316) }; };
   const settle = pop => { Object.assign(pop.options, popW()); pop.options.maxHeight = popMax(); pop._updateLayout(); pop._updatePosition(); pop._autopanning = false; pop._adjustPan(); };
   // 吹き出しのボタンと、欄の帯の頭に付ける絵
   const ACTPIC = { 目的地に追加: line('<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>'), 出発地にする: line('<path d="M3 11l18-8-8 18-2-8z"/>') };
@@ -1264,7 +1264,19 @@
     if (same && o.moved) { if (!map.getBounds().contains(box)) map.panTo([at.lat, at.lon]); return; } // 動かしたあとは、縮尺を変えずに真ん中へ
     setTimeout(() => { if (rangeNow && rangeNow.shape === shape) map.fitBounds(box, { padding: [14, 14], animate: false }); }, 350); // 下の画面や右側が開いて、地図の大きさが決まってから
   }
-  function hideRange() { mealRange.clearLayers(); rangeNow = rangeGrab = null; map.getContainer().classList.remove('ranging'); }
+  // 一覧に出たお店を、地図にも印で出す。位置はGoogleの部品が教えるもので、一覧を開いている間だけ使う（保存も、道筋の計算への利用もしない）
+  const mealCands = L.layerGroup().addTo(map);
+  function drawCands(places, put) {
+    mealCands.clearLayers(); let n = 0;
+    (places || []).forEach(x => {
+      const l = x && x.location, v = f => typeof f === 'function' ? f.call(l) : +f, lat = l ? v(l.lat) : NaN, lon = l ? v(l.lng) : NaN, m = mealOk({ id: x && x.id }); if (!m || !Number.isFinite(lat) || !Number.isFinite(lon)) return; n++;
+      L.marker([lat, lon], { title: '候補のお店', zIndexOffset: 1000, icon: L.divIcon({ className: '', html: `<div class="mealcand">${line(factPic.店)}</div>`, iconSize: [28, 28] }) }).on('click', () => {
+        peek(null); popup([lat, lon], '<div class="mealcard"></div><div class="actions"><button type="button" class="mealput">昼食に入れる</button></div>', null);
+        const pop = openPop, el = pop.getElement(); mealInto(el.querySelector('.mealcard'), m.id, () => { if (pop.isOpen()) settle(pop); }); el.querySelector('.mealput').onclick = () => put(m);
+      }).addTo(mealCands);
+    }); return n;
+  }
+  function hideRange() { mealRange.clearLayers(); mealCands.clearLayers(); rangeNow = rangeGrab = null; map.getContainer().classList.remove('ranging'); }
   // 範囲の中を押さえて動かすと、範囲が動く。範囲が地図からはみ出すほど拡大しているときは、真ん中の印だけで動かす（地図を動かせるように残す）
   function onRange(e) {
     if (!rangeNow || armed || e.button > 0 || e.target.closest('.leaflet-popup,.leaflet-control,.leaflet-tooltip,button,a') || !e.target.closest('.leaflet-container')) return false;
@@ -1298,7 +1310,7 @@
     const own = why => { say(why); list.textContent = ''; pane.querySelector('details').open = true; };
     const back = pane.querySelector('.rangetip button'), move = p => { at = p; find(rangeNow.word, rangeNow.r, true); }; back.onclick = () => { if (rangeNow) move(home); };
     async function find(word, r, moved) {
-      const my = ++seq, away = at !== home; if (away || mealAim.has(key) || word || r !== 5) mealAim.set(key, { at, r, word }); back.hidden = !away; showRange(at, r, word, { key, home, moved, drop: move }); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
+      const my = ++seq, away = at !== home; mealCands.clearLayers(); if (away || mealAim.has(key) || word || r !== 5) mealAim.set(key, { at, r, word }); back.hidden = !away; showRange(at, r, word, { key, home, moved, drop: move }); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
       if (Basemap.rateUse.full()) return own('Googleの表示が、今日の上限（300回）に達しました。お店の名前を下に書くと、昼食に入れられます。'); say('お店を探しています'); list.textContent = '';
       const bad = () => { if (my === seq) own('お店の一覧を出せませんでした。お店の名前を下に書くと、昼食に入れられます。'); };
       try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { return bad(); } if (my !== seq || !pane.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) return bad();
@@ -1306,7 +1318,7 @@
         const s = document.createElement('gmp-place-search'), q = document.createElement(word ? 'gmp-place-text-search-request' : 'gmp-place-nearby-search-request'), dy = r / 111, dx = dy / Math.cos(at.lat * Math.PI / 180), t = setTimeout(bad, 15000);
         q.maxResultCount = 20; if (word) { q.textQuery = word; q.locationRestriction = { south: at.lat - dy, north: at.lat + dy, west: at.lon - dx, east: at.lon + dx }; } else { q.includedTypes = ['restaurant']; q.locationRestriction = { center: { lat: at.lat, lng: at.lon }, radius: r * 1000 }; }
         s.selectable = true; s.setAttribute('selectable', '');
-        s.addEventListener('gmp-load', () => { clearTimeout(t); if (my !== seq) return; if (s.places && !s.places.length) { if (r < 10) return find(word, 12); list.textContent = ''; return say('近くに見つかりませんでした。言葉を変えて探してください。'); } say(`お店を押すと、昼食に入ります（地図の点線の中。${word ? '縦横約' + r * 2 : '約' + r}km${word ? '' : '以内'}）。`); });
+        s.addEventListener('gmp-load', () => { clearTimeout(t); if (my !== seq) return; if (s.places && !s.places.length) { if (r < 10) return find(word, 12); list.textContent = ''; return say('近くに見つかりませんでした。言葉を変えて探してください。'); } const n = drawCands(s.places, put); say(`お店を押すと、昼食に入ります。${n ? '地図の印からも選べます' : ''}（地図の点線の中。${word ? '縦横約' + r * 2 : '約' + r}km${word ? '' : '以内'}）。`); });
         s.addEventListener('gmp-error', () => { clearTimeout(t); bad(); });
         s.addEventListener('gmp-select', ev => { const m = mealOk({ id: ev.place && ev.place.id }); if (m) put(m); });
         s.append(document.createElement('gmp-place-all-content'), q); list.append(s);

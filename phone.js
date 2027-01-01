@@ -75,7 +75,10 @@
 
   window.addEventListener('load', () => {
     map = window.APP.map; refit = window.APP.refit; setSheet(size);
-    map.on('popupopen', () => { if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
+    // 昼食のお店を選ぶ画面では、印の吹き出しを出しても画面を閉じず、低くするだけにする。吹き出しを閉じたら、元の高さと地図に戻す
+    let eat = null; const eating = () => prev && $('webBody').querySelector('.mealpane');
+    map.on('popupclose', () => setTimeout(() => { if (!eat || map._popup && map._popup.isOpen()) return; const e = eat; eat = null; if (!eating()) return; webPx = e.px; setSheet('web'); map.setView(e.at, e.zoom, { animate: false }); }, 90));
+    map.on('popupopen', () => { if (eating()) { if (!eat) { eat = { px: webPx, at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { if (eat) { webPx = 120; setSheet('web'); } }); } return; } if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
     // いまいる場所を地図に出すボタン。出発地は変えない
     const me = L.control({ position: 'bottomright' }); let dot = null;

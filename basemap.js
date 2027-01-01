@@ -123,10 +123,14 @@
        いま出している地図の中身から探すので、先に地図をそこへ動かしておく。見つからなければ null */
     async near(map, lat, lon, m) {
       let gl = null; const look = l => { if (l.getMaplibreMap) gl = l.getMaplibreMap(); else if (l.eachLayer) l.eachLayer(look); }; map.eachLayer(look); if (!gl) return null;
-      for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 250)); if (i > 1 && gl.isStyleLoaded() && gl.areTilesLoaded()) break; }
-      const src = Object.keys(gl.getStyle().sources).find(k => gl.getStyle().sources[k].type === 'vector'); if (!src) return null;
-      const l = gl.querySourceFeatures(src, { sourceLayer: 'poi' }).filter(f => f.geometry.type === 'Point' && f.properties.name).map(f => { const [x, y] = f.geometry.coordinates; return { lat: +y.toFixed(5), lon: +x.toFixed(5), label: f.properties['name:ja'] || f.properties.name, food: /^(restaurant|fast_food|cafe|bar|beer)$/.test(f.properties.class), d: L.latLng(lat, lon).distanceTo([y, x]) }; }).filter(x => x.d <= m).sort((a, b) => b.food - a.food || a.d - b.d);
-      return l[0] || null;
+      const src = () => { const s = gl.getStyle().sources; return Object.keys(s).find(k => s[k].type === 'vector'); };
+      const find = id => gl.querySourceFeatures(id, { sourceLayer: 'poi' }).filter(f => f.geometry.type === 'Point' && f.properties.name).map(f => { const [x, y] = f.geometry.coordinates; return { lat: +y.toFixed(5), lon: +x.toFixed(5), label: f.properties['name:ja'] || f.properties.name, food: /^(restaurant|fast_food|cafe|bar|beer)$/.test(f.properties.class), d: L.latLng(lat, lon).distanceTo([y, x]) }; }).filter(x => x.d <= m).sort((a, b) => b.food - a.food || a.d - b.d)[0];
+      // 地図が動き終わる前は、前の場所の内容で「読み込み済み」と答えることがある。見つからないときは、しばらく調べ直す
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 250)); if (!gl.isStyleLoaded() || !gl.areTilesLoaded() || !gl.getBounds().contains([lon, lat])) continue;
+        const id = src(), f = id && find(id); if (f) return f; if (!id || i >= 16) return null;
+      }
+      return null;
     },
     usage, MAX_DAY, rateUse, loadPlaces, authBad: () => authBad,
     setCap: n => localStorage.setItem(GKEY + '.cap', String(n)),
