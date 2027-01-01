@@ -48,6 +48,15 @@
 
   // 船の時間の見積もり。車を載せる船は時速32kmほど、乗り降りに30分とみる（経路サービスの値は実際と大きく違うため使わない）
   const shipMin = d => d / 32 * 60 + 30;
+  // 高速道路を走り続ける範囲 [始まり, 終わり]（区間の出発からのkm）。分岐や料金所のつなぎ（3km未満）は続いているとみる
+  function fastRuns(steps) {
+    const out = []; let d = 0;
+    steps.forEach(s => {
+      if (s.mode === 'ferry') return; const a = d; d += s.distance / 1000; if (!(s.fast || tollOf().names.has(s.name) || /自動車道|高速/.test(s.name || ''))) return;
+      const l = out[out.length - 1]; if (l && a - l[1] < 3) l[1] = d; else out.push([a, d]);
+    });
+    return out.filter(x => x[1] - x[0] > 3);
+  }
   /* 1区間の道のり。min と km は車で走る分だけ。船は sea に分け、運転の上限にも電池にも数えない。
      船の上の点には sea の印を付け、その近くの宿や名所を拾わないようにする。 */
   function makeLeg(steps) {
@@ -59,7 +68,7 @@
       if (r.f) { if (same && t0 - same.end < (same.km > 50 && r.km > 50 ? 60 : 15)) { same.end = t0; same.km += r.km; same.min = shipMin(same.km); } else sea.push({ t: t0, end: t0, km: r.km, min: shipMin(r.km), name: r.name, lat: r.c[0][0], lon: r.c[0][1] }); const z = r.c[r.c.length - 1], w = sea[sea.length - 1]; w.lat2 = z[0]; w.lon2 = z[1]; legPoints(r.c, 0, 0).forEach(p => pts.push({ lat: p.lat, lon: p.lon, d: d0, t: t0, sea: true })); }
       else { legPoints(r.c, r.km, r.min).forEach(p => pts.push({ lat: p.lat, lon: p.lon, d: d0 + p.d, t: t0 + p.t })); d0 += r.km; t0 += r.min; }
     });
-    return { km: d0, min: t0, pts, path: runs.flatMap(r => r.c), sea, toll: tolls(steps) }; // path は間引かない道の形。地図の線に使う
+    return { km: d0, min: t0, pts, path: runs.flatMap(r => r.c), sea, toll: tolls(steps), fast: fastRuns(steps) }; // path は間引かない道の形。地図の線に使う
   }
   // 乗っているうちに夜を越す回数。着くのが朝4時より前なら、着いてから寝るとみて数えない
   const shipNights = m => Math.max(0, Math.floor((m - 240) / 1440));
@@ -97,7 +106,7 @@
       try { r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), { signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(timer); }
       if (j.error_code === 442 || j.error_code === 171) { const e = new Error('none'); e.none = true; throw e; }
       if (!j.trip) throw new Error(j.error || r.status);
-      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); });
+      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); });
     }
     return { approx: false, ferry: legs.some(l => l.sea.length), snap: stops.map((s, i) => { const p = i ? ends[i - 1][1] : ends[0][0]; return km(s.lat, s.lon, p[0], p[1]); }), legs };
   }
@@ -231,6 +240,7 @@
      急速充電器は1回30分までのことが多いので、30分で入る分（80%まで）を上限にし、足りなければ先の充電器でもう一度入れる。
      入れるのは、その日の終わりと、泊まる日は翌日からの分（later は残りの日のkm）に要る量だけ。
      when(t) は運転時間 t の地点の時刻（充電の分を除く）。閉まっている時間の充電器は選ばない。
+     高速道路を走っている途中では、高速を降りずに寄れるSA・PAの充電器を先に選ぶ（本人の希望）。降りるのは、電池がもつ範囲にそれがないときだけ。
      登録済みの充電器がなければ、設置されていることの多いSA・道の駅を「要確認」の候補にする。 */
   const SESSION = 30;
   // clock は出発日の0時からの分。その時刻から min 分使えるか。利用時間が分からない所は使えるとみなす
@@ -246,16 +256,25 @@
     let t0 = 0, d0 = 0;
     const legInfo = legs.map(l => { const r = { t0, d0, k: l.min ? l.km / l.min : 0 }; t0 += l.min; d0 += l.km; return r; });
     const mark = (list, off, unsure) => along(legs, list, off).map(n => { const r = legInfo[n.leg]; return { ...n, unsure, d: r.d0 + (n.t - r.t0) * r.k }; });
-    // 高速道路の中の充電器は、その道を通り、進む方向の左側にあるときだけ使える
-    const reachable = m => {
-      if (!m.spot.hw) return true; if (m.off > .6) return false; if (!/上り|下り|内回り|外回り|行き/.test(m.spot.name)) return true;
-      const pts = legs[m.leg].pts, s = m.spot, c = Math.cos(s.lat * Math.PI / 180); let i = 0, near = Infinity;
-      pts.forEach((p, j) => { const d = km(p.lat, p.lon, s.lat, s.lon); if (d < near) { near = d; i = j; } });
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      const x = (b.lon - a.lon) * c, y = b.lat - a.lat; // 線からの距離。左がプラス。道の形は粗いので、40mまでのずれは許す
-      return (x * (s.lat - a.lat) - y * (s.lon - a.lon) * c) / (Math.hypot(x, y) || 1) * 111.2 > -.04;
+    /* 高速道路の中の充電器は、その道を通り、進む向き（上り・下りなど）が合うときだけ使える。登録の位置は少しずれていることがあるので、
+       1か所ずつではなく、同じ道のSA・PAのどれが進む方向の左側に並ぶかを数えて、走っている向きを決める */
+    const WAYS = [['上り', '下り'], ['内回り', '外回り'], ['東行き', '西行き'], ['北行き', '南行き']], wayOf = n => { for (const w of WAYS) for (const k of [0, 1]) if (n.includes(w[k])) return { k, pair: w[0] }; return null; };
+    const sideOf = m => { // 線からの距離（km）。左がプラス
+      const leg = legs[m.leg], pts = leg.path || leg.pts.map(p => [p.lat, p.lon]), s = m.spot, c = Math.cos(s.lat * rad); let i = 0, near = Infinity;
+      pts.forEach((p, j) => { const d = Math.hypot(p[0] - s.lat, (p[1] - s.lon) * c); if (d < near) { near = d; i = j; } });
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], x = (b[1] - a[1]) * c, y = b[0] - a[0];
+      return (x * (s.lat - a[0]) - y * (s.lon - a[1]) * c) / (Math.hypot(x, y) || 1) * 111.2;
     };
-    const known = mark(evs, 4, false).filter(reachable), guess = mark(maybe, 1.5, true), charges = [];
+    const ahead = list => {
+      const votes = {}, l = list.filter(m => !m.spot.hw || m.off <= 1.5); // 数えるときは少し広く見る。上りと下りの片方だけを数えると、向きを取り違えるため
+      l.forEach(m => { const w = m.spot.hw && wayOf(m.spot.name); if (!w) return; m.way = w; m.side = sideOf(m); m.road = m.leg + '/' + m.spot.name.split(/\s/)[0] + '/' + w.pair; if (Math.abs(m.side) > .015) votes[m.road] = (votes[m.road] || 0) + ((m.side > 0) === (w.k === 0) ? 1 : -1); });
+      return l.filter(m => !m.spot.hw || m.off <= .6).filter(m => !m.way || (votes[m.road] ? (votes[m.road] > 0) === (m.way.k === 0) : m.side > -.04));
+    };
+    // 高速道路を降りないと寄れない充電器か。乗り降りする所のすぐ近く（1km）は、降りずに寄れるとみる
+    const exits = m => { if (m.spot.hw || /(HW|ハイウェイ)オアシス/.test(m.spot.name.normalize('NFKC'))) return false; const r = legInfo[m.leg]; return (legs[m.leg].fast || []).some(x => m.d - r.d0 > x[0] + 1 && m.d - r.d0 < x[1] - 1); };
+    // 上りと下りの道が離れている所では、両方が左側に見えることがある。そのときは、走る道に近い方だけを残す
+    const mine = (m, _, l) => !(m.spot.hw && m.side !== undefined && l.some(o => o !== m && o.leg === m.leg && o.spot.hw && o.side !== undefined && twin(o) === twin(m) && o.spot.name !== m.spot.name && Math.abs(o.side) < Math.abs(m.side) - .01));
+    const known = ahead(mark(evs, 4, false)).map(m => ({ ...m, exit: exits(m) })), guess = mark(maybe, 1.5, true), charges = [];
     const rate = s => Math.min(car.chargeKw, s && s.type === 'chademo' && s.kw || car.chargeKw), gain = s => rate(s) * SESSION / 60 / car.batteryKwh * 100; // 30分で増える%
     let used = 0; // ここまでの充電の分。休憩でずれることがあるので、閉まる30分前までに終わる所だけを使う
     const open = m => !when || openAt(m.spot.hours, when(m.t) + used, SESSION + 30);
@@ -269,10 +288,11 @@
       const best = list => list.filter(ok).sort((a, b) => score(b) - score(a))[0];
       // 選ぶ順番（本人の希望）: ディーラー以外の急速 → スバルのお店 → ほかのディーラー → 種類の分からない充電器。電池が多すぎて少ししか入らない所は後回し
       const rank = s => s.type !== 'chademo' ? 3 : s.sb ? 1 : s.dl ? 2 : 0, room = m => 80 - (soc - (m.d - d) * perKm) >= Math.min(lack, 12) - .01;
-      const fit = [0, 1, 2, 3].reduce((f, r) => f || best(known.filter(m => rank(m.spot) === r && room(m))), null) || best(known) || best(guess), at = fit ? fit.d : reach;
+      const pick = l => [0, 1, 2, 3].reduce((f, r) => f || best(l.filter(m => rank(m.spot) === r && room(m))), null), stay = known.filter(m => !m.exit);
+      const fit = pick(stay) || pick(known) || best(stay) || best(known) || best(guess), at = fit ? fit.d : reach;
       const from = soc - (at - d) * perKm, to = Math.max(from, Math.min(80, from + gain(fit && fit.spot), from + lack)), kwh = (to - from) / 100 * car.batteryKwh;
       if (kwh < 1) break;
-      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / rate(fit && fit.spot) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), pos: pointAt(legs, at) });
+      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / rate(fit && fit.spot) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), exit: !!(fit && fit.exit), pos: pointAt(legs, at) });
       used += charges[charges.length - 1].min; soc = to; d = at;
     }
     const arrive = soc - (total - d) * perKm;

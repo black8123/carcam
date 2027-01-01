@@ -103,7 +103,7 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .suggest li small { color: var(--sub); margin-left: 6px; }
 .suggest li[aria-selected=true], .suggest li:hover { background: var(--soft); }
 #destList { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: d; }
-#destList li { counter-increment: d; display: flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 6px; padding: 2px 4px 2px 10px; margin-bottom: 3px; }
+#destList li { counter-increment: d; display: flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 6px; padding: 2px 9px 2px 10px; margin-bottom: 3px; } #destList .soak { margin-right: -5px; } /* 入浴場所の枠と余白（5px）の分だけ外へ出し、×を上の行の×とそろえる */
 #destList li.nap { background: #fdeebf; box-shadow: inset 4px 0 0 var(--moon); } /* 泊まる目的地 */
 #destList li::before { content: counter(d); font-weight: 700; color: var(--sign); }
 #destList li:has(.soak) { flex-wrap: wrap; } #destList .soak { flex: 1 0 calc(100% - 26px); order: 9; } #destList .soak .link { padding: 2px 0; } #destList span { flex: 1; min-width: 0; overflow-wrap: anywhere; } #destList select { flex: none; appearance: none; width: calc(3em + 15px); padding: 3px 9px 3px 3px; font-size: 13px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 6'%3E%3Cpath d='M1 1l3 3.5L7 1' fill='none' stroke='%23444' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 2px center / 7px 6px; } #destList button { flex: none; } #destList button { padding: 2px 9px; font-size: 13px; } #destList [data-rm] { width: 28px; padding: 0; font-size: 18px; line-height: 1; }
