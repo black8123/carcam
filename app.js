@@ -983,7 +983,7 @@
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴場所：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}` });
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : `<span class="dotname" title="${kindText(s)}">${kindDot(s.kind)}${spotBtn(s)}</span>`, sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${be ? `<br><span class="soak">入浴場所：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}`.replace(/^<br>/, '') }); // 種類は●だけで示す（本人の希望。県や設備は吹き出しにある）
     } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(false);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない

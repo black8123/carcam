@@ -157,7 +157,7 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .tl .ln .o { width: 24px; height: 24px; box-sizing: border-box; border: 5px solid var(--dc); border-radius: 50%; background: #fff; } .tl .ln .eat { background: var(--auto); } .tl .ln .plug { background: var(--ev); } .tl .ln .rest { background: var(--sapa); } .tl .ln .ship { background: var(--fest); } .tl .ln .soakm { background: var(--bath); }
 .tl .circ { align-self: center; justify-self: center; display: grid; place-items: center; box-sizing: border-box; width: 54px; height: 54px; margin: 8px 0; border: 3px solid #b9c7c0; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 1.25; text-align: center; }
 .tl .leg { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--dc); color: #fff; font-size: 12px; font-weight: 700; } .tl .way { display: inline-block; padding: 0 6px; border-radius: 4px; background: #dcefe5; color: var(--sign-deep); font-size: 12px; font-weight: 700; } .tl small { font-size: 12px; font-weight: 400; color: var(--sub); }
-.tl .big { font-weight: 700; } .tl button.link { text-align: left; font-weight: inherit; } .tl p { margin: 0; }
+.tl .big { font-weight: 700; } .tl .dotname { display: flex; align-items: center; gap: 6px; } .tl button.link { text-align: left; font-weight: inherit; } .tl p { margin: 0; }
 .dayhead .batt { grid-column: 1 / -1; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .bar { height: 8px; border-radius: 4px; background: #dfe6e2; overflow: hidden; margin: 2px 0 4px; display: flex; }
 .bar i { display: block; height: 100%; background: var(--sign); } .bar i.ac { background: var(--moon); }
