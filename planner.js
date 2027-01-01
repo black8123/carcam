@@ -242,6 +242,8 @@
      when(t) は運転時間 t の地点の時刻（充電の分を除く）。閉まっている時間の充電器は選ばない。
      高速道路を走っている途中では、高速を降りずに寄れるSA・PAの充電器を先に選ぶ（本人の希望）。降りるのは、電池がもつ範囲にそれがないときだけ。
      登録済みの充電器がなければ、設置されていることの多いSA・道の駅を「要確認」の候補にする。 */
+  // 夜の気温（℃）に合わせた、エアコンの消費の倍率。設定の「平均消費」は0℃の夜の値とみる。実測ではなく仮の式
+  const acRate = t => (.15 + (t < 18 ? (18 - t) * .0306 : t > 24 ? (t - 24) * .04 : 0)) / .7;
   const SESSION = 30;
   // clock は出発日の0時からの分。その時刻から min 分使えるか。利用時間が分からない所は使えるとみなす
   function openAt(hours, clock, min) {
@@ -409,7 +411,7 @@
       if (s.role === 'night') { days.push(cur); cur = { from: s, legs: [], stops: [] }; }
     });
     if (cur.legs.length) days.push(cur);
-    let soc = req.car.startSoc, from = 0;
+    let soc = req.car.startSoc, from = 0; if (data.sky) await data.sky(days, req); // 天気の予報（app.js）。取れないときは、設定のエアコンの量のまま計算する
     const evs = data.ev.filter(e => e.type !== 'ac');
     const maybe = data.restSpots.filter(s => s.kind === 'michi' || /SA|ＳＡ|サービスエリア/.test(s.name));
     const kms = days.map(d => d.legs.reduce((a, l) => a + l.km, 0));
@@ -419,7 +421,10 @@
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
       day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin, full: day.stops[i].full }); } const s = day.stops[i]; if (s.role === 'meal' || s.role === 'again') { destT.push(t); ev.push({ t, o: i * 2 + 1, stay: s.role === 'meal' ? LUNCH : s.stay, ...(s.role === 'meal' ? { type: 'lunch', eat: LUNCH, place: s.place, key: s.key, near: s.near, stop: s } : { type: 'again', name: s.name, stop: s }) }); } }); const eaten = day.stops.some(s => s.role === 'meal');
       const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = eaten ? null : lunchAt(order(ev.slice()), req.departMin, day.min, home);
-      const run = () => { const stops = lunch ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, night && night.spot.kind === 'hotel' ? { ...req.car, acHours: 0 } : req.car, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0)); }; let e = run();
+      const nightOff = from + (day.shipMin ? shipNights(req.departMin + day.min + ev.reduce((a, x) => a + x.stay, 0)) : 0), hotel = !!night && night.spot.kind === 'hotel';
+      const warm = night && !hotel && req.car.wx !== false && data.skyNight ? data.skyNight(night.spot, req.date, nightOff, req.car.acHours) : null, acKw = warm == null ? req.car.acKw : req.car.acKw * acRate(warm);
+      day.air = warm == null ? null : { t: warm, kwh: acKw * req.car.acHours };
+      const run = () => { const stops = lunch ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, { ...req.car, acKw, ...(hotel ? { acHours: 0 } : {}) }, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0)); }; let e = run();
       // 充電の分だけ時刻がずれるので、昼食の所を選び直す。変わったら、充電器の開いている時間も確かめ直す
       const again = eaten ? null : lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.min }))]), req.departMin, day.min, home);
       if ((again && again.t) !== (lunch && lunch.t) || (again && again.stay !== lunch.stay)) { lunch = again; e = run(); } else lunch = again;

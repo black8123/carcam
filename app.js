@@ -49,14 +49,14 @@
   /* ---- 保存 ---- */
   // 保存先の名前は旧名（泊まりみち）のまま。変えると保存した旅やキーが読めなくなる
   const KEY = 'tomarimichi.v1';
-  const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7 } };
+  const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7, wx: true } };
   const readSaved = t => JSON.parse(String(t).replace(/"stay":90(?=[,}])/g, '"stay":120')); // 滞在の「1時間30分」はやめたので、前に選んだ所は2時間に読み替える
   let store = structuredClone(defaults);
   try { const s = readSaved(localStorage.getItem(KEY)); if (s) store = clean(s); } catch (e) { /* 壊れていたら初期値で始める */ }
   function clean(s) {
     const pt = o => o && typeof o.name === 'string' && Number.isFinite(o.lat) && Number.isFinite(o.lon);
     const car = { ...defaults.car };
-    if (s.car) { car.season = s.car.season !== false; ['real', 'startSoc', 'reserve', 'chargeKw', 'acHours', 'acKw'].forEach(k => { if (Number.isFinite(s.car[k])) car[k] = s.car[k]; }); }
+    if (s.car) { car.season = s.car.season !== false; car.wx = s.car.wx !== false; ['real', 'startSoc', 'reserve', 'chargeKw', 'acHours', 'acKw'].forEach(k => { if (Number.isFinite(s.car[k])) car[k] = s.car[k]; }); }
     return {
       favs: (Array.isArray(s.favs) ? s.favs : []).filter(x => typeof x === 'string'),
       custom: (Array.isArray(s.custom) ? s.custom : []).filter(Boolean).map(newKind).filter(o => pt(o) && KINDS[o.kind] && typeof o.id === 'string'),
@@ -611,7 +611,7 @@
   function retime() {
     if (!plan || busyPlan() || plan.req.dests.length !== dests.length || !plan.req.dests.every((d, i) => samePt(d, dests[i]) && !!d.sleep === !!dests[i].sleep) || !samePt(plan.req.start, start)) return false;
     const my = ++busy; timing++; $('planOut').classList.add('timing'); // 計算の間は旅程をうすくする
-    P.revise(plan, { ...plan.req, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); const was = document.activeElement, key = was.dataset.pstay, top = was.getBoundingClientRect().top, now = $('panel').scrollTop; showPlan(p, false); $('panel').scrollTop = now; const s = key && document.querySelector(`[data-pstay="${key}"]`); if (s) { s.focus({ preventScroll: true }); $('panel').scrollTop += s.getBoundingClientRect().top - top; } }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); }).finally(() => { $('planOut').classList.toggle('timing', --timing > 0); });
+    P.revise(plan, { ...plan.req, car: carFor(plan.req.date), dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); const was = document.activeElement, key = was.dataset.pstay, top = was.getBoundingClientRect().top, now = $('panel').scrollTop; showPlan(p, false); $('panel').scrollTop = now; const s = key && document.querySelector(`[data-pstay="${key}"]`); if (s) { s.focus({ preventScroll: true }); $('panel').scrollTop += s.getBoundingClientRect().top - top; } }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); }).finally(() => { $('planOut').classList.toggle('timing', --timing > 0); });
     return true;
   }
   const busyPlan = () => $('go').disabled;
@@ -941,7 +941,7 @@
   function realRate(date) { if (!store.car.season) return store.car.real; const m = month(date); return m === 12 || m <= 2 ? 60 : m === 3 || m === 11 ? 70 : m >= 7 && m <= 9 ? 72 : 78; }
   function carFor(date) {
     const c = store.car, range = GRADE.range * realRate(date) / 100;
-    return { batteryKwh: BATT, whPerKm: BATT * 1000 / range, startSoc: c.startSoc, reserve: c.reserve, chargeKw: c.chargeKw, acKw: c.acKw, acHours: c.acHours };
+    return { batteryKwh: BATT, whPerKm: BATT * 1000 / range, startSoc: c.startSoc, reserve: c.reserve, chargeKw: c.chargeKw, acKw: c.acKw, acHours: c.acHours, wx: c.wx };
   }
   // ボタンは上に固定した欄にあるので、できた旅程の先頭をその欄のすぐ下まで送る（スマホ版は phone.js で送る）
   const seePlan = () => { const p = $('panel'), r = $('route'); p.scrollTop += $('planOut').getBoundingClientRect().top - p.getBoundingClientRect().top - $('ptabs').offsetHeight - (r.classList.contains('tall') ? 0 : r.offsetHeight) - 8; };
@@ -1104,7 +1104,7 @@
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: named(s, s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: named(s, s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}${nightSky(d, night)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
     } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(true);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
@@ -1113,10 +1113,10 @@
     const added = d.charges.reduce((s, x) => s + x.to - x.from, 0), uses = [['go', '移動', used], n && d.acPct && ['ac', 'エアコン', d.acPct], [low ? 'low' : 'rest', n ? '翌朝の残り' : '残り', Math.max(0, left)]].filter(Boolean), full = Math.max(100, uses.reduce((s, x) => s + x[2], 0));
     const battBar = `<em class="bar">${uses.map(x => `<i class="${x[0]}" style="width:${x[2] / full * 100}%"></i>`).join('')}</em><em class="barkey">${uses.map(x => `<i class="${x[0]}">${x[1]} <b>${pct(x[2])}</b></i>`).join('')}${added >= .5 ? `<i class="add">途中の充電 <b>+${pct(added)}</b></i>` : ''}</em>`;
     const alts = n ? P.alternatives(plan.cands, plan.chosen, d.last.night, plan.total, plan.req.date, night) : [];
-    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${battBar}</i></span></button></h3><div class="daybody">
+    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}${daySky(d)}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${battBar}</i></span></button></h3><div class="daybody">
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
       <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${spareHtml(d)}
-      <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a></div>
+      <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a>${daySky(d) ? SKYBY : ''}</div>
       ${alts.length ? `<details class="alts"><summary>宿を変える（候補${alts.length}件）</summary><ul>${alts.map(a => `<li><div>${spotBtn(a.spot)}<p class="meta">${kindDot(a.spot.kind)} ${kindText(a.spot)}・ルートから約${a.off.toFixed(0)}km${a.onsen ? '・近くに入浴施設' : ''}${seasonTag(a.spot, night)}${a.spot.nc ? '<br>連絡先は未登録' : ''}</p></div><button data-act="swap" data-night="${d.last.night}" data-id="${esc(a.spot.id)}">ここにする</button></li>`).join('')}</ul></details>` : ''}
       </div></article>`;
   }
@@ -1181,8 +1181,47 @@
       <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
       <svg class="scene" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="690" cy="13" r="9" fill="#f6c544"/><path d="${HILL}" fill="#fff" opacity=".16"/><g fill="#fff">${art}</g><path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><path d="M502 28h34a5 5 0 0 1 5 5v14h-46V34a6 6 0 0 1 7-6z" fill="#fff"/><path d="M500 32h11v7h-11zM515 32h11v7h-11z" fill="var(--tc)"/><path d="M530 32h5l3 7h-8z" fill="var(--tc)"/><circle cx="505" cy="48" r="4.5" fill="#1c2622"/><circle cx="531" cy="48" r="4.5" fill="#1c2622"/></svg></div>
       <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>
-      <details><summary>計算のめやす</summary><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
+      ${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
   }
+  /* ---- 天気 ----
+     Open-Meteo の予報（16日先まで、キーなし・非営利は無料、CC BY 4.0 で、出す所の近くにリンクが要る）。
+     送るのは目的地と宿の位置だけで、約1kmに丸める。出発地（自宅や現在地）は送らない */
+  const sky = new Map(), skyKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2), SKYBY = '<a class="skyby" href="https://open-meteo.com/" target="_blank" rel="noopener">天気: Open-Meteo.com</a>'; let howOpen = false;
+  // その日の天気を出す場所。いちばん長くいる目的地、なければ経由地、宿、前の晩の宿の順
+  function skySpot(d, req) {
+    const l = d.stops.filter(s => s.role === 'dest' && !s.bath && P.km(s.lat, s.lon, req.start.lat, req.start.lon) > .5), m = l.filter(s => !s.via), last = d.stops[d.stops.length - 1];
+    return (m.length ? m : l).slice().sort((a, b) => (b.stay || 0) - (a.stay || 0))[0] || [last, d.from].find(s => s && s.role === 'night') || null;
+  }
+  const skyPts = (days, req) => days.flatMap(d => [skySpot(d, req), d.stops.find(s => s.role === 'night')]).filter(Boolean);
+  const skyIn = req => { const t = iso(new Date()); return req.date >= t && req.date <= isoDay(t, 15); }; // 予報の範囲に出発日が入るか
+  data.sky = async (days, req) => {
+    if (!skyIn(req)) return; const now = Date.now(), need = [...new Set(skyPts(days, req).map(skyKey))].filter(k => { const s = sky.get(k); return !s || now - s.at > (s.bad ? 6e4 : 36e5); }); if (!need.length) return;
+    try {
+      const at = i => need.map(k => k.split(',')[i]).join(','), r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${at(0)}&longitude=${at(1)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&hourly=temperature_2m&timezone=Asia%2FTokyo&forecast_days=16`, { signal: AbortSignal.timeout(6000), referrerPolicy: 'no-referrer' });
+      if (!r.ok) throw new Error('天気 ' + r.status); const j = [].concat(await r.json()); need.forEach((k, i) => { if (!j[i] || !j[i].daily || !j[i].hourly) throw new Error('天気の形が違う'); sky.set(k, { at: now, daily: j[i].daily, hourly: j[i].hourly }); });
+    } catch (e) { console.warn(e); need.forEach(k => sky.set(k, { ...sky.get(k), at: now, bad: true })); }
+  };
+  const skyDay = (p, date) => { const s = p && sky.get(skyKey(p)), i = s && s.daily ? s.daily.time.indexOf(date) : -1; if (i < 0 || s.daily.temperature_2m_max[i] == null || s.daily.weather_code[i] == null) return null; const v = s.daily; return { code: v.weather_code[i], max: v.temperature_2m_max[i], min: v.temperature_2m_min[i], pop: v.precipitation_probability_max[i], rise: v.sunrise[i].slice(11).replace(/^0/, ''), set: v.sunset[i].slice(11) }; };
+  // 寝ている間の平均気温。21時から、エアコンを使う時間の分
+  data.skyNight = (p, date, off, hours) => { const s = sky.get(skyKey(p)), n = Math.round(hours), i = s && s.hourly ? s.hourly.time.indexOf(isoDay(date, off) + 'T21:00') : -1; if (i < 0 || n < 1) return null; const l = s.hourly.temperature_2m.slice(i, i + n); return l.length === n && l.every(Number.isFinite) ? l.reduce((a, x) => a + x, 0) / n : null; };
+  const deg = t => Math.round(t) + 0 + '℃', CLOUD = '<path d="M7 14h10a3.6 3.6 0 0 0 .4-7.2A5.5 5.5 0 0 0 6.8 6 4 4 0 0 0 7 14z"/>';
+  const SKYPIC = { 晴: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>', 半: '<path d="M8 3v1.5M3 8h1.5M4.5 4.5l1 1M11.5 4.5l-1 1M5.5 10.6A3.5 3.5 0 1 1 11 7M9 20h8.5a3.4 3.4 0 0 0 .3-6.8 5 5 0 0 0-9.4-.6A3.7 3.7 0 0 0 9 20z"/>', 雲: '<g transform="translate(0 3)">' + CLOUD + '</g>', 雨: CLOUD + '<path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>', 雪: CLOUD + '<path d="M8 18h.01M12 20.5h.01M16 18h.01"/>', 雷: CLOUD + '<path d="M12.5 13.5L10 17.5h4L11.5 21.5"/>' };
+  // 天気の番号（WMO）を言葉と絵にする。雨や雪の番号でも、降水確率が2割に満たない日は「くもり」とする
+  function skyText(v) {
+    const c = v.code; if (c >= 51 && v.pop != null && v.pop < 20) return ['くもり', '雲'];
+    return c <= 1 ? ['晴れ', '晴'] : c === 2 ? ['晴れ時々くもり', '半'] : c === 3 ? ['くもり', '雲'] : c < 50 ? ['霧', '雲'] : c < 60 ? ['小雨', '雨'] : c < 70 ? ['雨', '雨'] : c < 80 ? ['雪', '雪'] : c < 83 ? ['にわか雨', '雨'] : c < 90 ? ['にわか雪', '雪'] : ['雷雨', '雷'];
+  }
+  function daySky(d) {
+    const s = skySpot(d, plan.req), date = isoDay(plan.req.date, d.off), v = skyDay(s, date); if (!v) return ''; const t = skyText(v);
+    return `<i class="sky">${line(SKYPIC[t[1]])}<em><b>${t[0]}　${deg(v.max)} / ${deg(v.min)}</b><small>${esc(shortName(s.name))}${v.pop == null ? '' : `・降水確率${v.pop}%`}・日の入り${v.set}${date > isoDay(iso(new Date()), 7) ? '・変わることがあります' : ''}</small></em></i>`;
+  }
+  function nightSky(d, off) {
+    const s = d.night.spot, a = d.air, t = s.kind === 'hotel' ? null : a ? a.t : data.skyNight(s, plan.req.date, off, 9), v = skyDay(s, isoDay(plan.req.date, off + 1));
+    return (t == null ? '' : `<br>夜の平均${deg(t)}${a ? `・${t < 18 ? '暖房' : t > 24 ? '冷房' : '送風'}で約${a.kwh.toFixed(1)}kWh` : ''}`) + (v ? `<br>翌朝 ${skyText(v)[0]}・日の出${v.rise}` : '');
+  }
+  const skyNote = p => { if (!skyIn(p.req)) return ''; const l = skyPts(p.days, p.req).map(s => !!(sky.get(skyKey(s)) || {}).daily), none = l.includes(false); return `<p class="skynote">${none ? `天気を取れなかった${l.includes(true) ? '所があります。その夜の' : 'ため、'}エアコンの電池は、設定の値で計算しています。` : ''}${l.includes(true) ? SKYBY : ''}</p>`; };
+  $('planOut').addEventListener('toggle', e => { if (e.target.matches('.how') && e.target.isConnected) howOpen = e.target.open; }, true);
+  $('planOut').addEventListener('change', e => { if (e.target.id !== 'skyOn') return; store.car.wx = e.target.checked; save(); if (!retime()) stale(); });
   function setTrip(act) {
     const box = $('planOut').querySelector('.trip'), edit = box.querySelector('.tripedit'), row = box.querySelector('.tripline'), inp = edit.querySelector('input'), auto = tripOf(plan).name;
     if (act === 'edit') { row.hidden = true; edit.hidden = false; inp.focus(); inp.select(); return; }
@@ -1698,8 +1737,8 @@
     ['startSoc', 'reserve', 'chargeKw', 'acHours', 'acKw'].forEach(k => { if (document.activeElement !== $(k)) $(k).value = c[k]; });
     $('season').checked = c.season; $('real').value = rate; $('real').disabled = c.season; $('realOut').textContent = rate + '%';
     const range = GRADE.range * rate / 100, kwh = c.acHours * c.acKw, p = kwh / BATT * 100;
-    $('carOut').innerHTML = `<h2>この設定での目安</h2><table><tr><th>満充電で走れる距離</th><td>約${Math.round(range)}km</td></tr><tr><th>残量${c.reserve}%を残して走れる距離</th><td>約${Math.round(range * (100 - c.reserve) / 100)}km</td></tr><tr><th>急速充電1回（30分まで）で増える量</th><td>約${Math.round(c.chargeKw / 2 / BATT * 100)}%</td></tr><tr><th>エアコン一晩の消費</th><td>${kwh.toFixed(1)}kWh（${p.toFixed(1)}%）</td></tr><tr><th>一晩で減る航続距離</th><td>約${Math.round(range * p / 100)}km</td></tr></table>
-      <p class="note">トレイルシーカー最上位の${GRADE.name}で計算しています。電池の総電力量74.7kWhとWLTC航続${GRADE.range}kmはSUBARUの諸元表（2026年4月）の値です。実走の割合、エアコンの消費、充電の平均出力は仮の値なので、試乗や実際の旅の結果で直してください。</p>
+    $('carOut').innerHTML = `<h2>この設定での目安</h2><table><tr><th>満充電で走れる距離</th><td>約${Math.round(range)}km</td></tr><tr><th>残量${c.reserve}%を残して走れる距離</th><td>約${Math.round(range * (100 - c.reserve) / 100)}km</td></tr><tr><th>急速充電1回（30分まで）で増える量</th><td>約${Math.round(c.chargeKw / 2 / BATT * 100)}%</td></tr><tr><th>エアコン一晩の消費（0℃の夜）</th><td>${kwh.toFixed(1)}kWh（${p.toFixed(1)}%）</td></tr><tr><th>一晩で減る航続距離</th><td>約${Math.round(range * p / 100)}km</td></tr></table>
+      <p class="note">トレイルシーカー最上位の${GRADE.name}で計算しています。電池の総電力量74.7kWhとWLTC航続${GRADE.range}kmはSUBARUの諸元表（2026年4月）の値です。エアコンの平均消費は0℃の夜の値とみて、予報が出ている旅では夜の気温に合わせて増減します。実走の割合、エアコンの消費、充電の平均出力は仮の値なので、試乗や実際の旅の結果で直してください。</p>
       <h2>購入前に販売店で聞きたいこと</h2><ul><li>充電ケーブルをつながずに、停車したまま一晩エアコンを使い続けられるか（自動で電源が切れないか）</li><li>マイルームモードの有無と条件。兄弟車bZ4Xの取扱説明書では、充電ケーブル接続中に使う機能と書かれています</li><li>後席を倒したときの、平らに寝られる長さ</li><li>RVパークの電源を車の充電に使うには、施設側の許可が必要なことが多い点</li></ul>`;
   }
   $('carForm').onsubmit = e => e.preventDefault();
