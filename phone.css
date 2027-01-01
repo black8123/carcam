@@ -59,7 +59,6 @@ main.mapdown .leaflet-top { top: 12px; } main.mapdown .leaflet-top.leaflet-right
 @media (orientation: landscape) and (max-height: 520px) { #flip { display: none; } main.mapdown { flex-direction: row; } main.mapdown #gripbar { order: 0; } main.mapdown #find { top: 10px; } main.mapdown #mapWrap { order: 2; } main.mapdown #sheet { border-radius: 0; margin: 0; } }
 /* ほかの印と重なる名所の印は、小さな点にする */
 .leaflet-marker-icon.tiny { pointer-events: none; z-index: 1 !important; } .leaflet-marker-icon.tiny > * { transform: scale(.38); font-size: 0; }
-.goods { grid-template-columns: 1fr 1fr !important; column-gap: 8px !important; } .packs li .out { width: 36px; height: 40px; } .packs li label { min-height: 40px; }
 /* 当日モード */
 #today { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; padding: calc(10px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); overflow: hidden auto; font-size: 16px; } #today button { min-height: 46px; }
 .tdhead { display: flex; align-items: center; gap: 8px; } .tdhead b { font-size: 17px; white-space: nowrap; } .tdhead select { flex: 1; min-width: 0; } .tdhead button { margin-left: auto; flex: none; } .tdnow { margin: 12px 0; color: var(--sub); overflow-wrap: anywhere; } .late { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-weight: 700; }

@@ -49,7 +49,7 @@
   /* ---- 保存 ---- */
   // 保存先の名前は旧名（泊まりみち）のまま。変えると保存した旅やキーが読めなくなる
   const KEY = 'tomarimichi.v1';
-  const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7, wx: true }, cost: { min: 50, home: 31, yen: {} }, pack: { on: {}, own: [], off: [] } };
+  const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7, wx: true }, cost: { min: 50, home: 31, yen: {} } };
   const readSaved = t => JSON.parse(String(t).replace(/"stay":90(?=[,}])/g, '"stay":120')); // 滞在の「1時間30分」はやめたので、前に選んだ所は2時間に読み替える
   let store = structuredClone(defaults);
   try { const s = readSaved(localStorage.getItem(KEY)); if (s) store = clean(s); } catch (e) { /* 壊れていたら初期値で始める */ }
@@ -57,10 +57,10 @@
     const pt = o => o && typeof o.name === 'string' && Number.isFinite(o.lat) && Number.isFinite(o.lon);
     const car = { ...defaults.car };
     if (s.car) { car.season = s.car.season !== false; car.wx = s.car.wx !== false; ['real', 'startSoc', 'reserve', 'chargeKw', 'acHours', 'acKw'].forEach(k => { if (Number.isFinite(s.car[k])) car[k] = s.car[k]; }); }
-    const cost = structuredClone(defaults.cost), sc = s.cost || {}, sp = s.pack || {}, yen = v => Number.isFinite(v) && v >= 0 && v < 1e7, strs = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string');
+    const cost = structuredClone(defaults.cost), sc = s.cost || {}, yen = v => Number.isFinite(v) && v >= 0 && v < 1e7;
     if (yen(sc.min)) cost.min = sc.min; if (yen(sc.home)) cost.home = sc.home; Object.entries(sc.yen || {}).forEach(([k, v]) => { if (yen(v)) cost.yen[k] = v; });
     return {
-      cost, pack: { on: Object.fromEntries(Object.entries(sp.on || {}).filter(([, l]) => Array.isArray(l)).slice(-40).map(([k, l]) => [k, strs(l)])), own: (Array.isArray(sp.own) ? sp.own : []).filter(o => o && typeof o.id === 'string' && typeof o.n === 'string').map(o => ({ id: o.id, n: o.n.slice(0, 40) })), off: strs(sp.off) },
+      cost,
       favs: (Array.isArray(s.favs) ? s.favs : []).filter(x => typeof x === 'string'),
       custom: (Array.isArray(s.custom) ? s.custom : []).filter(Boolean).map(newKind).filter(o => pt(o) && KINDS[o.kind] && typeof o.id === 'string'),
       plans: (Array.isArray(s.plans) ? s.plans : []).filter(o => o && o.req && pt(o.req.start) && Array.isArray(o.req.dests) && o.req.dests.every(pt) && Array.isArray(o.spots))
@@ -1219,7 +1219,7 @@
       }
       if (e.type === 'again') stop(e.t, e.clock, { ...range, cls: 'o', mark: '', html: named(e.stop, goBtn(d, k, esc(e.name))), sub: '滞在の続き' });
       if (e.type === 'rest') stop(e.t, e.clock, { ...range, cls: 'rest', mark: '休', html: named(e.spot, spotBtn(e.spot)), sub: `${KINDS[e.spot.kind].n}で休憩` });
-      if (e.type === 'charge' && e.charge.eat) { const x = e.charge, hw = x.station.hw || /(SA|PA|ＳＡ|ＰＡ)/.test(x.station.name); stop(e.t, e.clock, { ...range, cls: 'plug', mark: '電', html: `<small>充電と昼食</small> ${goBtn(d, k, esc(x.station.name))}`, sub: `${evLabel(x.station)}${x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : ''} ${pct(x.from)} → ${pct(x.to)}（約${dur(x.min)}）${x.exit ? '<br>高速を降りて寄ります' : ''}<br>充電が終わったら、車を${hw ? 'ほかの駐車枠' : '充電の枠の外'}へ移してください。食事のお店と営業時間は、行く前に確かめてください。`, nest: `<div class="mealbtns"><button type="button" data-apart="${d.off}">昼食を別の所でとる</button></div>` }); }
+      if (e.type === 'charge' && e.charge.eat) { const x = e.charge; stop(e.t, e.clock, { ...range, cls: 'plug', mark: '電', html: `<small>充電と昼食</small> ${goBtn(d, k, esc(x.station.name))}`, sub: `${evLabel(x.station)}${x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : ''} ${pct(x.from)} → ${pct(x.to)}（約${dur(x.min)}）${x.exit ? '<br>高速を降りて寄ります' : ''}`, nest: `<div class="mealbtns"><button type="button" data-apart="${d.off}">昼食を別の所でとる</button></div>` }); }
       else if (e.type === 'charge') { const x = e.charge; stop(e.t, e.clock, x.station ? { ...range, cls: 'plug', mark: '電', html: goBtn(d, k, esc(x.station.name)), sub: `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}${x.exit ? '<br>高速を降りて寄ります。この付近のSA・PAには、使える充電器の登録がありません' : ''}` } : { from: e.clock, bare: true, cls: 'plug', mark: '電', html: goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), sub: `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>` }); }
     });
     if (n) {
@@ -1302,7 +1302,7 @@
       <svg class="scene" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="690" cy="13" r="9" fill="#f6c544"/><path d="${HILL}" fill="#fff" opacity=".16"/><g fill="#fff">${art}</g><path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><path d="M502 28h34a5 5 0 0 1 5 5v14h-46V34a6 6 0 0 1 7-6z" fill="#fff"/><path d="M500 32h11v7h-11zM515 32h11v7h-11z" fill="var(--tc)"/><path d="M530 32h5l3 7h-8z" fill="var(--tc)"/><circle cx="505" cy="48" r="4.5" fill="#1c2622"/><circle cx="531" cy="48" r="4.5" fill="#1c2622"/></svg></div>
       <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>
       <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button><button type="button" data-trip="share">${line(ACTICON.share)}リンクで送る</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}</div>
-      ${costHtml(p)}${packHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
+      ${costHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
   }
   /* ---- 天気 ----
      Open-Meteo の予報（16日先まで、キーなし・非営利は無料、CC BY 4.0 で、出す所の近くにリンクが要る）。
@@ -2079,7 +2079,7 @@
   window.addEventListener('resize', layout); layout();
 
   /* ---- 費用のめやす ---- 高速代・充電代は計算し、宿代・入浴代は本人が入れる（値段は場所ごとに覚える） */
-  let costOpen = false, packOpen = false; ['date', 'depart'].forEach(k => $(k).addEventListener('change', () => { if (redo) redo = { goal: redo.goal, badEv: redo.badEv }; }));
+  let costOpen = false; ['date', 'depart'].forEach(k => $(k).addEventListener('change', () => { if (redo) redo = { goal: redo.goal, badEv: redo.badEv }; }));
   const yenText = v => `約${(Math.round(v / 10) * 10).toLocaleString()}円`;
   function costOf(p) {
     const fast = p.days.flatMap(d => d.charges).filter(c => c.station).reduce((a, c) => a + c.min, 0), last = p.days[p.days.length - 1], used = last.last.role === 'goal' ? Math.max(0, p.days[0].socStart - last.socEnd) * BATT / 100 : 0, key = tripKey(p.req.dests);
@@ -2101,27 +2101,7 @@
     const c = costOf(plan), box = e.target.closest('.costs'); box.querySelector('summary').innerHTML = costHead(c); c.auto.forEach((x, i) => { box.querySelector(`[data-auto="${i}"]`).textContent = yenText(x[1]); });
   });
   $('planOut').addEventListener('change', e => { if (e.target.dataset.yen || e.target.dataset.rate) save(); });
-  /* ---- 予約と持ち物 ---- 印は旅（目的地と出発日）ごとに、自分で足した物はどの旅でも使えるように持つ */
-  const packKey = p => tripKey(p.req.dests) + '|' + p.req.date;
-  function packList(p) {
-    const book = [], seen = new Set(), ms = new Set(p.days.map(d => month(isoDay(p.req.date, d.off)))), has = f => [...ms].some(f), night = p.days.some(d => d.night), camp = p.days.some(d => d.night && (d.night.spot.kind === 'auto' || d.night.spot.kind === 'camp')), snow = has(m => m === 12 || m <= 3) && !!snowWarn(p);
-    p.days.forEach(d => { const s = d.night && d.night.spot; if (!s || s.kind === 'michi' || seen.has(s.id)) return; seen.add(s.id); book.push({ id: 'r:' + s.id, n: `${s.name}の予約`, sub: `${dateOf(p.req.date, d.off + d.ship)}の夜${s.tel ? '・電話 ' + s.tel : ''}`, spot: s }); });
-    if (p.shipMin) book.push({ id: 'r:ship', n: '船の予約（車も）', sub: '' });
-    const g = ['免許証', 'ETCカード', '充電カードか充電アプリ', '飲み水', 'スマホの充電器', '雨具', '常備薬', 'ごみ袋', ...(night ? ['寝袋かふとん', 'マット', '窓の目隠し', 'ライト', '着替え', '入浴セット', '普通充電のケーブル'] : []), ...(camp ? ['テントかタープ', 'いす・テーブル', '調理の道具', '炊事場で使う洗剤'] : []), ...(snow ? ['冬用タイヤ', 'チェーン', '雪かきの道具', '毛布'] : []), ...(has(m => m >= 6 && m <= 9) ? ['虫よけ', '日よけ・帽子', '携帯扇風機'] : [])];
-    return { book, goods: g.map(n => ({ id: 'g:' + n, n })).concat(store.pack.own.map(o => ({ id: 'o:' + o.id, n: o.n }))).filter(o => !store.pack.off.includes(o.id)) };
-  }
-  const packHead = (l, on) => { const all = l.book.concat(l.goods); return `予約と持ち物：<b>${all.filter(o => on.has(o.id)).length}/${all.length}</b>`; };
-  function packBody(p) {
-    const l = packList(p), on = new Set(store.pack.on[packKey(p)] || []), row = (o, del) => `<li><label><input type="checkbox" data-pack="${esc(o.id)}" ${on.has(o.id) ? 'checked' : ''}><span>${esc(o.n)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></label>${o.spot && byId.has(o.spot.id) ? `<button type="button" class="link" data-act="open" data-id="${esc(o.spot.id)}">施設を見る</button>` : ''}${del ? `<button type="button" class="out" data-drop="${esc(o.id)}" aria-label="${esc(o.n)}を一覧から消す" title="一覧から消す">×</button>` : ''}</li>`;
-    return `<summary>${packHead(l, on)}</summary>${l.book.length ? `<h4>予約</h4><ul>${l.book.map(o => row(o)).join('')}</ul>` : ''}<h4>持ち物</h4><ul class="goods">${l.goods.map(o => row(o, true)).join('')}</ul><div class="addrow"><input type="text" id="packNew" maxlength="40" aria-label="足す持ち物" placeholder="持ち物を足す"><button type="button" data-padd>足す</button></div>${store.pack.off.length ? '<button type="button" class="link" data-pback>消した物を元に戻す</button>' : ''}`;
-  }
-  const packHtml = p => `<details class="packs" ${packOpen ? 'open' : ''}>${packBody(p)}</details>`;
-  const drawPack = id => { const b = $('planOut').querySelector('.packs'); if (b && plan) { b.innerHTML = packBody(plan); const x = id && $(id); if (x) x.focus({ preventScroll: true }); } };
-  const addPack = () => { const n = $('packNew').value.trim(); if (!n) return; store.pack.own.push({ id: String(Date.now()), n: n.slice(0, 40) }); save(); drawPack('packNew'); };
-  $('planOut').addEventListener('change', e => { const id = e.target.dataset.pack; if (!id || !plan) return; const k = packKey(plan), on = new Set(store.pack.on[k] || []); e.target.checked ? on.add(id) : on.delete(id); delete store.pack.on[k]; store.pack.on[k] = [...on]; Object.keys(store.pack.on).slice(0, -40).forEach(x => delete store.pack.on[x]); save(); e.target.closest('.packs').querySelector('summary').innerHTML = packHead(packList(plan), on); });
-  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-drop], [data-padd], [data-pback]'); if (!b || !plan) return; const id = b.dataset.drop; if (id) { if (id.startsWith('o:')) store.pack.own = store.pack.own.filter(o => 'o:' + o.id !== id); else store.pack.off.push(id); save(); drawPack(); } else if ('pback' in b.dataset) { store.pack.off = []; save(); drawPack(); } else addPack(); });
-  $('planOut').addEventListener('keydown', e => { if (e.target.id === 'packNew' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addPack(); } });
-  $('planOut').addEventListener('toggle', e => { if (!e.target.isConnected) return; if (e.target.matches('.costs')) costOpen = e.target.open; if (e.target.matches('.packs')) packOpen = e.target.open; }, true);
+  $('planOut').addEventListener('toggle', e => { if (e.target.isConnected && e.target.matches('.costs')) costOpen = e.target.open; }, true);
 
   /* ---- 旅の受け渡し ---- 旅の中身を縮めてリンクの # の後ろに入れる。# の後ろはサーバーへ送られない。QRコードは端末の中で作る（qr.js） */
   const APPURL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin + '/phone_site/' : 'https://black8123.github.io/carcam/', shareBox = $('shareBox');
@@ -2132,10 +2112,10 @@
     for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 2e5) throw new Error('大きすぎる'); out.push(value); } return new TextDecoder().decode(await new Blob(out).arrayBuffer());
   }
   async function shareUrl() {
-    const p = packPlan(), q = p.req, pt = o => [o.name, o.lat, o.lon], on = store.pack.on[packKey(plan)] || [], yen = costOf(plan).asks.filter(o => store.cost.yen[o.k] != null).map(o => [o.k, store.cost.yen[o.k]]);
+    const p = packPlan(), q = p.req, pt = o => [o.name, o.lat, o.lon], yen = costOf(plan).asks.filter(o => store.cost.yen[o.k] != null).map(o => [o.k, store.cost.yen[o.k]]);
     const o = { v: 1, n: p.name, m: p.named ? 1 : 0, s: pt(q.start), ...(q.goal ? { g: pt(q.goal) } : {}), d: q.dests.map(d => [...pt(d), (d.via ? 1 : 0) + (d.bath ? 2 : 0) + (d.sleep ? 4 : 0) + (d.point ? 8 : 0), d.stay || 0, d.shop >= 0 ? d.shop : -1, d.fest ? d.fest.id : '']),
       r: [q.date, q.departMin, +!!q.round, +!!q.more, q.maxMin, q.stayMin, q.detourKm, +!!q.onsen, +!!q.noToll, +!!q.rvev, q.kinds.join(' ')], p: p.spots.map(x => [x.id, x.name, x.spot.kind, x.spot.lat, x.spot.lon, x.spot.pref || '', x.leg, r2(x.t), r2(x.off), +!!x.fixed]), ...(Object.keys(p.meals).length ? { e: p.meals } : {}), ...(p.apart ? { a: p.apart } : {}) };
-    let t = await shrink(JSON.stringify({ ...o, y: yen, c: on })); if (t.length > 1300) t = await shrink(JSON.stringify(o)); return APPURL + '#t=' + t;
+    let t = await shrink(JSON.stringify({ ...o, y: yen })); if (t.length > 1300) t = await shrink(JSON.stringify(o)); return APPURL + '#t=' + t;
   }
   // 受け取った中身は、決まった形のものだけを拾って組み直す
   function fromShare(o) {
@@ -2145,7 +2125,7 @@
     const spots = o.p.map(a => { const q = pt([a[1], a[3], a[4]]), id = str(a[0], 200), dest = a[2] === 'dest'; if (!id || (!dest && !KINDS[newKind({ id, kind: a[2] }).kind])) throw new Error('宿の形が違う'); return { id, name: q.name, leg: num(a[6], 0, 40, 0) | 0, t: num(a[7], 0, 1e5, 0), off: num(a[8], 0, 200, 0), ...(a[9] ? { fixed: true } : {}), spot: { id, kind: a[2], ...(dest ? { dest: true } : {}), ...q, pref: str(a[5], 10), f: '', cap: '' } }; });
     const p = { id: 'p' + Date.now(), name: str(o.n, 40), named: o.m === 1, title: '', meals: o.e && typeof o.e === 'object' ? o.e : {}, apart: Array.isArray(o.a) ? o.a.filter(Number.isInteger) : [], spots, req: { start: pt(o.s), ...(o.g ? { goal: pt(o.g) } : {}), dests, date: r[0], departMin: num(r[1], 0, 1439, 540), round: !!r[2], more: !!r[3], maxMin: num(r[4], 60, 900, 300), stayMin: num(r[5], 5, 1440, 120), detourKm: num(r[6], 1, 100, 15), onsen: !!r[7], noToll: !!r[8], rvev: !!r[9], kinds: str(r[10], 200).split(' ').filter(k => KINDS[k]), favs: [], nights: spots.length || -1 } };
     p.title = destNames(dests) + ' ' + (spots.length ? spots.length + '泊' : '日帰り');
-    return { p: clean({ plans: [p] }).plans[0], yen: (Array.isArray(o.y) ? o.y : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && num(x[1], 0, 1e7, null) !== null).slice(0, 40), on: (Array.isArray(o.c) ? o.c : []).filter(x => typeof x === 'string').slice(0, 100) };
+    return { p: clean({ plans: [p] }).plans[0], yen: (Array.isArray(o.y) ? o.y : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && num(x[1], 0, 1e7, null) !== null).slice(0, 40) };
   }
   const openBox = h => { shareBox.innerHTML = h; if (!shareBox.open) shareBox.showModal(); };
   const copyText = async (t, inp) => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { inp.select(); return document.execCommand('copy'); } };
@@ -2162,7 +2142,7 @@
     openBox(`<h2 id="shareTitle">旅を受け取りました</h2><p><b>${esc(p.name || p.title)}</b><br>${esc(p.title)}<br>${dateOf(p.req.date, 0)}出発${p.spots.length ? `<br>宿: ${p.spots.map(s => esc(s.name)).join('、')}` : ''}</p>${lose ? '<p class="warn">いま表示している旅は、まだ保存していません。開くと、受け取った旅に置き換わります。</p>' : ''}<div class="actions"><button type="button" class="primary" data-s="ok">保存して開く</button><button type="button" data-s="x">やめる</button></div>`);
     shareBox.onclick = async e => {
       const k = e.target.dataset.s; if (k === 'x') return shareBox.close(); if (k !== 'ok') return; e.target.disabled = true;
-      g.yen.forEach(([a, v]) => { store.cost.yen[a] = v; }); if (g.on.length) store.pack.on[tripKey(p.req.dests) + '|' + p.req.date] = g.on; const old = store.plans.find(x => sigOf(x) === sigOf(p)); if (!old) store.plans.unshift(p); save(); drawSaved(); await loadPlan(old || p, e.target); shareBox.close();
+      g.yen.forEach(([a, v]) => { store.cost.yen[a] = v; }); const old = store.plans.find(x => sigOf(x) === sigOf(p)); if (!old) store.plans.unshift(p); save(); drawSaved(); await loadPlan(old || p, e.target); shareBox.close();
     }; return '';
   }
   $('gotGo').onclick = async () => { $('gotMsg').textContent = await takeShare($('gotLink').value.trim()); if (!$('gotMsg').textContent) $('gotLink').value = ''; };
@@ -2220,10 +2200,10 @@
     const keep = s => s.role === 'dest' && (s.slept || left.some((y, i) => y.stop === s && !(how === 'skip' && i === 0))), dests1 = [], spots = [];
     plan.days.slice(td.day).forEach((y, i) => { y.stops.filter(s => i ? s.role === 'dest' : keep(s)).forEach(s => dests1.push(copy({ ...s, stay: s.full || s.stay }))); if (y.night) { const c = plan.chosen[y.last.night]; spots.push({ id: c.spot.id, name: c.spot.name, spot: c.spot, leg: dests1.length, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) }); } });
     if (!dests1.length && !plan.req.round) return drawToday('残りの行き先がないため、組み直せません。');
-    const shift = k => { const m = /^day(\d+)$/.exec(k); return m ? 'day' + (m[1] - d.off) : k; }, before = packPlan(), orig = td.orig || { ...before, id: openId || 'p0' }, old = plan, on = store.pack.on[packKey(plan)], name = ownName(plan) || tripOf(plan).name;
+    const shift = k => { const m = /^day(\d+)$/.exec(k); return m ? 'day' + (m[1] - d.off) : k; }, before = packPlan(), orig = td.orig || { ...before, id: openId || 'p0' }, old = plan, name = ownName(plan) || tripOf(plan).name;
     const p = { ...before, id: openId, name, named: true, meals: Object.fromEntries(Object.entries(before.meals).map(([k, m]) => [shift(k), m])), apart: [...apart].map(n => n - d.off).filter(n => n >= 0), spots, req: { ...before.req, start: { name: '現在地', ...here, point: true, here: true }, goal: copy(plan.req.goal || plan.req.start), dests: dests1, date: iso(new Date()), first: Math.ceil(nowMin() / 5) * 5, ate: !left.some(y => y.kind === 'lunch' || y.eat), soc0, badEv: bad } };
     await loadPlan(p, btn); if (plan === old) return drawToday('組み直せませんでした。通信状態を確かめてください。');
-    if (on) { store.pack.on[packKey(plan)] = on; save(); } td = { sig: daySig(), day: 0, at: 0, delay: 0, orig }; keepToday(); keepLast(); drawToday('いまの場所と時刻で組み直しました。'); todayBox.scrollTop = 0;
+    td = { sig: daySig(), day: 0, at: 0, delay: 0, orig }; keepToday(); keepLast(); drawToday('いまの場所と時刻で組み直しました。'); todayBox.scrollTop = 0;
   }
   todayBox.addEventListener('change', e => { if (e.target.dataset.td === 'day') { td = { ...td, day: +e.target.value, at: 0, delay: 0 }; keepToday(); drawToday(); } });
   todayBox.addEventListener('click', async e => {
