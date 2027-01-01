@@ -471,7 +471,13 @@
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
   // いまの時刻を出発時間に入れる。出発日は変えない
-  $('nowBtn').onclick = () => { const d = new Date(), t = $('depart'); t.value = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); ['input', 'change'].forEach(x => t.dispatchEvent(new Event(x, { bubbles: true }))); stale(); };
+  // 出発時間の分は 00・15・30・45 だけ（本人の希望）。半端な時刻は次の15分に切り上げる。値は隠れた #depart が持つ
+  const quarter = s => { const [h, m] = (/^\d\d:\d\d/.test(s) ? s : '09:00').split(':').map(Number), t = Math.min(1425, Math.ceil((h * 60 + m) / 15) * 15); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+  $('departH').innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${String(i).padStart(2, '0')}">${i}</option>`).join('');
+  const drawDepart = () => { const v = $('depart').value = quarter($('depart').value); [$('departH').value, $('departM').value] = v.split(':'); }; drawDepart();
+  const setDepart = v => { $('depart').value = v; $('depart').dispatchEvent(new Event('change', { bubbles: true })); stale(); };
+  ['departH', 'departM'].forEach(k => $(k).addEventListener('change', () => setDepart($('departH').value + ':' + $('departM').value)));
+  $('nowBtn').onclick = () => { const d = new Date(); setDepart(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')); };
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
   const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'other', 'hotel', 'subaru', 'parking'], on); };
   drawKinds();
@@ -514,7 +520,7 @@
   $('destList').addEventListener('change', e => { const i = e.target.dataset.stay; if (i != null) setStay(+i, e.target.value); });
   ['nights', 'round'].forEach(k => $(k).addEventListener('change', () => { drawDests(); stale(); }));
   // 「条件適用」がオンの間だけ条件を開く（本人の希望）。泊数と出発の日時は、たたんでいても旅程に使うので、見出しの横に出す
-  const drawMore = () => { const on = $('useMore').checked, [y, m, d] = $('date').value.split('-').map(Number), t = $('depart').value; $('moreSet').hidden = $('moreSet').disabled = !on;
+  const drawMore = () => { drawDepart(); const on = $('useMore').checked, [y, m, d] = $('date').value.split('-').map(Number), t = $('depart').value; $('moreSet').hidden = $('moreSet').disabled = !on;
     $('condNote').textContent = on ? '' : [$('nights').selectedOptions[0].textContent, d && `${m}/${d}(${'日月火水木金土'[new Date(y, m - 1, d).getDay()]})`, t && t.replace(/^0/, '') + '発'].filter(Boolean).join('・'); };
   ['nights', 'date', 'depart'].forEach(k => $(k).addEventListener('change', () => drawMore()));
   $('useMore').addEventListener('change', () => { drawMore(); drawDests(); stale(); });

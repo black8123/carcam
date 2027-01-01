@@ -48,8 +48,8 @@
         <div class="whenbox"><div class="row when">
           <div class="field"><label for="nights">泊数</label><select id="nights" form="planForm"></select></div>
           <div class="field"><label for="date">出発日</label><input type="date" id="date" form="planForm"></div>
-          <div class="field"><label for="depart">出発時間</label><input type="time" id="depart" form="planForm" value="09:00" required></div>
-          <button type="button" id="nowBtn" title="出発時間に、いまの時刻を入れる">現在<br>時刻</button>
+          <div class="field"><label for="departH">出発時間</label><span class="hm"><select id="departH"></select><b>:</b><select id="departM" aria-label="出発時間の分"><option>00</option><option>15</option><option>30</option><option>45</option></select></span><input type="hidden" id="depart" value="09:00"></div>
+          <button type="button" id="nowBtn" title="出発時間に、いまの時刻を15分きざみに切り上げて入れる">現在<br>時刻</button>
         </div></div>
           <div class="row">
             <div class="field"><label for="maxH">1日の運転の上限</label><select id="maxH"><option value="3">3時間</option><option value="4">4時間</option><option value="5" selected>5時間</option><option value="6">6時間</option><option value="8">8時間</option></select></div>
