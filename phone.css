@@ -47,3 +47,4 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 .pstrip:has(> .note) { height: auto; } .leaflet-right .mebtn { margin: 0 10px 8px 0; }
 #festTabs button, .ktabs button, .fold { min-height: 44px; } .fall { min-height: 0; height: 26px; position: relative; } .fall::after { content: ''; position: absolute; inset: -9px -7px; }
 #ptabs:has([data-tab=plan][aria-selected=true]) { display: flex; } #ptabs button svg { display: block; } #ptabs button span::before, #ptabs button span::after { content: none; }
+#findPart { --gap: 14px; } #findPart::before, #planPart:has(#planOut:empty) + #findPart::before { height: 18px; margin-top: 8px; }
