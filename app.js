@@ -513,7 +513,10 @@
   const stayBox = (d, i) => `<select data-stay="${i}" aria-label="${esc(d.name)}での滞在時間か宿泊" title="滞在時間。ここに泊まることもできます">${canSleep(d, i) ? `<option value="sleep" ${sleepIdx().includes(i) ? 'selected' : ''}>泊まる</option>` : ''}${STAYS.map(m => `<option value="${m}" ${!sleepIdx().includes(i) && m === (d.stay || cond().stayMin) ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
   $('destList').addEventListener('change', e => { const i = e.target.dataset.stay; if (i != null) setStay(+i, e.target.value); });
   ['nights', 'round'].forEach(k => $(k).addEventListener('change', () => { drawDests(); stale(); }));
-  const drawMore = () => { $('moreSet').hidden = $('moreSet').disabled = !$('useMore').checked; }; // オンの間だけ条件を開く（本人の希望）
+  // 「条件適用」がオンの間だけ条件を開く（本人の希望）。泊数と出発の日時は、たたんでいても旅程に使うので、見出しの横に出す
+  const drawMore = () => { const on = $('useMore').checked, [y, m, d] = $('date').value.split('-').map(Number), t = $('depart').value; $('moreSet').hidden = $('moreSet').disabled = !on;
+    $('condNote').textContent = on ? '' : [$('nights').selectedOptions[0].textContent, d && `${m}/${d}(${'日月火水木金土'[new Date(y, m - 1, d).getDay()]})`, t && t.replace(/^0/, '') + '発'].filter(Boolean).join('・'); };
+  ['nights', 'date', 'depart'].forEach(k => $(k).addEventListener('change', () => drawMore()));
   $('useMore').addEventListener('change', () => { drawMore(); drawDests(); stale(); });
   $('stay').addEventListener('change', () => { drawDests(); if (!retime()) stale(); });
   function setStay(i, v) {
@@ -541,7 +544,7 @@
   }
   { let was = map.getZoom() >= 10; map.on('zoomend', () => { const z = map.getZoom() >= 10; if (z !== was) { was = z; drawBaths(); } }); }
   const shownDests = () => dests.map((d, i) => ({ d, i })).filter(x => !x.d.bath); // 入浴場所は旅程の中だけに出し、目的地の一覧には出さない
-  const drawDests = () => { drawPicks(); drawBaths(); drawClear(); destBox(destOpen); const l = shownDests(), nap = sleepIdx(); $('destList').innerHTML = l.map(({ d, i }) => `<li class="${nap.includes(i) ? 'nap' : ''}">${l.length > 1 ? `<button type="button" class="grab" data-grab="${i}" aria-label="${esc(d.name)}の順番を変える。ドラッグか上下の矢印キーで動かせます" title="ドラッグで順番を変更"></button>` : ''}${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す" title="外す">×</button></li>`).join(''); };
+  const drawDests = () => { drawMore(); drawPicks(); drawBaths(); drawClear(); destBox(destOpen); const l = shownDests(), nap = sleepIdx(); $('destList').innerHTML = l.map(({ d, i }) => `<li class="${nap.includes(i) ? 'nap' : ''}">${l.length > 1 ? `<button type="button" class="grab" data-grab="${i}" aria-label="${esc(d.name)}の順番を変える。ドラッグか上下の矢印キーで動かせます" title="ドラッグで順番を変更"></button>` : ''}${d.via ? '<i class="viatag" style="font-style:normal">経由</i>' : ''}<span>${esc(d.name)}</span>${stayBox(d, i)}<button type="button" data-rm="${i}" aria-label="${esc(d.name)}を外す" title="外す">×</button></li>`).join(''); };
   // 目的地・経由地と旅程をまとめて消す。次の目的地を入れるまでは、同じボタンで取り消せる
   let cleared = null;
   function drawClear() { const any = dests.length > 0 || !!plan; if (any) cleared = null; $('clearPlan').hidden = !any && !cleared; $('clearPlan').textContent = any ? '旅程をクリア' : 'クリアを取り消す'; if (plan) drawSave(); else $('saveBox').innerHTML = ''; }
@@ -555,7 +558,7 @@
   // 目的地が多く、固定すると下の旅程がほとんど見えなくなるときは、固定を外す
   // スクロール棒は、上に固定した欄（#route）の下から出す（PC版だけ。スマホ版の棒は端末のもの）
   if (!window.PHONE) $('panel').classList.add('lowbar');
-  const fitRoute = () => { const r = $('route'); r.classList.toggle('tall', r.offsetHeight > $('panel').clientHeight - 140); $('panel').style.setProperty('--bar', (getComputedStyle(r).position === 'sticky' ? r.offsetHeight : 0) + 'px'); };
+  const fitRoute = () => { const r = $('route'); r.classList.toggle('tall', r.offsetHeight > $('panel').clientHeight - 260); $('panel').style.setProperty('--bar', (getComputedStyle(r).position === 'sticky' ? r.offsetHeight : 0) + 'px'); };
   { const o = new ResizeObserver(fitRoute); o.observe($('route')); o.observe($('panel')); }
   $('destList').onclick = e => { const b = e.target.dataset; if (b.rm && dests[+b.rm].via && plan) { toggleVia(dests[+b.rm]); return; } if (b.rm) dropDest(+b.rm); };
   /* ---- 目的地の並べ替え ---- 順番が変わったら、旅程があれば自動で作り直す */
@@ -631,7 +634,7 @@
     box.innerHTML = `<details class="sights" ${sightOpen ? 'open' : ''}><summary>途中の名所${evs ? '・イベント' : ''}</summary>
       ${vias.length ? '<h4 class="hvia">追加した経由地</h4><ul>' : ''}${vias.map(d => row(d.name, '経由地に追加済み', `data-lat="${d.lat}" data-lon="${d.lon}"${d.fest ? ` data-f="${esc(d.fest.id)}"` : ''}`, true)).join('')}${vias.length ? '</ul>' : ''}${evs}
       <h4 class="hway">途中（${all}件）</h4><div class="ktabs" role="group" aria-label="途中の名所の種類">${kTabs(wayN, sightGroup, '')}</div><ul>${list.map(c => row(c.spot.name, `${c.spot.kind}・ルートから約${c.off < 1 ? '1km以内' : Math.round(c.off) + 'km'}`, `data-s="${c.spot.i}"`, false)).join('')}</ul>
-      ${list.length ? '' : '<p class="note">ルートの近くに候補がありません。「こだわり条件を適用する」をオンにして「寄り道の範囲」を広げると増えます。</p>'}${all > list.length ? `<button type="button" class="more" data-act="moreSights">さらに表示（あと${all - list.length}か所）</button>` : ''}</details>`;
+      ${list.length ? '' : '<p class="note">ルートの近くに候補がありません。「条件適用」をオンにして「寄り道の範囲」を広げると増えます。</p>'}${all > list.length ? `<button type="button" class="more" data-act="moreSights">さらに表示（あと${all - list.length}か所）</button>` : ''}</details>`;
     box.querySelector('details').ontoggle = e => { sightOpen = e.target.open; };
     [...new Map([...list, ...close.flatMap(o => o.list), ...spares.flatMap(o => o.list)].map(c => [c.spot.i, c])).values()].forEach(c => L.marker([c.spot.lat, c.spot.lon], { title: '名所: ' + c.spot.name, zIndexOffset: 500, icon: L.divIcon({ className: '', html: `<div class="star${store.favs.includes(places[c.spot.i].id) ? ' fav' : ''}">★</div>`, iconSize: [26, 26] }) }).on('click', () => { if (!fillArmed(c.spot)) openSight(c.spot); }).addTo(sightLayer));
     festMarks(festAll.slice(0, festMax).map(o => o.e), sightLayer);
@@ -831,7 +834,7 @@
   $('planForm').onsubmit = e => { e.preventDefault(); return makePlan(false); };
   // auto は、目的地の順番を変えたときの自動の作り直し。見ている位置は動かさない
   async function makePlan(auto) {
-    if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('date').focus(); return; }
+    if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('useMore').checked = true; drawMore(); $('date').focus(); return; }
     if (!$('depart').value) $('depart').value = '09:00';
     const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
@@ -1111,7 +1114,7 @@
     const ws = words(), pf = $('pref').value, ks = new Set(['kindChecks', 'findKinds'].flatMap(i => [...$(i).querySelectorAll(ws.length ? 'input' : ':checked')]).map(x => x.value)); if ($('favOnly').checked) return favSpots();
     return data.spots.concat(places).filter(s => (ks.has(s.kind) || (s.wh && ks.has('v2'))) && (!pf || s.pref === pf) && (ws.length ? hitRank(s, ws) < 9 : !rvEv() || !noChg(s))).concat(festFound(ws, pf));
   }
-  // 種類やお気に入りが1つでも選ばれている間、「選択をすべてオフ」に色を付ける。最初から入っている「こだわり条件」は数えない
+  // 種類やお気に入りが1つでも選ばれている間、「選択をすべてオフ」に色を付ける。「条件適用」の中身は数えない
   const drawOff = () => $('offAll').classList.toggle('on', $('favOnly').checked || ['kindChecks', 'findKinds'].some(i => $(i).querySelector('input[type=checkbox]:checked:not([value=evdl])')));
   ['change', 'click'].forEach(t => $('panel').addEventListener(t, () => setTimeout(drawOff)));
   const drawFavN = () => drawFold(favBox);
@@ -1180,9 +1183,9 @@
   $('pref').onchange = () => { $('favOnly').checked = false; if ($('pref').value && $('near').value === 'route') $('near').value = 'start'; festPref = ''; drawFestTabs(); drawBorder(); refind(); lookGeo(); if (words().length) return showHits(); const l = data.spots.filter(s => s.pref === $('pref').value); if (l.length && $('pref').value !== '') map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false }); };
   $('more').onclick = () => { limit += NEXT; drawFind(false); };
   evBox.addEventListener('change', drawEv);
-  // ここから下の選択をまとめてオフにする。「スバル以外のディーラーを除く」は、選んだものではなく旅程の充電の決まりなので残す
+  // ここから下の選択をまとめてオフにする。上にある「条件適用」の中身は変えない。「スバル以外のディーラーを除く」は、選んだものではなく旅程の充電の決まりなので残す
   $('offAll').onclick = () => {
-    ['kindChecks', 'findKinds', 'moreSet'].forEach(i => $(i).querySelectorAll('input[type=checkbox]:not([value=evdl])').forEach(x => { x.checked = false; }));
+    ['kindChecks', 'findKinds'].forEach(i => $(i).querySelectorAll('input[type=checkbox]:not([value=evdl])').forEach(x => { x.checked = false; }));
     $('q').value = ''; geo = []; geoSeq++; $('favOnly').checked = false; stale(); drawEv(); refind();
   };
 
@@ -1260,7 +1263,7 @@
       const req = q.req;
       start = req.start; drawStart(); dests = req.dests.slice(); drawDests();
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
-      $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0');
+      $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0'); drawMore();
       $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = x.value === 'rvev' ? !!req.rvev : req.kinds.has(x.value); }); $('kindChecks').onchange();
       openId = p.id; say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }

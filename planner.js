@@ -391,7 +391,7 @@
 
   async function plan(req, data) {
     const base = [req.start, ...req.dests, ...(req.round ? [req.start] : [])];
-    const r = await route(base, req.noToll); if (r.none) return { error: '有料道路を使わずに行ける道が見つかりませんでした。「こだわり条件」の「有料道路を使わない」を外してください。' };
+    const r = await route(base, req.noToll); if (r.none) return { error: '有料道路を使わずに行ける道が見つかりませんでした。「条件適用」の「有料道路を使わない」を外してください。' };
     const far = r.snap.map((d, i) => ({ p: base[i], d })).filter(x => x.d > 2);
     const lost = far.find(x => x.d > 10); if (lost) return { error: `「${lost.p.name}」は、車の道路から約${Math.round(lost.d)}km離れています。車では行けないので外すか、船が出る港を目的地にしてください。` };
     const total = r.legs.reduce((a, l) => a + l.min, 0);

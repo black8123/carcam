@@ -83,10 +83,9 @@ input[type=checkbox] { accent-color: var(--sign); width: 17px; height: 17px; mar
 .row { display: flex; gap: 10px; align-items: flex-end; }
 .row .field select, .row .field input { height: 44px; }
 /* 泊数・出発日・出発時間: 3つ並べると日付が切れる幅では、泊数を上の行にし、出発日と出発時間は1行に2列のままにする */
-.whenbox { container-type: inline-size; } .when .field { flex: 1 1 0; min-width: 0; } .when .field:nth-child(2) { flex-grow: 1.55; } .when .field:nth-child(3) { flex-grow: 1.09; }
+.whenbox { container-type: inline-size; } .when { display: grid; grid-template-columns: minmax(86px, 1fr) minmax(134px, 1.4fr) minmax(82px, 1fr) 40px; gap: 0 6px; } #condBox .field, #condBox #nowBtn { margin-bottom: 8px; } #condBox .row :is(select, input) { height: 40px; font-size: 14px; padding-left: 7px; padding-right: 4px; } #condBox .row select { padding-left: 4px; } #nowBtn { width: 40px; height: 40px; }
 .startrow { display: flex; align-items: stretch; gap: 8px; } .startrow .combo { flex: 1; min-width: 0; } .startrow .goback { flex: none; box-sizing: border-box; display: grid; place-items: center; min-height: 0; padding: 0 8px; border-radius: 6px; font-size: 12px; line-height: 1.25; text-align: center; white-space: nowrap; } /* 出発地の欄の右に置く2行のボタン */
-@container (max-width: 520px) { .when { display: grid; grid-template-columns: var(--dayw, 150px) minmax(0, 1fr) 44px; gap: 0 8px; } .when .field, .when #nowBtn { margin-bottom: 8px; } .when .field:first-child { grid-column: 1 / -1; width: var(--dayw, 150px); } }
-@container (max-width: 310px) { .when .field:first-child { width: 134px; } .when { grid-template-columns: 134px minmax(0, 1fr) 40px; } .when #nowBtn { width: 40px; } .when .field input { padding-left: 6px; padding-right: 4px; font-size: 14px; } }
+@container (max-width: 355px) { .when { grid-template-columns: 140px minmax(0, 1fr) 40px; gap: 0 8px; } .when .field:first-child { grid-column: 1 / -1; width: 140px; } }
 .site { display: flex; gap: 4px; min-width: 0; } .site span { flex: none; } .site small { flex: none; color: var(--sub); } .site a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 fieldset { border: 0; padding: 0; margin: 0 0 12px; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
@@ -242,11 +241,12 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 /* 入浴施設の場所が吹き出しの陰になるときだけ、吹き出しを透かす。Googleの枠は薄くせず、その間だけ隠す */
 .leaflet-popup.see .leaflet-popup-content-wrapper, .leaflet-popup.see .leaflet-popup-tip { background: #ffffff4d; } .leaflet-popup.see :is(.grate, .actions) { opacity: 0; }
 .leaflet-popup.see .leaflet-popup-content > :is(h3, p) { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 5px #fff; } .leaflet-popup.see .leaflet-popup-content p:has([data-act=bath]) { background: #fff; text-shadow: none; }
-#date, #depart { padding-left: 9px; padding-right: 5px; }
-@container (max-width: 310px) { #planForm :is(#date, #depart) { padding-left: 6px; padding-right: 4px; font-size: 14px; } }
 /* 出発時間の右に置く「現在／時刻」。欄と同じ高さの2行のボタン */
-#nowBtn { align-self: end; flex: none; box-sizing: border-box; width: 44px; height: 44px; min-height: 0; margin: 0 0 12px; padding: 0; font-size: 12px; line-height: 1.25; }
+#nowBtn { align-self: end; flex: none; box-sizing: border-box; min-height: 0; padding: 0; font-size: 12px; line-height: 1.25; }
 #offAll.on { background: var(--sign); border-color: var(--sign); color: #fff; font-weight: 700; } #offAll.on:hover { background: var(--sign-deep); }
 /* 地図の目的地。訪ねる順の番号を、先が場所を指す札で出す */
 .numpin { position: relative; height: 32px; display: grid; place-items: center; background: var(--dc); color: #fff; border-radius: 7px; font-weight: 700; font-size: 19px; line-height: 1; box-shadow: 0 0 0 2px #fff, 0 2px 8px #000a; }
 .numpin::after { content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 7px solid transparent; border-top: 10px solid var(--dc); border-bottom: 0; filter: drop-shadow(0 1px 0 #fff); }
+/* 条件適用。目的地と「旅程を作成」の間に置く */
+#condBox { margin-bottom: 8px; } #condBox .usemore { display: flex; gap: 10px; margin: 0; min-height: 32px; } #condNote { flex: 1; min-width: 0; font-weight: 400; font-size: 13px; color: var(--sub); } #condBox #moreSet { margin: 4px 0 0; } #condBox .check { margin: 2px 0; }
+@container (max-width: 310px) { #condBox .row :is(#date, #depart) { padding-left: 6px; padding-right: 3px; font-size: 14px; } .when { grid-template-columns: 134px minmax(0, 1fr) 40px; gap: 0 6px; } .when .field:first-child { width: 134px; } }
