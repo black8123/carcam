@@ -198,13 +198,15 @@
   const popW = () => { const x = map.getSize().x, w = Math.max(170, Math.min(googleOn ? 420 : 320, x - 60)); return { maxWidth: w, minWidth: Math.min(w, googleOn ? 420 : 316) }; };
   const settle = pop => { Object.assign(pop.options, popW()); pop.options.maxHeight = popMax(); pop._updateLayout(); pop._updatePosition(); pop._autopanning = false; pop._adjustPan(); };
   // 吹き出しのボタンと、欄の帯の頭に付ける絵
-  const ACTPIC = { 目的地に追加: line('<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>'), 出発地にする: line('<path d="M3 11l18-8-8 18-2-8z"/>') };
+  const ACTPIC = { 目的地に追加: line('<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>'), 出発地にする: line('<path d="M3 11l18-8-8 18-2-8z"/>'), 宿泊先にする: line('<path d="M3 19V5M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/>') };
   const FOLDPIC = { gstay: '<path d="M10.5 3L21 20H3L13.5 3M12 12l-4.5 8M12 12l4.5 8"/>', gfest: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 11h16"/>', gsee: '<path d="M2.5 4.5c6 2 13 2 19 0M5 10.5h14M7.5 6v15M16.5 6v15M12 6v4.5"/>', gpark: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M10 16.5V8h2.8a2.6 2.6 0 0 1 0 5.2H10"/>', gev: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>', glist: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>', gfav: '<path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/>' };
   function popup(at, html, place) {
     // もう目的地に入っている場所では、二重に入れないよう「目的地から外す」に替える。イベントは、同じ会場でも別のものとみる
     const p0 = L.latLng(at), fm = html.match(/data-act="festDest" data-f="([^"]*)"/), inDest = html.includes('class="festlist"') ? null : dests.find(d => !d.bath && !d.via && d.lat === p0.lat && d.lon === p0.lng && (!fm || (d.fest && esc(d.fest.id) === fm[1])));
+    // 「宿泊先にする」は、目的地に追加するボタンから作る。もう目的地なら、泊まるかどうかを切り替える
+    if (!html.includes('class="festlist"')) html = html.replace(/(<div class="actions">[\s\S]*?)(<button data-act="(?:dest|geoDest|ptDest|festDest)"[^>]*)>目的地に追加<([\s\S]*?)<\/div>/, (m, a, b, c) => `${a}${b}>目的地に追加<${c}${inDest ? `<button data-act="napDest">${sleepIdx().includes(dests.indexOf(inDest)) ? '宿泊先から外す' : '宿泊先にする'}</button>` : b + ' data-nap="1">宿泊先にする</button>'}</div>`);
     if (inDest) html = html.replace(/<button data-act="(?:dest|geoDest|ptDest|festDest)"[^>]*>目的地に追加</, '<button data-act="unDest">目的地から外す<');
-    html = html.replace(/>(目的地に追加|出発地にする)</g, (m, t) => `>${ACTPIC[t]}${t}<`);
+    html = html.replace(/>(目的地に追加|出発地にする|宿泊先にする)</g, (m, t) => `>${ACTPIC[t]}${t}<`);
     showPhotos(place); // 地図の高さが変わるので、吹き出しより先に出す
     const z = map.getSize(), o = popW(), w = o.maxWidth;
     const pop = L.popup({ ...o, maxHeight: popMax(), autoPanPaddingTopLeft: [10, $('findPane').hidden ? 56 : $('findPane').offsetHeight + 20], autoPanPaddingBottomRight: [z.x > w + 150 ? 100 : 10, 24] }).setLatLng(at).setContent(html).openOn(map); pop.inDest = inDest;
@@ -614,9 +616,12 @@
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
   const dropDest = i => { const own = dests.filter(b => b.bath && bathNap(b) === i); dests.splice(i, 1); dests = dests.filter(b => !own.includes(b)); if (!shownDests().length) dests = []; drawDests(); stale(); };
+  let asNap = false; // 吹き出しの「宿泊先にする」から足すとき
+  const CANTNAP = '「出発地に戻る」を切っている旅では、最後の目的地には泊まれません。泊まるには「出発地に戻る」を入れてください。';
   function addDest(p) {
-    const vi = dests.findIndex(x => x.via && !x.bath && samePt(x, p)); if (vi >= 0) { dests[vi] = copy({ ...dests[vi], via: false }); drawDests(); stale(); return; } // 経由地を目的地に格上げする
-    const d = copy(p); if (/^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
+    const nap = asNap; asNap = false; if (nap && $('nights').value === '-1') $('nights').value = '1';
+    const vi = dests.findIndex(x => x.via && !x.bath && samePt(x, p)); if (vi >= 0) { dests[vi] = copy({ ...dests[vi], via: false, ...(nap ? { sleep: true } : {}) }); drawDests(); stale(); if (nap && !canSleep(dests[vi], vi)) say(CANTNAP); return; } // 経由地を目的地に格上げする
+    const d = copy(p); if (nap || /^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (nap && !canSleep(d, dests.length - 1)) say(CANTNAP); if (d.point) nameIt(d, drawDests); }
   const goHome = () => { setStart(home); const n = $('hereNote'); if (n) n.hidden = true; };
   const drawHome = () => { $('homeSet').hidden = !home || !!window.HOME; $('homeSet').innerHTML = '<h3>自宅</h3><p class="note">自宅の場所を、この端末の中だけに登録しています。</p><button type="button" id="homeDrop">自宅の登録を消す</button>'; };
   $('homeBtn').onclick = () => {
@@ -847,6 +852,7 @@
     ['mouseout', 'focusout'].forEach(t => $('map').addEventListener(t, e => { if (e.target.closest('.leaflet-popup [data-act=bath]')) peekBath(null); }));
     $('planOut').addEventListener('mouseover', e => peek(e.target.closest('.tl [data-act=goto],.tl [data-act=open],.sights li,.tl li.stop'))); $('planOut').addEventListener('mouseleave', () => peek(null));
     $('results').addEventListener('mouseover', e => peek(e.target.closest('#results > li'))); $('results').addEventListener('mouseleave', () => peek(null));
+  $('favs').addEventListener('mouseover', e => peek(e.target.closest('#favs > li'))); $('favs').addEventListener('mouseleave', () => peek(null));
   $('hits').addEventListener('mouseover', e => peek(e.target.closest('#hits > li'))); $('hits').addEventListener('mouseleave', () => peek(null));
     $('destList').addEventListener('mouseover', e => peek(e.buttons ? null : e.target.closest('#destList li'))); ['mouseleave', 'pointerdown', 'click'].forEach(t => $('destList').addEventListener(t, () => peek(null)));
     map.on('movestart', () => peek(null));
@@ -1229,7 +1235,7 @@
   const factPic = { 店: '<path d="M7 3v7a2 2 0 0 1-4 0V3M5 12v9M5 3v6M17 21v-7h-3V8c0-3 1.5-5 3-5z"/>', 距離: '<path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h7"/>', 時間: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 円: '<path d="M6 4l6 8 6-8M12 12v8M7 13h10M7 17h10"/>', 泊: '<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>', 船: '<path d="M4 14h16l-2.5 5h-11zM7 14V9h10v5M12 9V5"/>', 着: '<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>' };
   function tripHtml(p, rate) {
     const t = tripOf(p), own = ownName(p), [c, , art] = TRIPS[t.kind], last = p.days[p.days.length - 1], via = p.req.dests.filter(d => d.via && !d.bath && d.shop == null);
-    const lodges = [...new Set(p.chosen.map(x => isRv(x.spot.kind) ? 'RVパーク' : x.spot.kind === 'conv' ? 'コンビニ' : KINDS[x.spot.kind].n))], back = last.off + (last.ship || 0);
+    const lodges = [...new Set(p.chosen.map(x => isRv(x.spot.kind) ? 'RVパーク' : x.spot.kind === 'conv' ? 'コンビニ' : (KINDS[x.spot.kind] || { n: '宿' }).n))], back = last.off + (last.ship || 0);
     const facts = [['距離', `${Math.round(p.km)}km`, '走行', '#1b5fc1'], ['時間', dur(p.min), '運転', '#14804f'], !p.approx && ['円', p.yen ? `約${p.yen.toLocaleString()}円` : 'なし', p.yen ? '高速・有料' : '有料道路', '#c4500a'], p.shipMin && ['船', dur(p.shipMin), '船', '#1f3a93'], p.nights ? ['泊', `${p.nights}泊`, lodges.length === 1 ? lodges[0] : '宿', '#6a3fb5'] : ['着', clock(last.arriveClock), '到着', '#6a3fb5']].filter(Boolean);
     return `<div class="trip" style="--tc:${c}"><div class="triptop"><span class="triptag">${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}　${dateOf(p.req.date, 0)}${back ? '〜' + dateOf(p.req.date, back) : ''}</span>
       <div class="tripline"><h2>${esc(own || t.name)}</h2><button type="button" data-trip="edit" aria-label="旅の名前を書き換える" title="旅の名前を書き換える">${line('<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/>')}</button></div>
@@ -1578,7 +1584,7 @@
   }
   function festFound(ws, pf) {
     const v = [...$('findKinds').querySelectorAll('[value^=ed]:checked, [value^=et]:checked')].map(x => x.value), ds = v.filter(x => x[1] === 'd').map(x => x.slice(2)), ts = v.filter(x => x[1] === 't').map(x => x.slice(2)), now = iso(new Date());
-    if ($('favOnly').checked) return fests.filter(e => store.favs.includes('e:' + e.id)); if (!ws.length && !v.length) return [];
+    if (!ws.length && !v.length) return [];
     const fp = ws.length ? pf : festPref || pf; // 名前で探すときは、隠れているタブを使わない
     return fests.filter(e => (!fp || e.pref === fp) && e.dates.some(d => d >= now && (ws.length || !ds.length || ds.includes(d))) && (ws.length ? hitRank(e, ws) < 9 : !ts.length || ts.includes(e.tag)));
   }
@@ -1603,7 +1609,7 @@
   // 登録のない場所は、国土地理院の地名検索で補う
   let geo = [], geoSeq = 0, geoTimer = 0;
   function lookGeo() {
-    clearTimeout(geoTimer); const my = ++geoSeq, q = $('q').value.trim(), pf = $('pref').value; geo = []; if (norm(q).length < 2 || $('favOnly').checked) return;
+    clearTimeout(geoTimer); const my = ++geoSeq, q = $('q').value.trim(), pf = $('pref').value; geo = []; if (norm(q).length < 2) return;
     geoTimer = setTimeout(async () => { let g = []; try { g = await geocode(q); } catch (e) { return; } if (my !== geoSeq) return; geo = g.filter(x => !pf || x.name.startsWith(pf) || x.sub.startsWith(pf)); drawFind(false); showHits(); }, 400);
   }
   // 結果が今の地図に1つも入っていなければ、入る所まで地図を動かす
@@ -1613,15 +1619,15 @@
     popup([g.lat, g.lon], `<h3>${esc(g.name)}</h3><p>${esc(g.sub)}</p>${parkLine(g)}${bathLine(g)}${gLink(g)}<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button></div>`); openPop.geo = g; backTo(g, () => openGeo(g));
   }
   function filtered() {
-    const ws = words(), pf = $('pref').value, ks = new Set(['kindChecks', 'findKinds'].flatMap(i => [...$(i).querySelectorAll(ws.length ? 'input' : ':checked')]).map(x => x.value)); if ($('favOnly').checked) return favSpots();
+    const ws = words(), pf = $('pref').value, ks = new Set(['kindChecks', 'findKinds'].flatMap(i => [...$(i).querySelectorAll(ws.length ? 'input' : ':checked')]).map(x => x.value));
     return data.spots.concat(places).filter(s => (ks.has(s.kind) || (s.wh && ks.has('v2'))) && (!pf || s.pref === pf) && (ws.length ? hitRank(s, ws) < 9 : !rvEv() || !noChg(s))).concat(ws.length && !pf ? parks.filter(s => hitRank(s, ws) < 2) : [], festFound(ws, pf));
   }
   // 種類やお気に入りが1つでも選ばれている間、「選択をすべてオフ」に色を付ける。「条件適用」の中身は数えない
   const drawOff = () => $('offAll').classList.toggle('on', $('favOnly').checked || ['kindChecks', 'findKinds'].some(i => $(i).querySelector('input[type=checkbox]:checked:not([value=evdl])')));
   ['change', 'click'].forEach(t => $('panel').addEventListener(t, () => setTimeout(drawOff)));
   const drawFavN = () => drawFold(favBox);
-  // 名前の検索、お気に入り、種類の選択は、あとから使った方を地図と一覧に出す
-  const leaveFind = e => { if (e.target.closest('#evBox') || (e.type === 'click' && !e.target.closest('[data-all], [data-fp]'))) return; $('q').value = ''; geo = []; geoSeq++; $('favOnly').checked = false; };
+  // 名前の検索と種類の選択は、あとから使った方を地図と一覧に出す。お気に入りは、どちらとも別に並べる
+  const leaveFind = e => { if (e.target.closest('#evBox') || (e.type === 'click' && !e.target.closest('[data-all], [data-fp]'))) return; $('q').value = ''; geo = []; geoSeq++; };
   ['stayBox', 'findKinds'].forEach(i => ['change', 'click'].forEach(t => $(i).addEventListener(t, leaveFind, true)));
   // 並び順の「旅程のルート沿い」は旅程があるときだけ出し、旅程ができたら選んでおく。都道府県とは、あとから選んだ方を使う
   function syncNear() {
@@ -1641,35 +1647,37 @@
   // 一覧の場所を押して地図が寄ったとき（続けて次の場所を見られるように）と、下の画面を広げて地図が低くなっただけのとき（スマホ）
   let seen = map.getBounds(), was = { c: map.getCenter(), z: map.getZoom(), h: map.getSize().y }, holdTill = 0, kept = false, shrunk = false; // was.c0: 高さが変わる前の中心
   const inView = s => s.lat >= seen.getSouth() && s.lat <= seen.getNorth() && s.lon >= seen.getWest() && s.lon <= seen.getEast();
-  $('results').addEventListener('click', e => { if (e.target.closest('.name')) holdTill = Date.now() + 900; }, true);
+  ['results', 'favs'].forEach(i => $(i).addEventListener('click', e => { if (e.target.closest('.name')) holdTill = Date.now() + 900; }, true));
   map.on('moveend', () => {
     const c = map.getCenter(), z = map.getZoom(), h = map.getSize().y, near = p => p && z === was.z && map.project(c, z).distanceTo(map.project(p, z)) < 3;
     if (h !== was.h && z === was.z) { shrunk = h < was.h; was = { c, c0: was.c, z, h }; if (kept || shrunk) return; } // 高さだけが変わった
     else if ((kept || shrunk) && (near(was.c) || near(was.c0))) { was.c = c; return; } // 高さが変わったあと、中心を元に戻した
     else { was = { c, z, h }; shrunk = false; kept = Date.now() < holdTill; if (kept) return; }
-    seen = map.getBounds(); if (!$('favOnly').checked && !words().length) { limit = FIRST; drawFind(false); }
+    seen = map.getBounds(); if (!words().length) { limit = FIRST; drawFind(false); }
   });
   const HITS = 10; let hitOpen = true;
   function drawFind(redraw) {
-    let l = filtered(); const byRoute = plan && $('near').value === 'route' && !words().length && !$('favOnly').checked, off = byRoute ? onRoute(l) : null, dist = s => off && Number.isFinite(off.get(s)) ? '・ルートから' + (off.get(s) < 1 ? '1km以内' : '約' + Math.round(off.get(s)) + 'km') : start ? '・' + away(s) : ''; if (off) l = l.filter(s => off.has(s)); const all = l; if (!words().length && !$('favOnly').checked) l = l.filter(inView);
+    let l = filtered(); const byRoute = plan && $('near').value === 'route' && !words().length, off = byRoute ? onRoute(l) : null, dist = s => off && Number.isFinite(off.get(s)) ? '・ルートから' + (off.get(s) < 1 ? '1km以内' : '約' + Math.round(off.get(s)) + 'km') : start ? '・' + away(s) : ''; if (off) l = l.filter(s => off.has(s)); const all = l; if (!words().length) l = l.filter(inView);
     const m = map.getCenter(), c = $('near').value === 'map' || !origin() ? { lat: m.lat, lon: m.lng } : origin();
-    if ($('near').value !== 'name') { l.forEach(s => s._d = P.km(c.lat, c.lon, s.lat, s.lon)); l.sort((a, b) => a._d - b._d); } else l.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+    const fo = $('favOnly').checked, fv = fo ? favSpots() : [];
+    [l, fv].forEach(l => { if ($('near').value !== 'name') { l.forEach(s => s._d = P.km(c.lat, c.lon, s.lat, s.lon)); l.sort((a, b) => a._d - b._d); } else l.sort((a, b) => a.name.localeCompare(b.name, 'ja')); });
     if (off) l.sort((a, b) => { const x = off.get(a), y = off.get(b); if (festPref && !a.ev !== !b.ev) return a.ev ? -1 : 1; /* 県を選んだイベントは先に出す */ return x === y ? 0 : x - y; });
     const ws = words(), q = $('q').value.trim(), more = l.length <= Math.max(limit, 60) ? geo : []; if (ws.length) { const r = new Map(l.map(s => [s, hitRank(s, ws) + (s.kind === 'pk' ? .5 : 0)])); l.sort((a, b) => r.get(a) - r.get(b)); }
-    const fo = $('favOnly').checked; drawOff(); drawFavN(); festHint(); const at = fo ? favBox : listBox; if ($('found').parentNode !== at) at.append($('found')); listBox.hidden = fo; listN = l.length + (ws.length ? geo.length : 0); drawFold(listBox); $('webFind').hidden = !ws.length;
+    drawOff(); drawFavN(); festHint(); listN = l.length + (ws.length ? geo.length : 0); drawFold(listBox); $('webFind').hidden = !ws.length;
     if (ws.length) $('webFind').innerHTML = `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" data-web="${esc(q)}" data-embed="${esc('https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ja&output=embed')}" target="_blank" rel="noopener">「${esc(q)}」をGoogleマップで探す</a>`;
-    $('count').textContent = ws.length ? `「${q}」の検索結果 ${(l.length + geo.length).toLocaleString()}件` + (l.length + geo.length ? '' : $('pref').value ? '。都道府県を「全国」にすると広げられます。' : '') : fo ? l.length ? '' : 'お気に入りはまだありません。地図の吹き出しの「☆ お気に入り」を押すと、ここに並びます。' : all.length ? '' : !checkedIn('kindChecks').concat(checkedIn('findKinds')).some(k => !/^(ev|rvev|pk)/.test(k)) ? '' : off ? 'ルート沿いにはありません。並び順を変えると、全国から探せます。' : '条件に合う場所がありません。種類や都道府県を広げてください。';
+    $('count').textContent = ws.length ? `「${q}」の検索結果 ${(l.length + geo.length).toLocaleString()}件` + (l.length + geo.length ? '' : $('pref').value ? '。都道府県を「全国」にすると広げられます。' : '') : all.length ? '' : !checkedIn('kindChecks').concat(checkedIn('findKinds')).some(k => !/^(ev|rvev|pk)/.test(k)) ? '' : off ? 'ルート沿いにはありません。並び順を変えると、全国から探せます。' : '条件に合う場所がありません。種類や都道府県を広げてください。';
     peek(null); const spotRow = s => s.ev ? `<li><button class="name" data-act="fest" data-f="${esc(s.id)}"><i class="dot festdot"></i><span>${store.favs.includes('e:' + s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta"><i class="fwhen">${festDates(s)}</i> ${esc([s.time, s.tag].filter(Boolean).join('・'))}<br>${esc(s.place)}${roughTag(s)}${dist(s)}</p></li>` : `<li><button class="name" data-act="open" data-id="${esc(s.id)}">${kindDot(s.kind)}<span>${store.favs.includes(s.id) ? '★ ' : ''}${esc(s.name)}</span></button><p class="meta">${[listText(s), esc(s.pref || ''), dist(s).slice(1), feats(s)].filter(Boolean).join('・')}</p></li>`, geoRow = (g, i) => `<li><button class="name" data-act="geo" data-g="${i}"><i class="dot" style="--c:#1c2622"></i><span>${esc(g.name)}</span></button><p class="meta">${esc(g.sub)}${start ? '・' + away(g) : ''}</p></li>`;
     $('results').innerHTML = l.slice(0, limit).map(spotRow).join('') + more.map(geoRow).join('');
+    $('favs').innerHTML = fv.map(spotRow).join(''); $('favNote').textContent = fo && !fv.length ? 'お気に入りはまだありません。地図の吹き出しの「☆ お気に入り」を押すと、ここに並びます。' : '';
     // 地図の上の検索の候補。全部は「スポット一覧」に出す
     const total = l.length + geo.length, rest = total - HITS; $('hitBox').hidden = !ws.length || !hitOpen;
     $('hits').innerHTML = ws.length ? l.slice(0, HITS).map(spotRow).join('') + geo.slice(0, Math.max(0, HITS - l.length)).map(geoRow).join('') : '';
     $('hitNote').innerHTML = !ws.length ? '' : !total ? '見つかりません。' + ($('pref').value ? '都道府県を「全国」にすると広げられます。' : '') + '<br>' + $('webFind').innerHTML : rest > 0 ? `ほか${rest.toLocaleString()}件は「スポット一覧」に出ています` : '';
     $('more').hidden = l.length <= limit; $('more').textContent = `さらに表示（あと${(l.length - limit).toLocaleString()}件）`;
-    if (redraw) { const stay = plan && !ws.length && !fo ? plan.chosen.map(c => c.spot).filter(s => !s.dest && !all.includes(s)) : []; drawSpots(all.filter(s => !s.ev).concat(stay)); drawFests(all.filter(s => s.ev)); }
+    if (redraw) { const stay = plan && !ws.length ? plan.chosen.map(c => c.spot).filter(s => !s.dest && !all.includes(s)) : []; const on = [...new Set(all.concat(stay, fv))]; /* お気に入りを開いている間は、地図にも足す */ drawSpots(on.filter(s => !s.ev)); drawFests(on.filter(s => s.ev)); }
   }
   const refind = () => { rvCount(); foldSets().forEach(drawFold); limit = FIRST; drawPlanSpots(); };
-  $('q').oninput = e => { $('favOnly').checked = false; geo = []; geoSeq++; hitOpen = true; refind(); if (!e.isComposing) lookGeo(); }; $('q').addEventListener('compositionend', () => { refind(); lookGeo(); });
+  $('q').oninput = e => { geo = []; geoSeq++; hitOpen = true; refind(); if (!e.isComposing) lookGeo(); }; $('q').addEventListener('compositionend', () => { refind(); lookGeo(); });
   $('q').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const b = $('hits').querySelector('.name'); if (b) { $('q').blur(); b.click(); } } };
   // 検索は、地図の右上の虫めがねから開く。候補を押すと候補だけをたたみ、×とEscで検索の前に戻す
   const showHit = on => { hitOpen = on; $('hitBox').hidden = !on || !words().length; if (!on) peek(null); };
@@ -1681,8 +1689,8 @@
   $('find').addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && !$('findPane').hidden) { e.preventDefault(); setFind(false); } });
   ['focus', 'click'].forEach(t => $('q').addEventListener(t, () => showHit(true)));
   $('hits').addEventListener('click', e => { if (e.target.closest('.name')) { $('q').blur(); showHit(false); } });
-  $('findKinds').onchange = refind; $('near').onchange = () => { if ($('near').value === 'route' && $('pref').value) { $('pref').value = ''; drawBorder(); } refind(); }; $('favOnly').onchange = () => { if ($('favOnly').checked) { $('q').value = ''; geo = []; geoSeq++; } map.closePopup(); refind(); seeBox(favBox, $('favOnly').checked); const l = filtered(); if ($('favOnly').checked && l.length) map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); };
-  $('pref').onchange = () => { $('favOnly').checked = false; if ($('pref').value && $('near').value === 'route') $('near').value = 'start'; festPref = ''; drawFestTabs(); drawBorder(); refind(); lookGeo(); if (words().length) return showHits(); const l = data.spots.filter(s => s.pref === $('pref').value); if (l.length && $('pref').value !== '') map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false }); };
+  $('findKinds').onchange = refind; $('near').onchange = () => { if ($('near').value === 'route' && $('pref').value) { $('pref').value = ''; drawBorder(); } refind(); }; $('favOnly').onchange = () => { map.closePopup(); refind(); seeBox(favBox, $('favOnly').checked); const l = favSpots(); if ($('favOnly').checked && l.length) map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); };
+  $('pref').onchange = () => { if ($('pref').value && $('near').value === 'route') $('near').value = 'start'; festPref = ''; drawFestTabs(); drawBorder(); refind(); lookGeo(); if (words().length) return showHits(); const l = data.spots.filter(s => s.pref === $('pref').value); if (l.length && $('pref').value !== '') map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false }); };
   $('more').onclick = () => { limit += NEXT; drawFind(false); };
   evBox.addEventListener('change', drawEv);
   // ここから下の選択をまとめてオフにする。上にある「条件適用」の中身は変えない。「スバル以外のディーラーを除く」は、選んだものではなく旅程の充電の決まりなので残す
@@ -1852,6 +1860,7 @@
     if (a === 'shopVia' && shopAll[+b.dataset.k]) stopAt(shopAll[+b.dataset.k], b.dataset.d === undefined ? null : +b.dataset.d);
     if (a === 'shopTab') { shopTab.set(+b.dataset.d, +b.dataset.t); shopMax.delete(+b.dataset.d); fillShops(+b.dataset.d, `[data-act=shopTab][data-t="${b.dataset.t}"]`); }
     if (a === 'shopMore') { shopMax.set(+b.dataset.d, (shopMax.get(+b.dataset.d) || 4) + 6); fillShops(+b.dataset.d, '[data-act=shopMore], li:last-child .add'); }
+    asNap = b.dataset.nap === '1';
     if (a === 'bath') openBath({ name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo }, s || (b.closest('.leaflet-popup') && openPop ? openPop.back : null));
     if (a === 'bathBack' && bathFrom) { const f = bathFrom; map.setView([f.lat, f.lon], map.getZoom(), { animate: false }); f.again(); }
     if (a === 'gsite') { const l = b.closest('.leaflet-popup').querySelector('a[data-embed]'); if (l) l.click(); }
@@ -1861,6 +1870,7 @@
     if (a === 'geo' && geo[+b.dataset.g]) openGeo(geo[+b.dataset.g]);
     if ((a === 'geoDest' || a === 'geoStart') && openPop && openPop.geo) { const { name, lat, lon, point: pin, here } = openPop.geo; (a === 'geoDest' ? addDest : setStart)({ name, lat, lon, point: pin, here }); map.closePopup(); toPlan(); }
     if (a === 'fav') { const i = store.favs.indexOf(b.dataset.id); i < 0 ? store.favs.push(b.dataset.id) : store.favs.splice(i, 1); save(); drawSpots(shownSpots); if (festShown.length) drawFests(festShown); if (plan) drawSights(); if (current === 'plan') drawFind($('favOnly').checked); b.setAttribute('aria-pressed', String(i < 0)); b.textContent = i < 0 ? '★ お気に入り' : '☆ お気に入り'; }
+    if (a === 'napDest' && openPop && openPop.inDest) { const d = openPop.inDest, i = dests.findIndex(x => x === d || (!x.via && !x.bath && samePt(x, d) && x.name === d.name)); map.closePopup(); if (i >= 0) { const on = !sleepIdx().includes(i); setStay(i, on ? 'sleep' : String(dests[i].stay || cond().stayMin)); if (on && !canSleep(dests[i], i)) say(CANTNAP); } toPlan(); }
     if (a === 'unDest' && openPop && openPop.inDest) { const d0 = openPop.inDest, i = dests.findIndex(d => d === d0 || (!d.via && !d.bath && samePt(d, d0) && d.name === d0.name)); map.closePopup(); if (i >= 0) dropDest(i); toPlan(); }
     if (a === 'dest' && s) { addDest(s); map.closePopup(); toPlan(); }
     if ((a === 'start' && s) || a === 'ptStart') { setStart(s || pt); map.closePopup(); toPlan(); }
