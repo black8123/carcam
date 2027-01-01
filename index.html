@@ -92,6 +92,8 @@
 
     <section data-view="saved" hidden>
       <ul id="savedList" class="spots"></ul>
+      <h2>送られてきた旅を開く</h2>
+      <div class="field"><label for="gotLink">「スマホに送る」「リンクで送る」で作ったリンク</label><div class="gotrow"><input id="gotLink" autocomplete="off" spellcheck="false" placeholder="貼り付けて「開く」を押す"><button type="button" id="gotGo">開く</button></div><p class="note" id="gotMsg" role="status"></p></div>
       <h2>データの控え</h2>
       <p class="note">保存した旅、お気に入り、追加スポットは、このブラウザの中にだけあります。PC版で「書き出す」としたファイルを「読み込む」と、PCの旅を開けます。履歴を消す前にも書き出してください。</p>
       <div class="actions"><button type="button" id="export">書き出す</button><button type="button" id="import">読み込む</button><input type="file" id="importFile" accept=".json" hidden></div>
@@ -151,6 +153,7 @@
     <div id="webBody"></div>
   </section>
 </main>
+<dialog id="shareBox" aria-labelledby="shareTitle"></dialog>
 <dialog id="spotDialog">
   <form id="spotForm" method="dialog">
     <h2>スポットを追加</h2>
@@ -187,6 +190,7 @@
 <script src="data/shops.js"></script>
 <script src="data/subaru.js"></script>
 <script src="planner.js"></script>
+<script src="qr.js"></script>
 <script src="basemap.js"></script>
 <script src="app.js"></script>
 </body>

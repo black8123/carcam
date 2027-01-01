@@ -87,6 +87,26 @@
     return pts;
   }
 
+  /* 坂道で増減する電池（kWh）。標高は道のりと一緒に Valhalla から約500m間隔で届く（トンネルと橋は、その道の高さ）。
+     50mに満たない細かい上下は、ふだんの燃費に入っているとみて数えない。上りは重さ2.2トンを持ち上げる分の1.1倍、下りは回生で65%が戻るとみる（仮の値） */
+  const LIFT = 2200 * 9.81 / 3.6e6;
+  function hillOf(el) {
+    if (!Array.isArray(el) || el.length < 2 || !el.every(Number.isFinite)) return null;
+    const turn = [0]; let hi = 0, lo = 0, dir = 0;
+    el.forEach((h, i) => {
+      if (h > el[hi]) hi = i; if (h < el[lo]) lo = i;
+      if (dir >= 0 && el[hi] - h >= 50) { if (hi !== turn[turn.length - 1]) turn.push(hi); dir = -1; lo = i; hi = i; }
+      else if (dir <= 0 && h - el[lo] >= 50) { if (lo !== turn[turn.length - 1]) turn.push(lo); dir = 1; hi = i; lo = i; }
+    });
+    const end = dir > 0 ? hi : dir < 0 ? lo : 0; if (end > turn[turn.length - 1]) turn.push(end);
+    const k = new Array(el.length).fill(0); let up = 0, down = 0, sum = 0;
+    for (let j = 1; j < turn.length; j++) { const a = turn[j - 1], b = turn[j], h = el[b] - el[a], e = h * LIFT * (h > 0 ? 1.1 : .65); if (h > 0) up += h; else down -= h; for (let i = a + 1; i <= b; i++) k[i] = sum + e * (i - a) / (b - a); sum += e; }
+    for (let i = turn[turn.length - 1] + 1; i < el.length; i++) k[i] = sum;
+    return { k, up, down };
+  }
+  // 区間の始まりから d km までの、坂道の分（kWh）
+  const hillAt = (l, d) => { const k = l.hill && l.hill.k; if (!k || !(l.km > 0)) return 0; const x = Math.max(0, Math.min(1, d / l.km)) * (k.length - 1), i = Math.floor(x); return k[i] + ((k[i + 1] ?? k[i]) - k[i]) * (x - i); };
+
   function straightLeg(a, b) {
     const d = km(a.lat, a.lon, b.lat, b.lon), n = Math.max(2, Math.ceil(d / 2)), c = [];
     for (let i = 0; i <= n; i++) c.push([a.lat + (b.lat - a.lat) * i / n, a.lon + (b.lon - a.lon) * i / n]);
@@ -102,12 +122,12 @@
     const legs = [], ends = [];
     for (let i = 0, e; i < stops.length - 1; i = e) {
       let far = 0; e = i; while (e < stops.length - 1 && e - i < 9) { far += km(stops[e].lat, stops[e].lon, stops[e + 1].lat, stops[e + 1].lon); if (far > 1400 && e > i) break; e++; }
-      const q = { locations: stops.slice(i, e + 1).map(s => ({ lat: s.lat, lon: s.lon })), costing: 'auto', costing_options: { auto: COST[mode] }, units: 'kilometers', ...(avoid.length ? { exclude_locations: avoid } : {}) };
+      const q = { locations: stops.slice(i, e + 1).map(s => ({ lat: s.lat, lon: s.lon })), costing: 'auto', costing_options: { auto: COST[mode] }, units: 'kilometers', ...(mode === 'any' || mode === 'free' ? { elevation_interval: 500 } : {}), ...(avoid.length ? { exclude_locations: avoid } : {}) };
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), mode === 'any' ? 12000 : 25000); let r, j;
       try { r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), { signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(timer); }
       if (j.error_code === 442 || j.error_code === 171) { const e = new Error('none'); e.none = true; throw e; }
       if (!j.trip) throw new Error(j.error || r.status);
-      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); });
+      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); const z = legs[legs.length - 1]; z.hill = z.sea.length ? null : hillOf(l.elevation); }); // 船に乗る区間は、標高の並びと走る距離が合わないので数えない
     }
     return { approx: false, ferry: legs.some(l => l.sea.length), snap: stops.map((s, i) => { const p = i ? ends[i - 1][1] : ends[0][0]; return km(s.lat, s.lon, p[0], p[1]); }), legs };
   }
@@ -256,12 +276,15 @@
     const a = m[1] * 60 + +m[2]; let b = m[3] * 60 + +m[4]; if (b <= a) b += 1440; if (b - a >= 1440) return true;
     const c = clock % 1440; return [c, c + 1440].some(x => x >= a && x + min <= b);
   }
-  function simulateDay(legs, soc0, night, car, evs, maybe, when = null, later = 0) {
+  /* meal があるときは、昼どき（11時〜13時半ごろ）に、食事のとれる充電器（meal(s) が true）へ着くようにし、充電の間に昼食をとる。later は翌日からの分（%） */
+  function simulateDay(legs, soc0, night, car, evs, maybe, when = null, later = 0, meal = null) {
     const perKm = car.whPerKm / 10 / car.batteryKwh, acPct = night ? car.acKw * car.acHours / car.batteryKwh * 100 : 0;
     const endFloor = night ? Math.min(75, car.reserve + acPct + 12) : car.reserve, total = legs.reduce((a, l) => a + l.km, 0);
-    const goal = night ? Math.max(endFloor, Math.min(80, car.reserve + acPct + later * perKm)) : endFloor; // 充電するなら、着くときにここまで残す
+    const goal = night ? Math.max(endFloor, Math.min(80, car.reserve + acPct + later)) : endFloor; // 充電するなら、着くときにここまで残す
     let t0 = 0, d0 = 0;
     const legInfo = legs.map(l => { const r = { t0, d0, k: l.min ? l.km / l.min : 0 }; t0 += l.min; d0 += l.km; return r; });
+    // 出発から x km までに使う電池（%）。平らな道の分に、坂道の分を足す
+    const pctAt = x => { let e = 0, r = x; for (const l of legs) { if (r <= l.km) { e += hillAt(l, r); break; } e += hillAt(l, l.km); r -= l.km; } return x * perKm + e / car.batteryKwh * 100; }, use = (a, b) => pctAt(b) - pctAt(a);
     const mark = (list, off, unsure) => along(legs, list, off).map(n => { const r = legInfo[n.leg]; return { ...n, unsure, d: r.d0 + (n.t - r.t0) * r.k }; });
     /* 高速道路の中の充電器は、その道を通り、進む向き（上り・下りなど）が合うときだけ使える。登録の位置は少しずれていることがあるので、
        1か所ずつではなく、同じ道のSA・PAのどれが進む方向の左側に並ぶかを数えて、走っている向きを決める */
@@ -285,25 +308,28 @@
     const rate = s => Math.min(car.chargeKw, s && s.type === 'chademo' && s.kw || car.chargeKw), gain = s => rate(s) * SESSION / 60 / car.batteryKwh * 100; // 30分で増える%
     let used = 0; // ここまでの充電の分。休憩でずれることがあるので、閉まる30分前までに終わる所だけを使う
     const open = m => !when || openAt(m.spot.hours, when(m.t) + used, SESSION + 30);
-    const score = m => m.d + (m.spot.type === 'chademo' ? (gain(m.spot) >= Math.min(lack, gain(null)) ? 60 : 0) + (m.spot.hours === '24時間' ? 20 : 0) : 0) + (m.spot.kind === 'sapa' ? 30 : 0) - m.off * 5;
+    let fed = false; const noon = m => !!meal && !fed && !!when && meal(m.spot) && (c => c >= 660 && c <= 810)(when(m.t) + used);
+    const score = m => m.d + (noon(m) ? /PA|ＰＡ|パーキングエリア/.test(m.spot.name) && !/SA|ＳＡ/.test(m.spot.name) ? 40 : 90 : 0) + /* お店の少ないPAよりSAなどを優先 */ (m.spot.type === 'chademo' ? (gain(m.spot) >= Math.min(lack, gain(null)) ? 60 : 0) + (m.spot.hours === '24時間' ? 20 : 0) : 0) + (m.spot.kind === 'sapa' ? 30 : 0) - m.off * 5;
     let d = 0, soc = soc0, lack = 0;
     for (let guard = 0; guard < 20; guard++) {
-      if (soc - (total - d) * perKm >= endFloor - 0.01) break;
-      lack = Math.max(10, goal + (total - d) * perKm - soc + 5); // 入れたい量。見込み違いに備えて5%足す
-      const reach = Math.max(d, Math.min(total, d + (soc - car.reserve) / perKm));
-      const ok = m => m.d >= d + (charges.length ? 20 : 0) && m.d <= reach && soc - (m.d - d) * perKm <= 72 && open(m);
+      // 峠の上で足りなくなることがあるので、1kmごとに確かめる
+      let reach = d, peak = 0; for (let x = d; ; x = Math.min(total, x + 1)) { const u = use(d, x); peak = Math.max(peak, u); if (reach >= x - 1.01 && soc - u >= car.reserve - .01) reach = x; if (x >= total) break; }
+      if (soc - use(d, total) >= endFloor - 0.01 && reach >= total - .01) break;
+      lack = Math.max(10, goal + use(d, total) - soc + 5, car.reserve + peak - soc + 5); // 入れたい量。見込み違いに備えて5%足す
+      const ok = m => m.d >= d + (charges.length ? 20 : 0) && m.d <= reach && soc - use(d, m.d) <= 72 && open(m);
       const best = list => list.filter(ok).sort((a, b) => score(b) - score(a))[0];
       // 選ぶ順番（本人の希望）: ディーラー以外の急速 → スバルのお店 → ほかのディーラー → 種類の分からない充電器。電池が多すぎて少ししか入らない所は後回し
-      const rank = s => s.type !== 'chademo' ? 3 : s.sb ? 1 : s.dl ? 2 : 0, room = m => 80 - (soc - (m.d - d) * perKm) >= Math.min(lack, 12) - .01;
+      const rank = s => s.type !== 'chademo' ? 3 : s.sb ? 1 : s.dl ? 2 : 0, room = m => 80 - (soc - use(d, m.d)) >= Math.min(lack, 12) - .01;
       const pick = l => [0, 1, 2, 3].reduce((f, r) => f || best(l.filter(m => rank(m.spot) === r && room(m))), null), stay = known.filter(m => !m.exit);
       const fit = pick(stay) || pick(known) || best(stay) || best(known) || best(guess), at = fit ? fit.d : reach;
-      const from = soc - (at - d) * perKm, to = Math.max(from, Math.min(80, from + gain(fit && fit.spot), from + lack)), kwh = (to - from) / 100 * car.batteryKwh;
+      const from = soc - use(d, at), to = Math.max(from, Math.min(80, from + gain(fit && fit.spot), from + lack)), kwh = (to - from) / 100 * car.batteryKwh;
       if (kwh < 1) break;
-      charges.push({ d: at, t: seek(legs, at).t, from, to, min: kwh / rate(fit && fit.spot) * 60, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), exit: !!(fit && fit.exit), pos: pointAt(legs, at) });
-      used += charges[charges.length - 1].min; soc = to; d = at;
+      const min = kwh / rate(fit && fit.spot) * 60, eat = !!fit && !fit.unsure && noon(fit); if (eat) fed = true;
+      charges.push({ d: at, t: seek(legs, at).t, from, to, min, eat, stay: eat ? Math.max(LUNCH, min) : min, kwh, station: fit ? fit.spot : null, unsure: !!(fit && fit.unsure), exit: !!(fit && fit.exit), pos: pointAt(legs, at) });
+      used += charges[charges.length - 1].stay; soc = to; d = at;
     }
-    const arrive = soc - (total - d) * perKm;
-    return { charges, arrive, morning: arrive - acPct, acPct };
+    const arrive = Math.min(100, soc - use(d, total));
+    return { charges, arrive, morning: arrive - acPct, acPct, hill: pctAt(total) - total * perKm };
   }
   function seek(legs, d) {
     let t = 0, last = null;
@@ -350,8 +376,8 @@
      走行中なら正午に取る。14時を過ぎる長い滞在では、その途中の正午に取り、滞在をその分延ばす。
      正午より前に着いて終わる日、正午以降に出発する日、13時までに帰り着く日、船の中で昼を過ごす日には入れない */
   const LUNCH = 60, NOON = 720, HOP = 20; // HOP: 見学する所と昼食の場所の間の移動（分）。走りながら途中でとる昼食には足さない
-  function lunchAt(ev, depart, min, home) {
-    if (depart >= NOON) return null; let add = 0, t0 = 0, end = depart, o0 = 0;
+  function lunchAt(ev, depart, min, home, late) { // late: 当日の組み直しで、まだ昼食をとっていない
+    if (depart >= (late ? 840 : NOON)) return null; let add = 0, t0 = 0, end = depart, o0 = 0;
     // hop: 昼食の場所への移動。to 見学のあと、back 昼食のあと見学へ、both 見学の途中（行きと戻り）
     const on = (t, o, at) => ({ t, o, type: 'lunch', eat: LUNCH, hopMin: HOP, stay: LUNCH + (at && at.hop ? HOP * (at.hop === 'both' ? 2 : 1) : 0), ...at }), drive = () => on(t0 + Math.max(0, NOON - end), o0 + .2);
     for (const x of ev) {
@@ -404,7 +430,7 @@
         .forEach(o => { const p = stops[stops.length - 1]; stops.push({ lat: o.c.spot.lat, lon: o.c.spot.lon, name: o.c.spot.name, role: 'night', night: o.i, same: !!o.c.fixed && p.role === 'dest' && km(p.lat, p.lon, o.c.spot.lat, o.c.spot.lon) < .3 }); if (stops[stops.length - 1].same) p.slept = true; });
       if (leg < dests.length) stops.push({ ...dests[leg], role: 'dest' });
     }
-    if (req.round) stops.push({ ...req.start, role: 'goal' });
+    if (req.round) stops.push({ ...(req.goal || req.start), role: 'goal' }); // goal: 当日の組み直しでは、出発地が今いる所になるので、帰る所を別に持つ
     add.slice().sort((a, b) => b.after - a.after).forEach(({ after, split, stop }) => {
       const s = stops[after]; if (split) stops[after] = { ...s, stay: split.first, full: split.full };
       stops.splice(after + 1, 0, stop, ...(split ? [{ ...s, role: 'again', stay: split.rest }] : []));
@@ -418,29 +444,32 @@
     });
     if (cur.legs.length) days.push(cur);
     let soc = req.car.startSoc, from = 0; if (data.sky) await data.sky(days, req); // 天気の予報（app.js）。取れないときは、設定のエアコンの量のまま計算する
-    const evs = data.ev.filter(e => e.type !== 'ac');
+    const evs = data.ev.filter(e => e.type !== 'ac' && !(req.badEv || []).includes(e.name + '|' + e.lat.toFixed(3)));
     const maybe = data.restSpots.filter(s => s.kind === 'michi' || /SA|ＳＡ|サービスエリア/.test(s.name));
-    const kms = days.map(d => d.legs.reduce((a, l) => a + l.km, 0));
+    const pcts = days.map(d => d.legs.reduce((a, l) => a + l.km * req.car.whPerKm / 10 / req.car.batteryKwh + hillAt(l, l.km) / req.car.batteryKwh * 100, 0));
     days.forEach((day, di) => {
+      const dep = di === 0 && req.first != null ? req.first : req.departMin, ate = di === 0 && req.first != null && req.ate, late = di === 0 && req.first != null; day.depart = dep; // first: 当日の組み直しの、いまの時刻
       const last = day.stops[day.stops.length - 1], night = last.role === 'night' ? chosen[last.night] : null;
       day.km = day.legs.reduce((a, l) => a + l.km, 0); day.min = day.legs.reduce((a, l) => a + l.min, 0); day.toll = day.legs.flatMap(l => l.toll); day.yen = day.toll.reduce((a, x) => a + x.yen, 0);
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
       day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin, full: day.stops[i].full }); } const s = day.stops[i]; if (s.role === 'meal' || s.role === 'again') { destT.push(t); ev.push({ t, o: i * 2 + 1, stay: s.role === 'meal' ? LUNCH : s.stay, ...(s.role === 'meal' ? { type: 'lunch', eat: LUNCH, place: s.place, key: s.key, near: s.near, stop: s } : { type: 'again', name: s.name, stop: s }) }); } }); const eaten = day.stops.some(s => s.role === 'meal');
-      const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = eaten ? null : lunchAt(order(ev.slice()), req.departMin, day.min, home);
-      const nightOff = from + (day.shipMin ? shipNights(req.departMin + day.min + ev.reduce((a, x) => a + x.stay, 0)) : 0), hotel = !!night && night.spot.kind === 'hotel';
+      const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = eaten || ate ? null : lunchAt(order(ev.slice()), dep, day.min, home, late);
+      const nightOff = from + (day.shipMin ? shipNights(dep + day.min + ev.reduce((a, x) => a + x.stay, 0)) : 0), hotel = !!night && night.spot.kind === 'hotel';
       const warm = night && !hotel && req.car.wx !== false && data.skyNight ? data.skyNight(night.spot, req.date, nightOff, req.car.acHours) : null, acKw = warm == null ? req.car.acKw : req.car.acKw * acRate(warm);
       day.air = warm == null ? null : { t: warm, kwh: acKw * req.car.acHours };
-      const run = () => { const stops = lunch ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, { ...req.car, acKw, ...(hotel ? { acHours: 0 } : {}) }, evs, maybe, t => req.departMin + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), kms.slice(di + 1).reduce((a, x) => a + x, 0)); }; let e = run();
+      const run = meal => { const stops = lunch && !meal ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, { ...req.car, acKw, ...(hotel ? { acHours: 0 } : {}) }, evs, maybe, t => dep + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), pcts.slice(di + 1).reduce((a, x) => a + x, 0), meal); }; let e = run();
       // 充電の分だけ時刻がずれるので、昼食の所を選び直す。変わったら、充電器の開いている時間も確かめ直す
-      const again = eaten ? null : lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.min }))]), req.departMin, day.min, home);
+      const again = eaten || ate ? null : lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.stay }))]), dep, day.min, home, late);
       if ((again && again.t) !== (lunch && lunch.t) || (again && again.stay !== lunch.stay)) { lunch = again; e = run(); } else lunch = again;
+      // 充電の間に昼食をとれるなら、まとめる。本人がお店を選んだ昼食と、分けると決めた日（data.apart）はそのまま
+      if (lunch && data.eatAt && !(data.apart && data.apart(from)) && !(data.meals && data.meals()[lunch.see ? lunch.see.lat + ',' + lunch.see.lon : 'day' + from])) { const x = run(data.eatAt), sum = q => q.charges.reduce((a, c) => a + c.stay, 0); if (x.charges.some(c => c.eat) && x.charges.length <= e.charges.length && sum(x) < sum(e) + lunch.stay) { e = x; lunch = null; } }
       if (lunch) { ev.push(lunch); destT.push(lunch.t); }
-      day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning;
+      day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning; day.hill = { pct: e.hill, up: day.legs.reduce((a, l) => a + (l.hill ? l.hill.up : 0), 0), down: day.legs.reduce((a, l) => a + (l.hill ? l.hill.down : 0), 0) };
       if (night) soc = e.morning;
-      e.charges.forEach(c => ev.push({ t: c.t, type: 'charge', stay: c.min, charge: c }));
+      e.charges.forEach(c => ev.push({ t: c.t, type: 'charge', stay: c.stay, charge: c }));
       rests(day.legs, data.restSpots, [...destT, ...e.charges.map(c => c.t)]).forEach(c => ev.push({ t: c.t, type: 'rest', stay: 15, spot: c.spot }));
       order(ev);
-      let add = 0; const base = req.departMin;
+      let add = 0; const base = dep;
       ev.forEach(x => { x.clock = x.at || base + x.t + add; add += x.stay; });
       day.events = ev; day.arriveClock = base + day.min + add; day.night = night; day.last = last; day.index = di;
       day.off = from; day.ship = day.shipMin ? shipNights(day.arriveClock) : 0; from += day.ship + 1; // off: 出発日から何日目に始まるか。ship: 船で越す夜の数
@@ -451,7 +480,7 @@
 
   async function plan(req, data) {
     avoid = data.avoid ? data.avoid(req) : [];
-    const base = [req.start, ...req.dests, ...(req.round ? [req.start] : [])];
+    const base = [req.start, ...req.dests, ...(req.round ? [req.goal || req.start] : [])];
     const r = await route(base, req.noToll); if (r.none) return { error: '有料道路を使わずに行ける道が見つかりませんでした。「条件適用」の「有料道路を使わない」を外してください。' };
     const far = r.snap.map((d, i) => ({ p: base[i], d })).filter(x => x.d > 2);
     const lost = far.find(x => x.d > 10); if (lost) return { error: `「${lost.p.name}」は、車の道路から約${Math.round(lost.d)}km離れています。車では行けないので外すか、船が出る港を目的地にしてください。` };

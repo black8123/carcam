@@ -13,6 +13,11 @@
   // 地図の下の画面。最初は出発地と目的地までの高さ（base）。つまみのドラッグで好きな高さ（free）にできる
   const grip = document.createElement('button'); grip.type = 'button'; grip.id = 'grip'; grip.setAttribute('aria-label', '下の画面の大きさ');
   const sheet = document.createElement('div'); sheet.id = 'sheet'; panel.before(sheet); sheet.append(grip, panel, $('web'));
+  // 地図を上に置くか、下に置くか（本人の希望で選べる）。つまみの横のボタンで入れ替え、端末に覚える
+  const FLIP = 'carcam.mapdown', flip = document.createElement('button'), bar = document.createElement('div'); let down2 = false; try { down2 = localStorage.getItem(FLIP) === '1'; } catch (e) { /* 上のまま */ }
+  flip.type = 'button'; flip.id = 'flip'; bar.id = 'gripbar'; grip.before(bar); bar.append(grip, flip);
+  const drawFlip = () => { main.classList.toggle('mapdown', down2); flip.innerHTML = svg('<path d="M8 4v16M4.5 16.5L8 20l3.5-3.5M16 20V4M12.5 7.5L16 4l3.5 3.5"/>') + (down2 ? '地図を上へ' : '地図を下へ'); }; drawFlip();
+  flip.onclick = () => { down2 = !down2; try { localStorage.setItem(FLIP, down2 ? '1' : '0'); } catch (e) { /* 閉じるまで有効 */ } drawFlip(); setSheet(size); };
   const LOW = 30, route = $('route');
   let size = 'base', px = 0, webPx = 0, last = 'base', prev = null, keepTop = 0, raised = null, top = 200, refit = () => {}, map = null;
   const full = () => main.clientHeight - 96;
@@ -30,7 +35,7 @@
   new ResizeObserver(() => { if (size === 'base' && !down && height('base') !== sheet.offsetHeight) setSheet('base'); }).observe(route); // 目的地が増えたとき
   let y0 = 0, h0 = 0, moved = false, down = false;
   grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (!down) return; const d = y0 - e.clientY; if (Math.abs(d) > 6) moved = true; if (moved) look(Math.max(LOW, Math.min(full(), h0 + d))); };
+  grip.onpointermove = e => { if (!down) return; const d = (y0 - e.clientY) * (down2 && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? -1 : 1); if (Math.abs(d) > 6) moved = true; if (moved) look(Math.max(LOW, Math.min(full(), h0 + d))); };
   grip.onpointerup = grip.onpointercancel = () => {
     if (!down) return; down = false; document.body.classList.remove('resizing'); if (!moved) return;
     const h = sheet.offsetHeight; raised = null; if (prev) { if (h < 70) return shutWeb(); webPx = h; return setSheet('web'); } if (h < 70) return setSheet('low'); // ほとんど閉じたら、つまみだけにする
