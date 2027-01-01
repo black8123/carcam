@@ -1,1 +1,1 @@
-window.UPDATE = {"state": "done", "end": "2026-12-27 13:43", "check": {}};
+window.UPDATE = {"state": "done", "end": "2027-01-01 10:47", "check": {"n10567795393": "公式ページがなくなっています。営業しているか確認してください。"}};
