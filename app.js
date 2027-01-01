@@ -1052,7 +1052,7 @@
     const l = [], add = (d, s, i) => { if (!s || (s.role === 'dest' && s.bath)) return; const date = isoDay(p.req.date, d.off + i), v = skyIn(p.req) ? skyDay(s, date) : null, m = month(date), x = spotAt(s), snow = v && skyText(v)[1] === '雪', cold = v && v.min <= -3, deep = (m === 12 || m <= 3) && P.SNOW.has(s.pref || (x && x.pref) || '');
       if ((snow || cold || deep) && !l.some(o => o.n === s.name)) l.push({ n: s.name, t: `${d.off + i + 1}日目 ${esc(shortName(s.name))}${snow || cold ? ': ' + [snow && '雪', `最低${deg(v.min)}`].filter(Boolean).join('・') : ''}` }); };
     p.days.forEach(d => { const s = skySpot(d, p.req); if (s && s.role === 'dest') add(d, s, 0); d.stops.filter(x => x.role === 'dest' && !samePt(x, s) && !x.via).forEach(x => add(d, x, 0)); if (d.night) add(d, d.night.spot, d.ship); });
-    return l.length ? `<p class="warn snow"><b>雪や凍結のおそれがあります</b>（${l.slice(0, 4).map(x => x.t).join('、')}${l.length > 4 ? 'など' : ''}）。冬用タイヤをはき、チェーンも積んでください。通行止めは、出かける前に<a href="https://www.jartic.or.jp/" target="_blank" rel="noopener">道路交通情報</a>で確かめてください。雪道では、移動の時間と電池の減りが増えます。</p>` : '';
+    return l.length ? `<p class="warn snow"><b>雪や凍結のおそれがあります</b>（${l.slice(0, 4).map(x => x.t).join('、')}${l.length > 4 ? 'など' : ''}）。冬用タイヤをはき、チェーンも積んでください。通行止めは、出かける前に<a href="https://www.jartic.or.jp/" target="_blank" rel="noopener">道路交通情報</a>で確かめてください。雪道では、移動の時間と電池の減りが増えます。${l.slice(0, 4).some(x => x.t.includes('最低')) ? '　' + SKYBY : ''}</p>` : '';
   }
 
   const month = d => +d.slice(5, 7);
@@ -1237,7 +1237,7 @@
     return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}${daySky(d)}${d.hill && Math.abs(d.hill.pct) >= 1 ? `<i class="hillrow">坂道：<b>上り${Math.round(d.hill.up / 10) * 10}m・下り${Math.round(d.hill.down / 10) * 10}m（電池${d.hill.pct > 0 ? '+' : '−'}${pct(Math.abs(d.hill.pct))}）</b></i>` : ''}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${battBar}</i></span></button></h3><div class="daybody">
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
       <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${n ? `<div class="shopslot" data-d="${d.index}"></div>` : ''}${spareHtml(d)}
-      <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a>${daySky(d) ? SKYBY : ''}</div>
+      <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a></div>
       ${alts.length ? `<details class="alts"><summary>宿を変える（候補${alts.length}件）</summary><ul>${alts.map(a => `<li><div>${spotBtn(a.spot)}<p class="meta">${kindDot(a.spot.kind)} ${kindText(a.spot)}・ルートから約${a.off.toFixed(0)}km${a.onsen ? '・近くに入浴施設' : ''}${seasonTag(a.spot, night)}${a.spot.nc ? '<br>連絡先は未登録' : ''}</p></div><button data-act="swap" data-night="${d.last.night}" data-id="${esc(a.spot.id)}">ここにする</button></li>`).join('')}</ul></details>` : ''}
       </div></article>`;
   }
@@ -1308,7 +1308,9 @@
   /* ---- 天気 ----
      Open-Meteo の予報（16日先まで、キーなし・非営利は無料、CC BY 4.0 で、出す所の近くにリンクが要る）。
      送るのは目的地と宿の位置だけで、約1kmに丸める。出発地（自宅や現在地）は送らない */
-  const sky = new Map(), skyKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2), SKYBY = '<a class="skyby" href="https://open-meteo.com/" target="_blank" rel="noopener">天気: Open-Meteo.com</a>'; let howOpen = false;
+  const sky = new Map(), skyKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2), SKYBY = '<a class="skyby" href="https://open-meteo.com/" target="_blank" rel="noopener" title="天気の情報の提供元">Open-Meteo</a>'; // 利用条件で「天気を出す所のすぐ隣」にリンクが要る。日の帯・宿の行・雪の注意に小さく添える
+  $('planOut').addEventListener('click', e => { if (e.target.closest('.dayhead .skyby')) e.stopImmediatePropagation(); }, true); // 帯の中のリンクでは、たたまない
+  let howOpen = false;
   // その日の天気を出す場所。いちばん長くいる目的地、なければ経由地、宿、前の晩の宿の順
   function skySpot(d, req) {
     const l = d.stops.filter(s => s.role === 'dest' && !s.bath && s.shop == null && P.km(s.lat, s.lon, req.start.lat, req.start.lon) > .5), m = l.filter(s => !s.via), last = d.stops[d.stops.length - 1];
@@ -1335,13 +1337,13 @@
   }
   function daySky(d) {
     const s = skySpot(d, plan.req), date = isoDay(plan.req.date, d.off), v = skyDay(s, date); if (!v) return ''; const t = skyText(v);
-    return `<i class="sky">${line(SKYPIC[t[1]])}<em><b>${t[0]}　${deg(v.max)} / ${deg(v.min)}</b><small>${esc(shortName(s.name))}${v.pop == null ? '' : `・降水確率${v.pop}%`}・日の入り${v.set}${date > isoDay(iso(new Date()), 7) ? '・変わることがあります' : ''}</small></em></i>`;
+    return `<i class="sky">${line(SKYPIC[t[1]])}<em><b>${t[0]}　${deg(v.max)} / ${deg(v.min)}</b><small>${esc(shortName(s.name))}${v.pop == null ? '' : `・降水確率${v.pop}%`}・日の入り${v.set}${date > isoDay(iso(new Date()), 7) ? '・変わることがあります' : ''}　${SKYBY}</small></em></i>`;
   }
   function nightSky(d, off) {
     const s = d.night.spot, a = d.air, t = s.kind === 'hotel' ? null : a ? a.t : data.skyNight(s, plan.req.date, off, 9), v = skyDay(s, isoDay(plan.req.date, off + 1));
-    return (t == null ? '' : `<br>夜の平均${deg(t)}${a ? `・${t < 18 ? '暖房' : t > 24 ? '冷房' : '送風'}で約${a.kwh.toFixed(1)}kWh` : ''}`) + (v ? `<br>翌朝 ${skyText(v)[0]}・日の出${v.rise}` : '');
+    const h = (t == null ? '' : `<br>夜の平均${deg(t)}${a ? `・${t < 18 ? '暖房' : t > 24 ? '冷房' : '送風'}で約${a.kwh.toFixed(1)}kWh` : ''}`) + (v ? `<br>翌朝 ${skyText(v)[0]}・日の出${v.rise}` : ''); return h && h + '　' + SKYBY;
   }
-  const skyNote = p => { if (!skyIn(p.req)) return ''; const l = skyPts(p.days, p.req).map(s => !!(sky.get(skyKey(s)) || {}).daily), none = l.includes(false); return `<p class="skynote">${none ? `天気を取れなかった${l.includes(true) ? '所があります。その夜の' : 'ため、'}エアコンの電池は、設定の値で計算しています。` : ''}${l.includes(true) ? SKYBY : ''}</p>`; };
+  const skyNote = p => { if (!skyIn(p.req)) return ''; const l = skyPts(p.days, p.req).map(s => !!(sky.get(skyKey(s)) || {}).daily), none = l.includes(false); return `${none ? `<p class="skynote">天気を取れなかった${l.includes(true) ? '所があります。その夜の' : 'ため、'}エアコンの電池は、設定の値で計算しています。</p>` : ''}`; };
   $('planOut').addEventListener('toggle', e => { if (e.target.matches('.how') && e.target.isConnected) howOpen = e.target.open; }, true);
   $('planOut').addEventListener('change', e => { if (e.target.id !== 'skyOn') return; store.car.wx = e.target.checked; save(); if (!retime()) stale(); });
   const ACTICON = { phone: '<path d="M7 2.5h10v19H7zM10.5 18.5h3"/>', share: '<path d="M12 15V3M8 7l4-4 4 4M6 11H4.5v10h15V11H18"/>', today: '<path d="M3 11l18-8-8 18-2-8z"/>' };
