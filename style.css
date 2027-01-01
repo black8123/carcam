@@ -148,14 +148,14 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .daybody { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 10px 12px; }
 .tl { list-style: none; margin: 0; padding: 0; }
 .tl { margin: -10px -12px 12px; }
-.tl li { display: grid; grid-template-columns: 66px 30px minmax(0, 1fr); }
+.tl li { display: grid; grid-template-columns: 70px 30px minmax(0, 1fr); }
 .tl li > div { align-self: center; min-width: 0; padding: 8px 12px 8px 8px; overflow-wrap: anywhere; } .tl li + .stop { border-top: 1px solid #fff; }
-.tl .stop { background: #eaf0ed; } .tl time { align-self: center; text-align: center; font-size: 13px; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl .stop { background: #eaf0ed; } .tl .tm { display: flex; flex-direction: column; align-items: center; font-size: 13px; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; } .tl .stop .tm { margin-top: -1px; } .tl .tm b { font-weight: 400; padding: 1px 0; } .tl .tm .v { flex: 1; width: 2px; min-height: 9px; background: #8fa39a; } .tl .tm .none { background: none; }
 .tl .ln { position: relative; display: grid; place-items: center; } .tl .ln::before { content: ""; position: absolute; left: 11px; width: 8px; top: -1px; bottom: 0; background: var(--dc); }
 .tl li:first-child .ln::before { top: 50%; } .tl li:last-child .ln::before { bottom: 50%; }
 .tl .ln i { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; background: var(--dc); color: #fff; font-style: normal; font-weight: 700; font-size: 14px; }
 .tl .ln .o { width: 24px; height: 24px; box-sizing: border-box; border: 5px solid var(--dc); border-radius: 50%; background: #fff; } .tl .ln .eat { background: var(--auto); } .tl .ln .plug { background: var(--ev); } .tl .ln .rest { background: var(--sapa); } .tl .ln .ship { background: var(--fest); } .tl .ln .soakm { background: var(--bath); }
-.tl .circ { align-self: center; justify-self: center; display: grid; place-items: center; box-sizing: border-box; width: 54px; height: 54px; margin: 8px 0; border: 3px solid #b9c7c0; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 1.25; text-align: center; white-space: nowrap; } .tl time .circ { margin: 3px auto; background: #fff; } .tl time:has(.circ) { padding: 8px 0; }
+.tl .circ { align-self: center; justify-self: center; display: grid; place-items: center; box-sizing: border-box; flex: none; width: 54px; height: 54px; background: #fff; border: 2.5px solid #8fa39a; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 1.25; text-align: center; white-space: nowrap; }
 .tl .leg { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--dc); color: #fff; font-size: 12px; font-weight: 700; } .tl .way { display: inline-block; padding: 0 6px; border-radius: 4px; background: #dcefe5; color: var(--sign-deep); font-size: 12px; font-weight: 700; } .tl small { font-size: 12px; font-weight: 400; color: var(--sub); }
 .tl .big { font-weight: 700; } .tl .dotname { display: flex; align-items: center; gap: 7px; } .tl .dotname > span:last-child { min-width: 0; } .tl .dotname .lead { flex: none; display: grid; color: var(--c); } .tl .dotname svg { width: 21px; height: 21px; } .tl button.link { text-align: left; font-weight: inherit; } .tl p { margin: 0; }
 .dayhead .batt { grid-column: 1 / -1; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
