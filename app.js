@@ -955,6 +955,37 @@
   $('planOut').addEventListener('toggle', e => { const x = e.target, how = x.open ? 'delete' : 'add'; if (!x.isConnected) return; if (x.matches('.baths')) bathShut[how](+x.dataset.d); if (x.matches('.spare')) spareShut[how](+x.dataset.d); if (x.matches('.nearby')) nearShut[how](x.dataset.k); }, true);
   const folded = new Set(); // 折りたたんだ日。宿を変えても保ち、新しい旅程では全部開く
   // 日帰りの復路の始まり。最後の目的地（途中の経由地と入浴は除く）を出てからを復路とみる。leg: 何番目の区間からか、t: そこまでの運転時間
+  // 旅程の目的地・経由地・宿の名前の前に付ける絵。宿は KINDPIC、名所は種類ごと（世界遺産は名前から城・神社・寺を見分ける）
+  const PLACEPIC = {
+    城: '<path d="M2.5 21L5 16h14l2.5 5zM7 16v-3.5h10V16M4 12.5l3.5-2.5h9l3.5 2.5zM9 10V7.5h6V10M6.5 7.5L12 3l5.5 4.5z"/>',
+    神社: FOLDPIC.gsee,
+    寺: '<path d="M12 2.5V5M3.5 11C7.5 10 10 8 12 5c2 3 4.5 5 8.5 6zM6.5 11v9.5M17.5 11v9.5M3.5 20.5h17M10 20.5V15h4v5.5"/>',
+    山: '<path d="M2.5 19.5L9 7l4 7 2.5-4 6 9.5z"/>',
+    水: '<path d="M3 7.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 12.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 17.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+    湯: '<path d="M5.5 12.5C2 17.5 7 20.5 12 20.5s10-3 6.5-8M8 5c-2 2.5 2 4.5 0 7.5M12 3.5c-2 3 2 5.5 0 9M16 5c-2 2.5 2 4.5 0 7.5"/>',
+    橋: '<path d="M2 16.5h20M6.5 5v15M17.5 5v15M2 12c2.5-1 3.5-3 4.5-6 2 7 9 7 11 0 1 3 2 5 4.5 6"/>',
+    塔: '<path d="M12 2v4.5M9.5 6.5h5M10.3 6.5L6 21M13.7 6.5L18 21M8.7 12h6.6M7.3 17h9.4"/>',
+    公園: '<path d="M12 21.5V12M9 21.5h6M12 3a5 5 0 0 1 4.8 6.4A3.8 3.8 0 0 1 15.5 16.5h-7A3.8 3.8 0 0 1 7.2 9.4 5 5 0 0 1 12 3z"/>',
+    魚: '<path d="M2.5 12c4-6.5 10-6.5 14 0-4 6.5-10 6.5-14 0zM16.5 12l5-4.5v9zM7 11h.01"/>',
+    動物: '<circle cx="5.5" cy="11" r="1.9"/><circle cx="9.5" cy="6" r="1.9"/><circle cx="14.5" cy="6" r="1.9"/><circle cx="18.5" cy="11" r="1.9"/><path d="M12 11.5c-3 0-5 3-5 5.5 0 2 2 3 5 3s5-1 5-3c0-2.5-2-5.5-5-5.5z"/>',
+    遊園地: '<circle cx="12" cy="10" r="7.5"/><path d="M12 2.5v15M4.5 10h15M6.7 4.7l10.6 10.6M17.3 4.7L6.7 15.3M9 17l-2 4.5M15 17l2 4.5"/>',
+    館: '<path d="M3 9.5L12 4l9 5.5zM5.5 9.5V17M10 9.5V17M14 9.5V17M18.5 9.5V17M3 20h18"/>',
+    町: '<path d="M3 11.5L12 4l9 7.5M5.5 9.5v11h13v-11M10 20.5V15h4v5.5"/>',
+    星: FOLDPIC.gfav, 催し: FOLDPIC.gfest, 電: FOLDPIC.gev,
+    場所: '<path d="M12 21.5c5-6 7-9 7-12a7 7 0 0 0-14 0c0 3 2 6 7 12z"/><circle cx="12" cy="9.5" r="2.5"/>'
+  };
+  const SEEPIC = { 城: '城', 神社: '神社', 寺: '寺', 温泉: '湯', 橋: '橋', 展望塔: '塔', 公園: '公園', 水族館: '魚', 動物園: '動物', 遊園地: '遊園地', 美術館: '館', 博物館: '館', 史跡: '館', 世界遺産: '館', 古い町並み: '町', 名所: '星' }; '滝 岬 湖 海岸 湿原'.split(' ').forEach(k => { SEEPIC[k] = '水'; }); '峡谷 砂丘 洞窟 高原 景勝地'.split(' ').forEach(k => { SEEPIC[k] = '山'; });
+  const seePic = s => s.sub !== '世界遺産' ? SEEPIC[s.sub] : /城跡?$/.test(s.name) ? '城' : /神社|神宮|大社|天満宮|東照宮/.test(s.name) ? '神社' : /[寺院堂]$/.test(s.name) ? '寺' : /[山島地岳]$/.test(s.name) ? '山' : '館';
+  function placePic(p) {
+    const out = (d, c, t) => `<span class="lead" title="${esc(t)}" style="--c:${c}">${line(d)}</span>`;
+    if (p.fest) return out(PLACEPIC.催し, 'var(--fest)', '週末イベント');
+    const near = p.id && byId.get(p.id) ? [byId.get(p.id)] : data.spots.concat(places).filter(s => samePt(s, p)), s = near.find(x => x.name === p.name) || near[0];
+    if (s) return out((isRv(s.kind) ? KINDPIC.rv : KINDPIC[s.kind]) || PLACEPIC[s.sub && seePic(s)] || PLACEPIC.場所, KINDS[s.kind].c, kindText(s));
+    if (data.onsen.some(o => samePt(o, p))) return out(PLACEPIC.湯, 'var(--bath)', '入浴施設');
+    if (data.ev.some(o => samePt(o, p))) return out(PLACEPIC.電, 'var(--ev)', '充電器');
+    return out(PLACEPIC.場所, 'var(--sub)', '場所');
+  }
+  const named = (p, html) => `<span class="dotname">${placePic(p)}<span>${html}</span></span>`;
   const BACKC = DAYC[1], BATHC = '#0a8fe0';
   function turnOf(d) {
     if (plan.days.length > 1 || d.last.role !== 'goal') return null;
@@ -976,7 +1007,7 @@
     row = { from: plan.req.departMin, plain: clock(plan.req.departMin), cls: '', mark: '発', html: goBtn(d, 'from', esc(d.from.name)), sub: '' };
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { plain: `${clock(e.clock)}<br>〜${clock(e.clock + e.stay)}` };
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: (e.stop.bath ? '入浴: ' : e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
       if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${dur(gap(span.from, span.to))}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
       if (e.type === 'lunch') stop(e.t, e.clock, { ...range, cls: 'eat', mark: '食', html: '昼食', sub: dur(e.stay) + (e.place ? `（${esc(e.place)}の周辺で）` : '') });
@@ -985,7 +1016,7 @@
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : `<span class="dotname" title="${kindText(s)}">${kindDot(s.kind)}${spotBtn(s)}</span>`, sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は●だけで示す（本人の希望。県や設備は吹き出しにある）
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: named(s, s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
     } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(false);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
