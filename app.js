@@ -450,13 +450,16 @@
   const home = window.HOME || null, samePt = (a, b) => !!a && !!b && a.lat === b.lat && a.lon === b.lon;
   let start = home, dests = [], plan = null, busy = 0;
   const pickLayer = L.layerGroup().addTo(map), startLayer = L.layerGroup().addTo(map);
-  // 出発地はどの画面でも出す。目的地は、旅程にまだ入っていないものだけ出す
+  // 出発地と目的地は、どの画面でも出す
   function drawPicks() {
     pickLayer.clearLayers(); startLayer.clearLayers();
-    const mark = (p, txt, label) => L.marker([p.lat, p.lon], { title: label + ': ' + p.name, zIndexOffset: 900, icon: L.divIcon({ className: '', html: `<div class="daylabel flag" style="--dc:#1c2622;width:28px;height:28px">${txt}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) }).on('click', () => { if (!fillArmed(p)) openPlace(p); }).addTo(pickLayer);
+    // 目的地は、左の一覧と同じ番号の札で出す。同じ場所を2度訪ねるときは1つの札にまとめ、泊まる所では「泊」の丸の上に立てる
+    const mark = (p, txt, label) => { const w = Math.max(34, 16 + txt.length * 11), up = plan && plan.days.some(d => d.night && P.km(d.night.spot.lat, d.night.spot.lon, p.lat, p.lon) < .05) ? 12 : 0;
+      L.marker([p.lat, p.lon], { title: label + ': ' + p.name, zIndexOffset: 6000 - parseInt(txt, 10) * 10 || 4000, icon: L.divIcon({ className: '', html: `<div class="numpin" style="--dc:${p.via ? color('sight') : '#1c2622'}">${txt}</div>`, iconSize: [w, 42], iconAnchor: [w / 2, 42 + up] }) }).on('click', () => { if (!fillArmed(p)) openPlace(p); }).addTo(pickLayer); };
     const s = start;
     if (s) L.marker([s.lat, s.lon], { title: '出発地: ' + s.name, zIndexOffset: 5000, icon: L.divIcon({ className: '', html: '<div class="startpin">出発地</div>', iconSize: [76, 42], iconAnchor: [38, 42] }) }).on('click', () => { if (!fillArmed(s)) openPlace(s); }).addTo(startLayer);
-    dests.filter(d => !d.bath).forEach((d, i) => { if (!(plan && plan.req.dests.some(x => samePt(x, d)))) mark(d, i + 1, '目的地'); });
+    const l = dests.filter(d => !d.bath), nums = d => l.flatMap((x, i) => samePt(x, d) ? [i + 1] : []);
+    l.forEach((d, i) => { const n = nums(d); if (n[0] === i + 1) mark(d, l.length > 1 ? n.join('・') : '目', l.length > 1 ? (d.via ? '経由地' : '目的地') + n.join('・') : '目的地'); });
   }
   function openPlace(p) {
     const f = p.fest && festById.get(p.fest.id); if (f) return openFest(f);
@@ -984,7 +987,7 @@
     });
     plan.days.forEach(d => {
       const c = DAYC[d.index % DAYC.length];
-      d.stops.forEach(s => { if (s.role === 'dest' && !s.slept) place(pin(s, s.bath ? '湯' : s.via ? '経' : '目', s.bath ? color('bath') : s.via ? color('sight') : '#1c2622', true, s.name), s); });
+      d.stops.forEach(s => { if (s.role === 'dest' && s.bath) place(pin(s, '湯', color('bath'), true, s.name), s); }); // 目的地と経由地は drawPicks が番号で出す
       d.charges.forEach(x => pin(x.station || x.pos, '電', color('ev'), true, x.station ? x.station.name : '充電が必要な付近').on('click', () => { if (!fillArmed(x.station || x.pos)) openCharge(x); }));
       if (d.night) pin(d.night.spot, '泊' + (d.index + 1), c, false, d.night.spot.name).on('click', () => { if (!fillArmed(d.night.spot)) openSpot(d.night.spot); });
     });
