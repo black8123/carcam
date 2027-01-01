@@ -279,3 +279,6 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 .daylabel.mealpin { --dc: var(--auto); width: 30px; height: 30px; box-sizing: border-box; font-size: 15px; } .leaflet-tooltip.peek.meal { max-width: none; }
 /* 目的地の番号と重ならないよう、場所の真下に付ける */
 .mealpin { position: relative; } .mealpin::before { content: ''; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 9px solid var(--auto); border-top: 0; filter: drop-shadow(0 -1px 0 #fff); }
+.warn.rule { font-size: 13px; padding: 6px 10px; }
+.warn.over button { margin-left: 6px; }
+.sub2 { color: var(--sub); }
