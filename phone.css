@@ -30,9 +30,13 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 .row { flex-wrap: wrap; } .row .field { flex: 1 1 120px; } .when { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 8px; } .when .goback { height: 44px; margin-bottom: 8px; }
 .suggest { max-height: 40vh; } .suggest li { padding: 11px 10px; }
 #here { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; font-size: 14px; color: var(--sign); margin-bottom: 4px; } #here svg { width: 17px; height: 17px; } #hereNote { margin: 0; }
-.leaflet-top { top: 0; } .leaflet-bottom { bottom: 12px; } .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 40px; height: 40px; line-height: 40px; font-size: 22px; }
+.leaflet-top { top: 0; } .leaflet-bottom { bottom: 12px; }
+/* ＋−ボタンは、虫めがねのボタン（#findBtn）と同じ大きさ・角・影・色の線にそろえる（本人の希望） */
+.leaflet-touch .leaflet-control-zoom.leaflet-bar { border: 0; border-radius: 0; box-shadow: none; display: grid; gap: 8px; }
+.leaflet-touch .leaflet-control-zoom.leaflet-bar a { width: 42px; height: 42px; display: grid; place-items: center; font-size: 0; text-indent: 0; border: 0; border-radius: 6px; background: #fff; color: var(--sign); box-shadow: 0 1px 5px #0006; }
+.leaflet-control-zoom a span { display: none; } .leaflet-control-zoom a::before { content: ''; width: 16px; height: 16px; background: linear-gradient(currentColor 0 0) center / 16px 2px no-repeat; } .leaflet-control-zoom-in::before { background: linear-gradient(currentColor 0 0) center / 16px 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 16px no-repeat !important; } .leaflet-control-zoom a.leaflet-disabled::before { opacity: .35; }
 .mebtn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; color: var(--sign); box-shadow: 0 1px 5px #0006; border-color: transparent; }
-#find { left: 10px; right: 10px; bottom: 56px; width: auto; max-width: none; } #findBtn { width: 42px; height: 42px; } main:has(#sheet.high) #find { display: none; } .leaflet-top.leaflet-right { top: 50px; }
+#find { left: 10px; right: 10px; bottom: 56px; width: auto; max-width: none; } #findBtn { width: 42px; height: 42px; } main:has(#sheet.high) #find { display: none; } .leaflet-top.leaflet-right { top: 50px; } main:has(#findPane:not([hidden])) .leaflet-top.leaflet-right { top: 64px; }
 .fbar { flex-wrap: nowrap; } .fpref { order: 0; flex: 0 0 92px; } .fpref span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .fpref select { padding-inline: 6px 2px; } #findClose { width: 44px; } #hits li { padding: 9px 12px; }
 .mapswitch button { padding: 8px 11px; min-height: 40px; }
 .leaflet-container a.leaflet-popup-close-button { width: 40px; height: 40px; line-height: 40px; font-size: 22px; } .leaflet-popup-content h3 { padding-right: 22px; }
