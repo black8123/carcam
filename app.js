@@ -1505,11 +1505,11 @@
     if (plan && !o) { n.insertAdjacentHTML('afterbegin', '<option value="route">旅程のルート沿い</option>'); n.value = 'route'; $('pref').value = ''; drawBorder(); }
     if (!plan && o) { const was = n.value === 'route'; o.remove(); if (was) n.value = 'start'; }
   }
-  // ルートの近くの場所と、ルートまでの距離。宿は旅程で選べる範囲と同じにする。県のタブで選んだイベントは、遠くても残す
+  // ルートの近くの場所と、ルートまでの距離。宿は旅程で選べる範囲と同じにする。観光名所と、県のタブで選んだイベントは、遠くても残す
   function onRoute(l) {
     const m = new Map(), put = (x, legs, km) => P.along(legs, x, km).forEach(c => { if (!m.has(c.spot) || c.off < m.get(c.spot)) m.set(c.spot, c.off); }), legs = plan.days.flatMap(d => d.legs), stay = s => !s.ev && s.kind !== 'sapa' && s.kind !== 'subaru' && !isSee(s.kind);
     put(l.filter(stay), plan.baseLegs, plan.widened || plan.req.detourKm); put(l.filter(s => s.kind === 'sapa'), legs, 1); put(l.filter(s => !stay(s) && s.kind !== 'sapa'), legs, plan.req.detourKm);
-    if (festPref) l.forEach(s => { if (s.ev && !m.has(s)) m.set(s, Infinity); }); return m;
+    l.forEach(s => { if ((s.ev ? festPref : isSee(s.kind)) && !m.has(s)) m.set(s, Infinity); }); return m;
   }
   // 欄が上に隠れているときは、見える所まで戻す。low なら、下の方にあるときも引き上げる
   const seeBox = (fs, low) => { const p = $('panel'), d = fs.getBoundingClientRect().top - p.getBoundingClientRect().top - (getComputedStyle($('route')).position === 'sticky' ? $('route').offsetHeight : 0) - 8; if (d < 0 || (low && d > p.clientHeight * .4)) p.scrollTop += d; };
