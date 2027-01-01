@@ -272,10 +272,16 @@
   const away = s => { const o = origin(); if (!o) return ''; const d = P.km(o.lat, o.lon, s.lat, s.lon); return '出発地から約' + (d < 10 ? d.toFixed(1) : Math.round(d)) + 'km（直線）'; };
   // 入浴施設の名前。押すと地図をその場所へ動かす。元の場所に戻れるよう、どこから来たかも渡す
   const bathBtn = (o, s) => `<button type="button" class="link" data-act="bath" data-n="${esc(o.name)}" data-la="${o.lat}" data-lo="${o.lon}" data-id="${esc(s.id)}">${esc(o.name)}</button>`;
+  // どの吹き出しにも出す、近くの入浴施設の行（12kmまで、近い順に3か所）。その場所自身は除く
+  const bathLine = s => { const on = P.nearest(data.onsen, s, 12, 4).filter(o => o.d > .05).slice(0, 3); return on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''; };
+  // 元の吹き出しに戻るための覚え書き。again は元の吹き出しを開き直す関数
+  const backTo = (at, again) => { openPop.back = { name: at.name, pref: at.pref || at.area || '', lat: at.lat, lon: at.lon, again }; };
+  let bathFrom = null;
   function openBath(o, from) {
+    bathFrom = from && from.again ? from : null;
     map.setView([o.lat, o.lon], Math.max(map.getZoom(), 15), { animate: false });
     const g = { name: o.name, lat: o.lat, lon: o.lon, pref: from ? from.pref : '' };
-    popup([o.lat, o.lon], `<h3>${esc(o.name)}</h3><p>入浴施設${from ? '・' + esc(from.name) + 'から約' + P.km(from.lat, from.lon, o.lat, o.lon).toFixed(1) + 'km（直線）' : ''}</p>${siteHtml(g, true)}${gLink(g)}${gbox(g, g.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${from && from.id ? `<button data-act="open" data-id="${esc(from.id)}">${esc(from.name)}に戻る</button>` : ''}</div>`, g);
+    popup([o.lat, o.lon], `<h3>${esc(o.name)}</h3><p>入浴施設${from ? '・' + esc(from.name) + 'から約' + P.km(from.lat, from.lon, o.lat, o.lon).toFixed(1) + 'km（直線）' : ''}</p>${siteHtml(g, true)}${gLink(g)}${gbox(g, g.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${from && from.id ? `<button data-act="open" data-id="${esc(from.id)}">${esc(from.name)}に戻る</button>` : bathFrom ? `<button data-act="bathBack">${esc(from.name)}に戻る</button>` : ''}</div>`, g);
     openPop.geo = g; const m = L.circleMarker([o.lat, o.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#d6281f', fillOpacity: 1, interactive: false }).addTo(map); openPop.on('remove', () => m.remove());
   }
   // スバルのお店の充電器。分かっている店は内容と出どころ、分からない店は公式の一覧と近くの急速を出す
@@ -286,10 +292,10 @@
       + (s.rough ? '<p class="meta">位置はおおよそです。ナビでは店名で探してください。</p>' : s.osm ? '<p class="meta">地図の登録をもとにした店です。営業しているかは、行く前に確かめてください。</p>' : '');
   }
   function popupHtml(s) {
-    const on = P.nearest(data.onsen, s, 12, 3), fav = store.favs.includes(s.id);
+    const fav = store.favs.includes(s.id);
     return `<h3>${esc(s.name)}</h3><p>${kindDot(s.kind)} ${[s.kind === 'other' ? listText(s) : kindText(s), esc(s.pref || ''), start && away(s)].filter(Boolean).join('・')}</p>
       ${KINDS[s.kind].rule ? `<p>${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${feats(s) ? `<p>設備: ${feats(s)}</p>` : ''}${s.chg ? `<p>充電器: ${esc(s.chg)}</p>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${s.memo ? `<p>メモ: ${esc(s.memo)}</p>` : ''}${s.tel ? `<p>電話: ${esc(s.tel)}</p>` : ''}
-      ${on.length ? `<p>近くの入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''}
+      ${bathLine(s)}
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
       ${gbox(s, s.name)}
@@ -344,7 +350,7 @@
   }
   map.on('moveend', () => { if (map.hasLayer(evLayer)) drawEvMarks(); });
   const GEOACTS = '<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button></div>';
-  function openEv(e) { popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3>${e.src === 'p' ? `<p>${[e.quick && `急速（CHAdeMO） ${mix(e.quick)}`, e.slow && `普通 ${mix(e.slow)}`, e.hours && !e.info && `利用時間 ${esc(e.hours)}`, e.hw && '高速道路の中の充電器'].filter(Boolean).join('<br>')}</p>${e.rough ? '<p class="meta">位置はおおよそです。地図やナビで店名を確かめてください。</p>' : ''}` : `<p>${evLabel(e)}</p>`}${e.info ? `<p>${esc(e.info)}</p>` : ''}${e.src === 'o' && +e.year < 2024 ? `<p class="meta">${esc(e.year)}年の登録です。いまも使えるかは確認してください。</p>` : ''}${siteHtml(e)}${gLink(e, true)}${GEOACTS}`); openPop.geo = e; }
+  function openEv(e) { popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3>${e.src === 'p' ? `<p>${[e.quick && `急速（CHAdeMO） ${mix(e.quick)}`, e.slow && `普通 ${mix(e.slow)}`, e.hours && !e.info && `利用時間 ${esc(e.hours)}`, e.hw && '高速道路の中の充電器'].filter(Boolean).join('<br>')}</p>${e.rough ? '<p class="meta">位置はおおよそです。地図やナビで店名を確かめてください。</p>' : ''}` : `<p>${evLabel(e)}</p>`}${e.info ? `<p>${esc(e.info)}</p>` : ''}${e.src === 'o' && +e.year < 2024 ? `<p class="meta">${esc(e.year)}年の登録です。いまも使えるかは確認してください。</p>` : ''}${bathLine(e)}${siteHtml(e)}${gLink(e, true)}${GEOACTS}`); openPop.geo = e; backTo(e, () => openEv(e)); }
   // 旅程の充電。候補がないときは、充電が必要になる付近を示す
   function openCharge(x) { x.station ? openEv(x.station) : popup([x.pos.lat, x.pos.lon], `<h3>この付近で充電が必要</h3><p>残量 ${pct(x.from)}</p>${gLink(x.pos, true)}<div class="actions"><button data-act="ptDest" data-lat="${x.pos.lat}" data-lon="${x.pos.lon}">目的地に追加</button></div>`); }
   function evLabel(e) { return e.type === 'chademo' ? '急速充電（CHAdeMO）' + (e.kw ? ' ' + e.kw + 'kW' : '') : e.type === 'ac' ? '普通充電' + (e.kw ? ' ' + e.kw + 'kW' : '') : e.src === 'm' ? '道の駅の充電設備（2018年の国の資料）。急速・普通の種類は未登録。' : '急速・普通の種類が未登録。事前に確認。'; }
@@ -464,7 +470,7 @@
   function openPlace(p) {
     const f = p.fest && festById.get(p.fest.id); if (f) return openFest(f);
     const x = p.point ? null : data.spots.concat(places).find(s => samePt(s, p) && s.name === p.name), id = x ? x.id : '', fav = store.favs.includes(id);
-    popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${samePt(p, start) ? '' : '<button data-act="geoStart">出発地にする</button>'}${id ? `<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>` : ''}</div>`, p.point ? null : { ...p, famous: true }); openPop.geo = p;
+    popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${p.bath ? '' : bathLine(p)}${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${samePt(p, start) ? '' : '<button data-act="geoStart">出発地にする</button>'}${id ? `<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>` : ''}</div>`, p.point ? null : { ...p, famous: true }); openPop.geo = p; backTo(p, () => openPlace(p));
   }
   $('nights').innerHTML = '<option value="0">おまかせ</option><option value="-1">日帰り</option>' + Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}泊${i + 2}日</option>`).join('');
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -493,7 +499,7 @@
   $('kindChecks').onchange = () => refind();
   const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
   const drawStart = () => { $('startInput').value = start ? start.name : ''; $('startReset').hidden = !home || samePt(start, home); drawPicks(); };
-  const stale = () => { if (plan) say('旅程を作り直すには「旅程を作成」を押してください。'); };
+  const stale = () => { if (plan) say(''); }; // 条件を変えたら、前の知らせを消す。作り直しの案内文は出さない（本人の希望）
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
   const dropDest = i => { dests.splice(i, 1); if (!shownDests().length) dests = []; drawDests(); stale(); };
@@ -689,7 +695,7 @@
   }
   function openSight(s) {
     const id = places[s.i].id, fav = store.favs.includes(id), act = (a, t) => `<button data-act="${a}" data-id="${esc(id)}">${t}</button>`;
-    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p>${kindDot(places[s.i].kind)} ${kindText(places[s.i])}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true });
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p>${kindDot(places[s.i].kind)} ${kindText(places[s.i])}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>${bathLine(s)}${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true }); backTo(s, () => openSight(s));
   }
   // 経由地を足す・外す。足すときは、いちばん遠回りにならない順番に入れる
   // day を渡すと、その日のうちに寄る順番で入れる（at は目的地の並びの位置）
@@ -818,9 +824,9 @@
   function openFest(e, zoom) {
     if (zoom) map.setView([e.lat, e.lon], Math.max(map.getZoom(), 12), { animate: false });
     const fav = store.favs.includes('e:' + e.id), on = plan && dests.some(d => d.via && d.fest && d.fest.id === e.id), days = plan && !on ? plan.days.filter(d => e.dates.includes(isoDay(plan.req.date, d.off))) : [], host = (() => { try { return new URL(e.url).hostname; } catch (x) { return ''; } })(), inside = VENUES.frame.includes(host) && !mixed(e.url), at = { name: e.place || e.name, pref: e.area, lat: e.lat, lon: e.lon };
-    popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3><p><i class="dot festdot"></i> 週末のイベント・${esc(e.tag)}</p><p><b>${festDates(e)}</b>${e.time ? '　' + esc(e.time) : ''}</p><p>${esc(e.place)}${e.area ? `（${esc(e.area)}）` : ''}${start ? '・' + away(e) : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.rough ? '<p class="ask">地図の場所はおおよそです。会場は紹介ページで確認してください。</p>' : ''}
+    popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3><p><i class="dot festdot"></i> 週末のイベント・${esc(e.tag)}</p><p><b>${festDates(e)}</b>${e.time ? '　' + esc(e.time) : ''}</p><p>${esc(e.place)}${e.area ? `（${esc(e.area)}）` : ''}${start ? '・' + away(e) : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.rough ? '<p class="ask">地図の場所はおおよそです。会場は紹介ページで確認してください。</p>' : ''}${bathLine(e)}
       ${e.url ? `<p><a href="${esc(e.url)}" ${inside ? `data-web="${esc(e.name)}" ` : ''}target="_blank" rel="noopener">イベントの紹介ページ</a></p>` : ''}${gLink(at)}<p class="meta">日時は変わることがあります。行く前に紹介ページで確認してください。</p>
-      ${plan && !on && !days.length ? '<p class="meta">いまの旅程の日には開かれません。</p>' : ''}<div class="actions"><button data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button><button data-act="fav" data-id="${esc('e:' + e.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${on ? `<button class="primary" data-act="via" data-f="${esc(e.id)}">経由地から外す</button>` : days.map(d => `<button class="primary" data-act="festAdd" data-f="${esc(e.id)}" data-d="${d.index}">${plan.days.length > 1 ? d.off + 1 + '日目の' : ''}経由地に追加</button>`).join('')}</div>`, e.rough ? null : { ...at, famous: true });
+      ${plan && !on && !days.length ? '<p class="meta">いまの旅程の日には開かれません。</p>' : ''}<div class="actions"><button data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button><button data-act="fav" data-id="${esc('e:' + e.id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${on ? `<button class="primary" data-act="via" data-f="${esc(e.id)}">経由地から外す</button>` : days.map(d => `<button class="primary" data-act="festAdd" data-f="${esc(e.id)}" data-d="${d.index}">${plan.days.length > 1 ? d.off + 1 + '日目の' : ''}経由地に追加</button>`).join('')}</div>`, e.rough ? null : { ...at, famous: true }); backTo(e, () => openFest(e));
   }
   // 旅程の行に出す、開催日と時間の注意
   function festNote(e, d) {
@@ -1114,7 +1120,7 @@
   function showHits() { if (!words().length) return; const l = filtered().concat(geo), b = map.getBounds(); if (l.length && !l.some(s => b.contains([s.lat, s.lon]))) map.fitBounds(l.slice(0, 200).map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); }
   function openGeo(g) {
     map.setView([g.lat, g.lon], Math.max(map.getZoom(), 12), { animate: false });
-    popup([g.lat, g.lon], `<h3>${esc(g.name)}</h3><p>${esc(g.sub)}</p>${gLink(g)}<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button></div>`); openPop.geo = g;
+    popup([g.lat, g.lon], `<h3>${esc(g.name)}</h3><p>${esc(g.sub)}</p>${bathLine(g)}${gLink(g)}<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button></div>`); openPop.geo = g; backTo(g, () => openGeo(g));
   }
   function filtered() {
     const ws = words(), pf = $('pref').value, ks = new Set(['kindChecks', 'findKinds'].flatMap(i => [...$(i).querySelectorAll(ws.length ? 'input' : ':checked')]).map(x => x.value)); if ($('favOnly').checked) return favSpots();
@@ -1351,7 +1357,8 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const a = b.dataset.act, s = byId.get(b.dataset.id), pt = b.dataset.lat ? point(+b.dataset.lat, +b.dataset.lon) : null;
     if (a === 'open' && s) openSpot(s, true);
-    if (a === 'bath') openBath({ name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo }, s);
+    if (a === 'bath') openBath({ name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo }, s || (b.closest('.leaflet-popup') && openPop ? openPop.back : null));
+    if (a === 'bathBack' && bathFrom) { const f = bathFrom; map.setView([f.lat, f.lon], map.getZoom(), { animate: false }); f.again(); }
     if (a === 'gsite') { const l = b.closest('.leaflet-popup').querySelector('a[data-embed]'); if (l) l.click(); }
     if (a === 'bathPick') pickBath(+b.dataset.d, b.dataset.la ? { name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo } : null);
     if (a === 'geo' && geo[+b.dataset.g]) openGeo(geo[+b.dataset.g]);
