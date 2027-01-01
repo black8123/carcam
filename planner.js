@@ -84,26 +84,32 @@
     return { km: d * 1.3, min: d * 1.3 / 45 * 60, pts: legPoints(c, d * 1.3, d * 1.3 / 45 * 60), sea: [], toll: [] };
   }
 
-  /* 有料道路を使わない道のり（Valhalla。FOSSGISの公開サーバー）。一度に10地点・直線の合計1,500kmまでなので、分けて問い合わせる */
-  // strict を外すと、有料の船など、有料の所を通るしかない場合の道を返す
-  async function freeRoute(stops, strict = true) {
+  /* 道のり（Valhalla。信号や曲がり角の遅れを見込むので、時間が実際に近い。FOSSGISの公開サーバー）。一度に10地点・直線の合計1,500kmまでなので、分けて問い合わせる */
+  // mode: 'free' は有料道路を使わない道、'soft' は有料の船など有料の所を通るしかない場合の道、'any' はふだんの道
+  const COST = { free: { exclude_tolls: true, use_ferry: 0, ferry_cost: 14400 }, soft: { use_tolls: 0, toll_booth_cost: 3600, toll_booth_penalty: 3600, use_ferry: 0 }, any: {} };
+  const BUSY = 1.25; // 一般道の混みぐあい。本人の実感（大和郡山〜橿原の約18kmで30〜40分）に合わせた
+  async function freeRoute(stops, mode = 'free') {
     const legs = [], ends = [];
     for (let i = 0, e; i < stops.length - 1; i = e) {
       let far = 0; e = i; while (e < stops.length - 1 && e - i < 9) { far += km(stops[e].lat, stops[e].lon, stops[e + 1].lat, stops[e + 1].lon); if (far > 1400 && e > i) break; e++; }
-      const q = { locations: stops.slice(i, e + 1).map(s => ({ lat: s.lat, lon: s.lon })), costing: 'auto', costing_options: { auto: strict ? { exclude_tolls: true, use_ferry: 0, ferry_cost: 14400 } : { use_tolls: 0, toll_booth_cost: 3600, toll_booth_penalty: 3600, use_ferry: 0 } }, units: 'kilometers' };
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000); let r, j;
+      const q = { locations: stops.slice(i, e + 1).map(s => ({ lat: s.lat, lon: s.lon })), costing: 'auto', costing_options: { auto: COST[mode] }, units: 'kilometers' };
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), mode === 'any' ? 12000 : 25000); let r, j;
       try { r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), { signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(timer); }
       if (j.error_code === 442 || j.error_code === 171) { const e = new Error('none'); e.none = true; throw e; }
       if (!j.trip) throw new Error(j.error || r.status);
-      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time, name: strict ? '' : (m.street_names || []).find(n => tollOf().names.has(n)) || '' })))); });
+      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); });
     }
     return { approx: false, ferry: legs.some(l => l.sea.length), snap: stops.map((s, i) => { const p = i ? ends[i - 1][1] : ends[0][0]; return km(s.lat, s.lon, p[0], p[1]); }), legs };
   }
 
-  /* stops を順に通る道のりを返す。OSRMにつながらないときは直線距離からの概算にする。 */
+  /* stops を順に通る道のりを返す。Valhalla、OSRMの順に試し、どちらもつながらないときは直線距離からの概算にする。 */
+  const roadName = (l, mode) => { const n = mode === 'free' ? '' : l.find(x => tollOf().names.has(x)) || ''; return { name: n || (mode === 'any' && l.find(x => !/^[A-Z]{0,2}\d+[A-Z]?$/.test(x))) || '', ref: mode === 'any' && !n ? l.find(x => /^(E|C)\d/.test(x)) || '' : '' }; };
+  // OSRMの時間は信号や混雑を見ないので短すぎる。Valhallaと比べて決めた割合で延ばす（自動車道は1.1倍、ほかは1.65倍）
+  const slower = s => s.mode === 'ferry' ? s : { ...s, duration: s.duration * (/自動車道|高速|有料/.test(s.name || '') || /^(E|C)\d/.test(s.ref || '') ? 1.1 : 1.65) };
   async function route(stops, noToll) {
+    if (!noToll) try { return await freeRoute(stops, 'any'); } catch (e) { console.warn('Valhallaで道のりを調べられないため、OSRMを使います', e); }
     try {
-      if (noToll) return await freeRoute(stops).catch(e => { if (e.none) return freeRoute(stops, false); throw e; });
+      if (noToll) return await freeRoute(stops).catch(e => { if (e.none) return freeRoute(stops, 'soft'); throw e; });
       const path = stops.map(s => s.lon.toFixed(5) + ',' + s.lat.toFixed(5)).join(';');
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
       let j;
@@ -116,7 +122,7 @@
         approx: false,
         ferry: j.routes[0].legs.some(l => l.steps.some(s => s.mode === 'ferry')),
         snap: j.waypoints.map(w => w.distance / 1000), // 指定した点から、いちばん近い道路までの距離
-        legs: j.routes[0].legs.map(l => makeLeg(l.steps))
+        legs: j.routes[0].legs.map(l => makeLeg(l.steps.map(slower)))
       };
     } catch (e) {
       return { none: !!e.none, approx: true, ferry: false, snap: stops.map(() => 0), legs: stops.slice(1).map((s, i) => straightLeg(stops[i], s)) };

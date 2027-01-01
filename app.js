@@ -192,10 +192,13 @@
   const ACTPIC = { 目的地に追加: line('<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>'), 出発地にする: line('<path d="M3 11l18-8-8 18-2-8z"/>') };
   const FOLDPIC = { gstay: '<path d="M10.5 3L21 20H3L13.5 3M12 12l-4.5 8M12 12l4.5 8"/>', gfest: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 11h16"/>', gsee: '<path d="M2.5 4.5c6 2 13 2 19 0M5 10.5h14M7.5 6v15M16.5 6v15M12 6v4.5"/>', gev: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>', glist: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>', gfav: '<path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/>' };
   function popup(at, html, place) {
+    // もう目的地に入っている場所では、二重に入れないよう「目的地から外す」に替える。イベントは、同じ会場でも別のものとみる
+    const p0 = L.latLng(at), fm = html.match(/data-act="festDest" data-f="([^"]*)"/), inDest = html.includes('class="festlist"') ? null : dests.find(d => !d.bath && !d.via && d.lat === p0.lat && d.lon === p0.lng && (!fm || (d.fest && esc(d.fest.id) === fm[1])));
+    if (inDest) html = html.replace(/<button data-act="(?:dest|geoDest|ptDest|festDest)"[^>]*>目的地に追加</, '<button data-act="unDest">目的地から外す<');
     html = html.replace(/>(目的地に追加|出発地にする)</g, (m, t) => `>${ACTPIC[t]}${t}<`);
     showPhotos(place); // 地図の高さが変わるので、吹き出しより先に出す
     const z = map.getSize(), o = popW(), w = o.maxWidth;
-    const pop = L.popup({ ...o, maxHeight: popMax(), autoPanPaddingTopLeft: [10, $('findPane').hidden ? 56 : $('findPane').offsetHeight + 20], autoPanPaddingBottomRight: [z.x > w + 150 ? 100 : 10, 24] }).setLatLng(at).setContent(html).openOn(map);
+    const pop = L.popup({ ...o, maxHeight: popMax(), autoPanPaddingTopLeft: [10, $('findPane').hidden ? 56 : $('findPane').offsetHeight + 20], autoPanPaddingBottomRight: [z.x > w + 150 ? 100 : 10, 24] }).setLatLng(at).setContent(html).openOn(map); pop.inDest = inDest;
     pop.on('remove', () => { if (pop === openPop) { openPop = null; setTimeout(() => { if (!openPop) showPhotos(null); }, 60); } }); openPop = pop;
     const el = pop.getElement().querySelector('.grate'); if (el) rate(el, pop);
   }
@@ -339,9 +342,10 @@
     });
   }
   map.on('moveend', () => { if (map.hasLayer(evLayer)) drawEvMarks(); });
-  function openEv(e) { popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3>${e.src === 'p' ? `<p>${[e.quick && `急速（CHAdeMO） ${mix(e.quick)}`, e.slow && `普通 ${mix(e.slow)}`, e.hours && !e.info && `利用時間 ${esc(e.hours)}`, e.hw && '高速道路の中の充電器'].filter(Boolean).join('<br>')}</p>${e.rough ? '<p class="meta">位置はおおよそです。地図やナビで店名を確かめてください。</p>' : ''}` : `<p>${evLabel(e)}</p>`}${e.info ? `<p>${esc(e.info)}</p>` : ''}${e.src === 'o' && +e.year < 2024 ? `<p class="meta">${esc(e.year)}年の登録です。いまも使えるかは確認してください。</p>` : ''}${siteHtml(e)}${gLink(e, true)}`); }
+  const GEOACTS = '<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button></div>';
+  function openEv(e) { popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3>${e.src === 'p' ? `<p>${[e.quick && `急速（CHAdeMO） ${mix(e.quick)}`, e.slow && `普通 ${mix(e.slow)}`, e.hours && !e.info && `利用時間 ${esc(e.hours)}`, e.hw && '高速道路の中の充電器'].filter(Boolean).join('<br>')}</p>${e.rough ? '<p class="meta">位置はおおよそです。地図やナビで店名を確かめてください。</p>' : ''}` : `<p>${evLabel(e)}</p>`}${e.info ? `<p>${esc(e.info)}</p>` : ''}${e.src === 'o' && +e.year < 2024 ? `<p class="meta">${esc(e.year)}年の登録です。いまも使えるかは確認してください。</p>` : ''}${siteHtml(e)}${gLink(e, true)}${GEOACTS}`); openPop.geo = e; }
   // 旅程の充電。候補がないときは、充電が必要になる付近を示す
-  function openCharge(x) { x.station ? openEv(x.station) : popup([x.pos.lat, x.pos.lon], `<h3>この付近で充電が必要</h3><p>残量 ${pct(x.from)}</p>${gLink(x.pos, true)}`); }
+  function openCharge(x) { x.station ? openEv(x.station) : popup([x.pos.lat, x.pos.lon], `<h3>この付近で充電が必要</h3><p>残量 ${pct(x.from)}</p>${gLink(x.pos, true)}<div class="actions"><button data-act="ptDest" data-lat="${x.pos.lat}" data-lon="${x.pos.lon}">目的地に追加</button></div>`); }
   function evLabel(e) { return e.type === 'chademo' ? '急速充電（CHAdeMO）' + (e.kw ? ' ' + e.kw + 'kW' : '') : e.type === 'ac' ? '普通充電' + (e.kw ? ' ' + e.kw + 'kW' : '') : e.src === 'm' ? '道の駅の充電設備（2018年の国の資料）。急速・普通の種類は未登録。' : '急速・普通の種類が未登録。事前に確認。'; }
   // 吹き出しが出ているときに地図の何もない所を押したら、閉じるだけにする（閉じる前に呼ばれる preclick で覚える）
   let wasOpen = false, wasAt = null; map.on('preclick', () => { wasOpen = !!openPop; wasAt = openPop && openPop.getLatLng(); });
@@ -455,7 +459,8 @@
   }
   function openPlace(p) {
     const f = p.fest && festById.get(p.fest.id); if (f) return openFest(f);
-    popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}`, p.point ? null : { ...p, famous: true });
+    const x = p.point ? null : data.spots.concat(places).find(s => samePt(s, p) && s.name === p.name), id = x ? x.id : '', fav = store.favs.includes(id);
+    popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${samePt(p, start) ? '' : '<button data-act="geoStart">出発地にする</button>'}${id ? `<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>` : ''}</div>`, p.point ? null : { ...p, famous: true }); openPop.geo = p;
   }
   $('nights').innerHTML = '<option value="0">おまかせ</option><option value="-1">日帰り</option>' + Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}泊${i + 2}日</option>`).join('');
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -479,7 +484,10 @@
   const stale = () => { if (plan) say('旅程を作り直すには「旅程を作成」を押してください。'); };
   function setStart(p) { const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
-  function addDest(p) { const d = copy(p); if (/^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
+  const dropDest = i => { dests.splice(i, 1); if (!shownDests().length) dests = []; drawDests(); stale(); };
+  function addDest(p) {
+    const vi = dests.findIndex(x => x.via && !x.bath && samePt(x, p)); if (vi >= 0) { dests[vi] = copy({ ...dests[vi], via: false }); drawDests(); stale(); return; } // 経由地を目的地に格上げする
+    const d = copy(p); if (/^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (d.point) nameIt(d, drawDests); }
   $('startReset').onclick = () => setStart(home);
   $('startInput').addEventListener('focus', () => $('startInput').select());
   $('startInput').addEventListener('blur', () => { if (!$('startInput').value.trim() && start) $('startInput').value = start.name; });
@@ -543,7 +551,7 @@
   if (!window.PHONE) $('panel').classList.add('lowbar');
   const fitRoute = () => { const r = $('route'); r.classList.toggle('tall', r.offsetHeight > $('panel').clientHeight - 140); $('panel').style.setProperty('--bar', (getComputedStyle(r).position === 'sticky' ? r.offsetHeight : 0) + 'px'); };
   { const o = new ResizeObserver(fitRoute); o.observe($('route')); o.observe($('panel')); }
-  $('destList').onclick = e => { const b = e.target.dataset; if (b.rm && dests[+b.rm].via && plan) { toggleVia(dests[+b.rm]); return; } if (b.rm) dests.splice(+b.rm, 1); else return; if (!shownDests().length) dests = []; drawDests(); stale(); };
+  $('destList').onclick = e => { const b = e.target.dataset; if (b.rm && dests[+b.rm].via && plan) { toggleVia(dests[+b.rm]); return; } if (b.rm) dropDest(+b.rm); };
   /* ---- 目的地の並べ替え ---- 順番が変わったら、旅程があれば自動で作り直す */
   function moveDest(from, to) {
     if (from === to || to < 0 || to >= dests.length) return;
@@ -791,7 +799,7 @@
   const drawFests = l => { festShown = l; festLayer.clearLayers(); festMarks(l, festLayer, map.getZoom() < 13 ? 44 : 0); };
   map.on('zoomend', () => { if (festShown.length) drawFests(festShown); });
   const festSpot = e => ({ name: e.name, lat: e.lat, lon: e.lon, fest: { id: e.id, dates: e.dates, time: e.time } });
-  function openFests(a) { popup([a[0].lat, a[0].lon], `<h3>この場所のイベント ${a.length}件</h3>${a[0].rough ? '<p>場所はおおよそです。会場は1件ずつ確認してください。</p>' : ''}<ul class="festlist">${a.map(e => `<li><button type="button" class="link" data-act="fest" data-f="${esc(e.id)}">${esc(e.name)}</button><small>${festDates(e)} ${esc(e.time)}</small></li>`).join('')}</ul>`); }
+  function openFests(a) { popup([a[0].lat, a[0].lon], `<h3>この場所のイベント ${a.length}件</h3>${a[0].rough ? '<p>場所はおおよそです。会場は1件ずつ確認してください。</p>' : ''}<ul class="festlist">${a.map(e => `<li><button type="button" class="link" data-act="fest" data-f="${esc(e.id)}">${esc(e.name)}</button><small>${festDates(e)} ${esc(e.time)}</small><button type="button" class="festadd" data-act="festDest" data-f="${esc(e.id)}">目的地に追加</button></li>`).join('')}</ul>`); }
   function openFest(e, zoom) {
     if (zoom) map.setView([e.lat, e.lon], Math.max(map.getZoom(), 12), { animate: false });
     const fav = store.favs.includes('e:' + e.id), on = plan && dests.some(d => d.via && d.fest && d.fest.id === e.id), days = plan && !on ? plan.days.filter(d => e.dates.includes(isoDay(plan.req.date, d.off))) : [], host = (() => { try { return new URL(e.url).hostname; } catch (x) { return ''; } })(), inside = VENUES.frame.includes(host) && !mixed(e.url), at = { name: e.place || e.name, pref: e.area, lat: e.lat, lon: e.lon };
@@ -941,7 +949,7 @@
   function showPlan(p, fit) {
     if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
     $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `<div class="summary"><p><strong>${esc(destNames(p.req.dests))}</strong></p>${p.req.dests.some(d => d.via && !d.bath) ? `<p class="meta">経由: ${esc(p.req.dests.filter(d => d.via && !d.bath).map(d => d.name).join('・'))}</p>` : ''}<p>${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}・${Math.round(p.km)}km・運転${dur(p.min)}${p.shipMin ? '・船' + dur(p.shipMin) : ''}</p>${p.approx ? '' : p.yen ? `<p>高速・有料道路 約${p.yen.toLocaleString()}円<small>（普通車・ETC・割引なしの目安${p.shipMin ? '。船の運賃は別' : ''}）</small></p>` : `<p>有料道路は使いません${p.shipMin ? '（船の運賃は別）' : ''}</p>`}
-      <p class="meta">電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算。時刻に渋滞は含みません。</p></div>
+      <p class="meta">電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></div>
       ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
@@ -1327,8 +1335,9 @@
     if (a === 'gsite') { const l = b.closest('.leaflet-popup').querySelector('a[data-embed]'); if (l) l.click(); }
     if (a === 'bathPick') pickBath(+b.dataset.d, b.dataset.la ? { name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo } : null);
     if (a === 'geo' && geo[+b.dataset.g]) openGeo(geo[+b.dataset.g]);
-    if ((a === 'geoDest' || a === 'geoStart') && openPop && openPop.geo) { const { name, lat, lon } = openPop.geo; (a === 'geoDest' ? addDest : setStart)({ name, lat, lon }); map.closePopup(); toPlan(); }
+    if ((a === 'geoDest' || a === 'geoStart') && openPop && openPop.geo) { const { name, lat, lon, point: pin, here } = openPop.geo; (a === 'geoDest' ? addDest : setStart)({ name, lat, lon, point: pin, here }); map.closePopup(); toPlan(); }
     if (a === 'fav') { const i = store.favs.indexOf(b.dataset.id); i < 0 ? store.favs.push(b.dataset.id) : store.favs.splice(i, 1); save(); drawSpots(shownSpots); if (festShown.length) drawFests(festShown); if (plan) drawSights(); if (current === 'plan') drawFind($('favOnly').checked); b.setAttribute('aria-pressed', String(i < 0)); b.textContent = i < 0 ? '★ お気に入り' : '☆ お気に入り'; }
+    if (a === 'unDest' && openPop && openPop.inDest) { const d0 = openPop.inDest, i = dests.findIndex(d => d === d0 || (!d.via && !d.bath && samePt(d, d0) && d.name === d0.name)); map.closePopup(); if (i >= 0) dropDest(i); toPlan(); }
     if (a === 'dest' && s) { addDest(s); map.closePopup(); toPlan(); }
     if ((a === 'start' && s) || a === 'ptStart') { setStart(s || pt); map.closePopup(); toPlan(); }
     if (a === 'via' && plan && current !== 'plan') tab('plan');
