@@ -542,16 +542,21 @@
   ['nights', 'date', 'depart'].forEach(k => $(k).addEventListener('change', () => drawMore()));
   $('useMore').addEventListener('change', () => { drawMore(); drawDests(); stale(); });
   $('stay').addEventListener('change', () => { drawDests(); if (!retime()) stale(); });
+  // 旅程の中の滞在時間。上の目的地の一覧と同じ値を持つので、どちらで変えても両方がそろう
+  const planStay = (d, k, e) => `<select class="pstay" data-pstay="${d.index}-${k}" aria-label="${esc(e.name)}での滞在時間" title="滞在時間を変える">${[...new Set([...STAYS, e.stay])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === e.stay ? 'selected' : ''}>${stayText(m)}</option>`).join('')}</select>`;
+  const destOf = key => { const [di, k] = key.split('-').map(Number), e = plan.days[di].events[k], same = plan.days.flatMap(d => d.events).filter(x => x.type === 'dest' && samePt(x.stop, e.stop)).indexOf(e); return dests.map((d, i) => i).filter(i => samePt(dests[i], e.stop))[same] ?? -1; }; // 同じ場所を2回訪ねるときは、回の順で対応させる
+  $('planOut').addEventListener('change', e => { const key = e.target.dataset.pstay; if (!key || !plan) return; const i = destOf(key); if (i < 0) { showPlan(plan, false); return say('この場所は目的地から外れています。「旅程を作成」を押すと作り直せます。'); } dests[i] = { ...dests[i], stay: +e.target.value }; drawDests(); if (!retime()) makePlan(true); });
   function setStay(i, v) {
     const was = sleepIdx().includes(i), on = v === 'sleep', again = !!plan || busyPlan(); dests[i] = { ...dests[i], sleep: on, ...(on ? {} : { stay: +v }) };
     if (on && $('nights').value === '-1') $('nights').value = '1';
     if (was !== on) { drawDests(); if (again) makePlan(true); } else if (!retime()) stale();
   }
   // 旅程と目的地が同じなら、宿を変えずに時刻だけを計算し直す
+  let timing = 0; // 計算中の件数。0になったら旅程の濃さを戻す
   function retime() {
     if (!plan || busyPlan() || plan.req.dests.length !== dests.length || !plan.req.dests.every((d, i) => samePt(d, dests[i]) && !!d.sleep === !!dests[i].sleep) || !samePt(plan.req.start, start)) return false;
-    const my = ++busy, pos = $('panel').scrollTop;
-    P.revise(plan, { ...plan.req, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); showPlan(p, false); $('panel').scrollTop = pos; }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); });
+    const my = ++busy; timing++; $('planOut').classList.add('timing'); // 計算の間は旅程をうすくする
+    P.revise(plan, { ...plan.req, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); const was = document.activeElement, key = was.dataset.pstay, top = was.getBoundingClientRect().top, now = $('panel').scrollTop; showPlan(p, false); $('panel').scrollTop = now; const s = key && document.querySelector(`[data-pstay="${key}"]`); if (s) { s.focus({ preventScroll: true }); $('panel').scrollTop += s.getBoundingClientRect().top - top; } }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); }).finally(() => { $('planOut').classList.toggle('timing', --timing > 0); });
     return true;
   }
   const busyPlan = () => $('go').disabled;
@@ -1013,12 +1018,12 @@
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { ...span, stay: gap(e.clock, e.clock + e.stay) };
       const eat = next && next.type === 'lunch' && next.at ? next : null; // 滞在の途中で昼食をとるときは、滞在を昼食の前と後に分けて出す
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : (eat && eat.hop === 'both' ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
       if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${Math.round(e.ship.km)}km。所要時間は見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
       if (e.type === 'lunch') {
         const on = e.at || e.clock + (e.hop === 'to' ? e.hopMin : 0), off = on + e.eat, was = d.events[k - 1];
-        if (e.hop === 'to' || e.hop === 'both') hop(e.t, e.hopMin, '昼食の場所へ移動');
+        if (e.hop === 'to' || e.hop === 'both') hop(e.t, e.hopMin, '昼食場所へ移動');
         stop(e.t, on, { from: on, to: off, stay: gap(on, off), cls: 'eat', mark: '食', html: '昼食', sub: e.place ? `${esc(e.place)}の周辺で` : '' });
         if (e.hop === 'back' || e.hop === 'both') hop(e.t, e.hopMin, `${esc(e.place)}へ移動`);
         if (e.hop === 'both') { const from = off + e.hopMin, to = was.clock + was.stay + e.stay; stop(e.t, from, { from, to, stay: gap(from, to), cls: 'o', mark: '', html: named(was.stop, goBtn(d, k - 1, esc(was.name))), sub: '滞在の続き' }); }

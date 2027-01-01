@@ -256,3 +256,5 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 @media (max-width: 760px) { #findPart { --gap: 14px; } }
 /* 目的地の「泊まる」・×・入浴場所の×は、同じ高さ。×は枠も文字も同じ大きさ（スマホは phone.css で --dh を大きくする） */
 :root { --dh: 28px; } #destList li > select, #destList li > [data-rm], #destList .soak .out, .tl .soak .out { box-sizing: border-box; height: var(--dh); min-height: 0; } #destList li > [data-rm], #destList .soak .out, .tl .soak .out { width: var(--dh); padding: 0; font-size: 18px; font-weight: 400; line-height: 1; color: inherit; }
+.tl .pstay { appearance: none; box-sizing: border-box; width: auto; min-height: 0; height: var(--dh); margin: 2px 0; padding: 2px 17px 2px 7px; font-size: 13px; color: #1c2622; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 6'%3E%3Cpath d='M1 1l3 3.5L7 1' fill='none' stroke='%23444' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 5px center / 8px 6px; }
+.timing .tl { opacity: .45; transition: opacity .15s .1s; }

@@ -49,3 +49,4 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 #ptabs:has([data-tab=plan][aria-selected=true]) { display: flex; } #ptabs button svg { display: block; } #ptabs button span::before, #ptabs button span::after { content: none; }
 #findPart { --gap: 14px; } #findPart::before, #planPart:has(#planOut:empty) + #findPart::before { height: 18px; margin-top: 8px; }
 :root { --dh: 44px; }
+.tl .pstay { font-size: 16px; }
