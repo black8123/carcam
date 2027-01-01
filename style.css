@@ -159,8 +159,8 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .tl .leg { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--dc); color: #fff; font-size: 12px; font-weight: 700; } .tl .way { display: inline-block; padding: 0 6px; border-radius: 4px; background: #dcefe5; color: var(--sign-deep); font-size: 12px; font-weight: 700; } .tl small { font-size: 12px; font-weight: 400; color: var(--sub); }
 .tl .big { font-weight: 700; } .tl .dotname { display: flex; align-items: center; gap: 7px; } .tl .dotname > span:last-child { min-width: 0; } .tl .dotname .lead { flex: none; display: grid; color: var(--c); } .tl .dotname svg { width: 21px; height: 21px; } .tl button.link { text-align: left; font-weight: inherit; } .tl p { margin: 0; }
 .dayhead .batt { grid-column: 1 / -1; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
-.bar { height: 8px; border-radius: 4px; background: #dfe6e2; overflow: hidden; margin: 2px 0 4px; display: flex; }
-.bar i { display: block; height: 100%; background: var(--sign); } .bar i.ac { background: var(--moon); }
+.bar { height: 14px; border-radius: 4px; background: #dfe6e2; overflow: hidden; margin: 3px 0 2px; display: flex; gap: 2px; }
+.bar i { display: block; height: 100%; background: #1f9d63; } .bar i.go { background: #d9651a; } .bar i.ac { background: #2f7fd0; } /* バーの色の見出し */ .barkey { display: flex; flex-wrap: wrap; gap: 0 12px; font-style: normal; } .barkey i::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; background: #1f9d63; } .barkey .go::before { background: #d9651a; } .barkey .ac::before { background: #2f7fd0; } .barkey .low::before { background: var(--warn); } .barkey .add::before { content: none; }
 .bar i.low { background: var(--warn); }
 .alts { margin: 4px 0 0; } .alts summary { font-size: 13px; }
 .alts li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
