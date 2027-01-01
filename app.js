@@ -277,12 +277,23 @@
   // 元の吹き出しに戻るための覚え書き。again は元の吹き出しを開き直す関数
   const backTo = (at, again) => { openPop.back = { name: at.name, pref: at.pref || at.area || '', lat: at.lat, lon: at.lon, again }; };
   let bathFrom = null;
+  // 入浴施設の吹き出しの下に目的地の札が隠れるときは、吹き出しを透かす。札に重なる枠やボタンはその間しまう。
+  // マウスを動かして乗せるか、指で押すと、ふつうの濃さに戻る（離すか、もう一度押すと、また透ける）
+  function seeThrough(pop) {
+    const el = pop.getElement(), box = el.querySelector('.leaflet-popup-content-wrapper'), cross = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; let solid = false, went = 0;
+    const test = () => { if (!el.isConnected) return; const r = box.getBoundingClientRect(), pins = [...document.querySelectorAll('.numpin')].map(x => x.getBoundingClientRect()).filter(p => cross(p, r));
+      el.classList.toggle('thru', pins.length > 0 && !solid); el.querySelectorAll('.grate, .actions button').forEach(x => x.classList.toggle('gone', pins.some(p => cross(p, x.getBoundingClientRect())))); };
+    el.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || solid) return; went += Math.abs(e.movementX) + Math.abs(e.movementY); if (went > 12) { solid = true; test(); } });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { went = 0; solid = false; test(); } });
+    el.addEventListener('click', e => { if (e.pointerType !== 'mouse' && !e.target.closest('a, button, .grate:not(.gone)')) { solid = !solid; test(); } });
+    const o = new ResizeObserver(test); o.observe(box); map.on('move zoomend moveend', test); pop.on('remove', () => { o.disconnect(); map.off('move zoomend moveend', test); }); test(); setTimeout(test, 350);
+  }
   function openBath(o, from) {
     bathFrom = from && from.again ? from : null;
     map.setView([o.lat, o.lon], Math.max(map.getZoom(), 15), { animate: false });
     const g = { name: o.name, lat: o.lat, lon: o.lon, pref: from ? from.pref : '' };
     popup([o.lat, o.lon], `<h3>${esc(o.name)}</h3><p>入浴施設${from ? '・' + esc(from.name) + 'から約' + P.km(from.lat, from.lon, o.lat, o.lon).toFixed(1) + 'km（直線）' : ''}</p>${siteHtml(g, true)}${gLink(g)}${gbox(g, g.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${from && from.id ? `<button data-act="open" data-id="${esc(from.id)}">${esc(from.name)}に戻る</button>` : bathFrom ? `<button data-act="bathBack">${esc(from.name)}に戻る</button>` : ''}</div>`, g);
-    openPop.geo = g; const m = L.circleMarker([o.lat, o.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#d6281f', fillOpacity: 1, interactive: false }).addTo(map); openPop.on('remove', () => m.remove());
+    openPop.geo = g; const m = L.circleMarker([o.lat, o.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#d6281f', fillOpacity: 1, interactive: false }).addTo(map); openPop.on('remove', () => m.remove()); seeThrough(openPop);
   }
   // スバルのお店の充電器。分かっている店は内容と出どころ、分からない店は公式の一覧と近くの急速を出す
   function shopHtml(s) {
