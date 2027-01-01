@@ -240,3 +240,8 @@ input.rvrange { appearance: none; position: absolute; inset: 0; width: 100%; hei
 /* 入浴施設の場所が吹き出しの陰になるときだけ、吹き出しを透かす。Googleの枠は薄くせず、その間だけ隠す */
 .leaflet-popup.see .leaflet-popup-content-wrapper, .leaflet-popup.see .leaflet-popup-tip { background: #ffffff4d; } .leaflet-popup.see :is(.grate, .actions) { opacity: 0; }
 .leaflet-popup.see .leaflet-popup-content > :is(h3, p) { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 5px #fff; } .leaflet-popup.see .leaflet-popup-content p:has([data-act=bath]) { background: #fff; text-shadow: none; }
+/* 出発時間の名前の右に置く「現在時刻」。行の高さを増やさないよう、上下にはみ出させる */
+.lrow label { font-size: 13px; font-weight: 700; }
+.lrow { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+#nowBtn { min-height: 24px; margin: -3px 0; padding: 0 7px; font-size: 12px; line-height: 1.2; white-space: nowrap; position: relative; }
+#nowBtn::after { content: ''; position: absolute; inset: -6px -4px -4px; }

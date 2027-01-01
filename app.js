@@ -466,6 +466,8 @@
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
   $('date').value = iso(new Date(Date.now() + 7 * 864e5)); $('date').min = iso(new Date()); $('planForm').noValidate = true; // 過ぎた日付の注意は、下の say で出す
   $('date').addEventListener('change', () => stale());
+  // いまの時刻を出発時間に入れる。出発日は変えない
+  $('nowBtn').onclick = () => { const d = new Date(), t = $('depart'); t.value = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); ['input', 'change'].forEach(x => t.dispatchEvent(new Event(x, { bubbles: true }))); stale(); };
   const checkedIn = id => [...$(id).querySelectorAll(':checked')].map(x => x.value);
   const drawKinds = () => { const on = checkedIn('kindChecks'); setTimeout(rvCount); $('kindChecks').innerHTML = kindChecks(['conv', 'auto', 'camp', 'michi', 'sapa', 'other', 'hotel', 'subaru', 'parking'], on); };
   drawKinds();
@@ -857,6 +859,8 @@
   }
 
   const clock = m => { m = Math.round(m / 5) * 5; const o = Math.floor(m / 1440); m %= 1440; return (o > 1 ? o + '日後 ' : o ? '翌' : '') + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+  // 表示する2つの時刻の差。時刻を別々に5分単位へ丸めるので、時間のほうをその差に合わせる
+  const gap = (a, b) => (Math.round(b / 5) - Math.round(a / 5)) * 5;
   const dur = m => { m = Math.round(m / 5) * 5; return (m >= 60 ? Math.floor(m / 60) + '時間' : '') + (m % 60 || m < 60 ? m % 60 + '分' : ''); };
   const dayText = (s, i) => { const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d + i); return `${t.getMonth() + 1}月${t.getDate()}日（${'日月火水木金土'[t.getDay()]}）`; };
   const dateOf = (s, i) => { const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d + i); return `${t.getMonth() + 1}/${t.getDate()}（${'日月火水木金土'[t.getDay()]}）`; };
@@ -918,23 +922,23 @@
     const flush = goes => { if (!row) return; const { from, to, came, cls, mark, html, sub, plain, back } = row; row = null;
       const time = plain ? plain : to == null ? clock(from) + (came ? '着' : '') : `${clock(from)}${came ? '着' : goes ? '〜' : ''}<br>${goes ? '' : '〜'}${clock(to)}${goes ? '発' : ''}`;
       h += `<li class="stop"${dcOf(back)}><time>${time}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}</div></li>`; };
-    const drive = t => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(true); const back = !!turn && at > turn.t - .5, name = turn ? back ? '復路' : '往路' : '', tag = name && name !== way ? `<span class="leg">${name}</span> ` : ''; way = name; at = t;
-      h += `<li class="go"${dcOf(back)}><span class="circ">${dur(Math.max(5, m)).replace('時間', '時間<br>')}</span><span class="ln"></span><div><p>${tag}車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
-    const stop = (t, r) => { const came = drive(t); flush(false); row = { ...r, came, back: !!turn && t > turn.t + .5 }; };
+    const drive = (t, arr) => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(true); const back = !!turn && at > turn.t - .5, name = turn ? back ? '復路' : '往路' : '', tag = name && name !== way ? `<span class="leg">${name}</span> ` : ''; way = name; at = t;
+      h += `<li class="go"${dcOf(back)}><span class="circ">${gap(arr - m, arr) ? dur(gap(arr - m, arr)).replace('時間', '時間<br>') : '5分<br>以内'}</span><span class="ln"></span><div><p>${tag}車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
+    const stop = (t, arr, r) => { const came = drive(t, arr); flush(false); row = { ...r, came, back: !!turn && t > turn.t + .5 }; };
     row = { from: plan.req.departMin, plain: clock(plan.req.departMin), cls: '', mark: '発', html: goBtn(d, 'from', esc(d.from.name)), sub: '' };
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { plain: `${clock(e.clock)}<br>〜${clock(e.clock + e.stay)}` };
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '湯' : '', html: (e.stop.bath ? '入浴: ' : e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
-      if (e.type === 'ferry') stop(e.t, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${dur(e.stay)}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。` });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { plain: ' ' } : next && next.type === 'lunch' && next.at ? { to: span.to + next.stay } : {}), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '湯' : '', html: (e.stop.bath ? '入浴: ' : e.stop.via ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : dur(e.stay) + '滞在') + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) });
+      if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${dur(gap(span.from, span.to))}（約${Math.round(e.ship.km)}km）の見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
-      if (e.type === 'lunch') stop(e.t, { ...range, cls: 'eat', mark: '食', html: '昼食', sub: dur(e.stay) + (e.place ? `（${esc(e.place)}の周辺で）` : '') });
-      if (e.type === 'rest') stop(e.t, { ...range, cls: 'rest', mark: '休', html: spotBtn(e.spot), sub: `${KINDS[e.spot.kind].n}で休憩　${dur(e.stay)}` });
-      if (e.type === 'charge') { const x = e.charge; stop(e.t, x.station ? { ...range, cls: 'plug', mark: '電', html: goBtn(d, k, esc(x.station.name)), sub: `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}、約${dur(x.min)}` } : { plain: clock(e.clock), cls: 'plug', mark: '電', html: goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), sub: `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>` }); }
+      if (e.type === 'lunch') stop(e.t, e.clock, { ...range, cls: 'eat', mark: '食', html: '昼食', sub: dur(e.stay) + (e.place ? `（${esc(e.place)}の周辺で）` : '') });
+      if (e.type === 'rest') stop(e.t, e.clock, { ...range, cls: 'rest', mark: '休', html: spotBtn(e.spot), sub: `${KINDS[e.spot.kind].n}で休憩　${dur(e.stay)}` });
+      if (e.type === 'charge') { const x = e.charge; stop(e.t, e.clock, x.station ? { ...range, cls: 'plug', mark: '電', html: goBtn(d, k, esc(x.station.name)), sub: `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}、約${dur(gap(span.from, span.to))}` } : { plain: clock(e.clock), cls: 'plug', mark: '電', html: goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), sub: `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>` }); }
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}` });
-    } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '<br>') : ''}${s.dest ? '' : kindDot(s.kind) + ' ' + kindText(s)}${s.pref ? '・' + esc(s.pref) : ''}${feats(s) ? '・' + feats(s) : ''}${be ? `<br><span class="soak">入浴：${goBtn(d, bk, esc(be.name))}　<button type="button" class="link" data-act="bathPick" data-d="${d.index}">外す</button></span>` : ''}${seasonTag(s, night)}${ncText(s)}` });
+    } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(false);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
     const low = d.socEnd < plan.req.car.reserve - .5, left = n ? d.morning : d.socEnd;
