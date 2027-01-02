@@ -40,18 +40,25 @@
   const look = h => { sheet.classList.toggle('low', h <= LOW); sheet.classList.toggle('high', main.clientHeight - h < 170); main.style.setProperty('--sh', h + 'px'); };
   function setSheet(k) {
     const at = map && map.getCenter(); size = k; if (k !== 'low' && k !== 'web' && !raised) last = k;
-    look(height(k)); grip.setAttribute('aria-expanded', String(k !== 'low')); refit();
+    look(height(k)); sheet.classList.toggle('ontrip', k === 'free' && held > 0 && px === held); grip.setAttribute('aria-expanded', String(k !== 'low')); refit();
     if (at && !document.querySelector('.leaflet-popup')) map.setView(at, map.getZoom(), { animate: false });
   }
   setSheet('base'); window.addEventListener('resize', () => setSheet(size));
   new ResizeObserver(() => { if (size === 'base' && !down && height('base') !== sheet.offsetHeight) setSheet('base'); }).observe(route); // 目的地が増えたとき
-  let y0 = 0, h0 = 0, moved = false, down = false;
-  grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (!down) return; const d = (y0 - e.clientY) * (down2 && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? -1 : 1); if (Math.abs(d) > 6) moved = true; if (moved) look(Math.max(LOW, Math.min(full(), h0 + d))); };
+  // つまみのドラッグは、旅程のタイトルの絵だけが入る高さと、その下の4つの数字まで入る高さでピタッと止める（本人の希望。ほかは地図を眺められる）
+  let y0 = 0, h0 = 0, moved = false, down = false, stops = [], held = 0;
+  const trip = () => document.querySelector('#planOut .trip'), tripGap = t => t.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+  function tripStops() {
+    const t = trip(); if (prev || !t || !t.offsetHeight) return []; const g = tripGap(t), r = t.getBoundingClientRect(), over = bar.offsetHeight + 12; if (g > 120 || g < -r.height * .7) return [];
+    return ['.triptop', '.facts'].map(q => t.querySelector(q)).filter(Boolean).map(x => x.getBoundingClientRect().bottom - r.top).map(x => Math.ceil(x + over)).filter(x => x < full());
+  }
+  const toTrip = () => { const t = trip(); if (t) panel.scrollTop += tripGap(t) - 6; };
+  grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; held = 0; stops = tripStops(); y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
+  grip.onpointermove = e => { if (!down) return; const d = (y0 - e.clientY) * (down2 && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? -1 : 1); if (Math.abs(d) > 6) moved = true; if (!moved) return; const h = Math.max(LOW, Math.min(full(), h0 + d)); held = stops.find(s => Math.abs(s - h) <= 26) || 0; look(held || h); if (held) toTrip(); };
   grip.onpointerup = grip.onpointercancel = () => {
     if (!down) return; down = false; document.body.classList.remove('resizing'); if (!moved) return;
     const h = sheet.offsetHeight; raised = null; if (prev) { if (h < 70) return shutWeb(); webPx = h; return setSheet('web'); } if (h < 70) return setSheet('low'); // ほとんど閉じたら、つまみだけにする
-    px = h; setSheet('free');
+    px = held || h; setSheet('free'); if (held) toTrip();
   };
   grip.onclick = () => { if (moved) { moved = false; return; } raised = null; if (prev) { webPx = webPx >= full() ? 0 : full(); return setSheet('web'); } setSheet(size === 'base' ? 'high' : 'base'); };
   // 選んでいるタブをもう一度押すと、地図を広げる・元の高さに戻す
@@ -91,9 +98,11 @@
   window.addEventListener('load', () => {
     map = window.APP.map; refit = window.APP.refit; setSheet(size);
     // 昼食のお店を選ぶ画面では、印の吹き出しを出しても画面を閉じず、低くするだけにする。吹き出しを閉じたら、元の高さと地図に戻す
+    // タイトルの高さで地図を眺めていたときは、吹き出しを閉じたら、その高さと地図の位置に戻す
+    let tripBack = null; map.on('popupclose', () => setTimeout(() => { if (!tripBack || map._popup && map._popup.isOpen()) return; const b = tripBack; tripBack = null; if (size === 'low' && last === 'free' && !prev && $('findPane').hidden) { setSheet('free'); toTrip(); map.setView(b.at, b.zoom, { animate: false }); } }, 120));
     let eat = null; const eating = () => prev && $('webBody').querySelector('.mealpane');
     map.on('popupclose', () => setTimeout(() => { if (!eat || map._popup && map._popup.isOpen()) return; const e = eat; eat = null; if (!eating()) return; webPx = e.px; setSheet('web'); map.setView(e.at, e.zoom, { animate: false }); }, 90));
-    map.on('popupopen', () => { if (eating()) { if (!eat) { eat = { px: webPx, at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { if (eat) { webPx = 120; setSheet('web'); } }); } return; } if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
+    map.on('popupopen', () => { if (eating()) { if (!eat) { eat = { px: webPx, at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { if (eat) { webPx = 120; setSheet('web'); } }); } return; } if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') { if (sheet.classList.contains('ontrip')) tripBack = tripBack || { at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { raised = null; setSheet('low'); }); } }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); $('butler').classList.toggle('flat', $('map').clientHeight < (down2 ? 295 : 275)); /* 地図が低いときは、執事が＋−ボタンに重ならない位置にする */ }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
     // 地図の現在地ボタン（app.js）で出発地を変えたら、下の画面を開いて見せる
     document.addEventListener('carcam:here', () => { note(''); setSheet(last === 'low' ? 'base' : last); panel.scrollTop = 0; });
@@ -107,7 +116,7 @@
     // 昼食のお店の場所を地図で押すときは、下の画面をたたむ
     document.addEventListener('carcam:map', () => setTimeout(() => { raised = null; setSheet('low'); }));
     // 旅程を消したら、出発地も自宅（登録がなければ現在地）に戻す
-    $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (window.APP.plan()) return; if (window.APP.home()) window.APP.goHome(); else if (!(s && s.here)) startHere(); }));
+    $('clearPlan').addEventListener('click', () => setTimeout(() => { const s = window.APP.start(); if (window.APP.plan()) return; raised = null; held = 0; if (!prev) setSheet('base'); panel.scrollTop = 0; /* 「クリアを取り消す」が見えるようにする */ if (window.APP.home()) window.APP.goHome(); else if (!(s && s.here)) startHere(); }));
     // 旅程ができたら、結果の先頭を見せる
     let asked = false; $('planForm').addEventListener('submit', () => { asked = true; document.activeElement && document.activeElement.blur(); });
     new MutationObserver(() => { if (!asked || !$('planOut').firstChild) return; asked = false; settle(); if (size === 'low') setSheet(last); $('planOut').scrollIntoView({ block: 'start' }); }).observe($('planOut'), { childList: true });
