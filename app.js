@@ -787,7 +787,7 @@
   const copy = p => ({ name: p.name, lat: p.lat, lon: p.lon, ...(p.point ? { point: true } : {}), ...(p.here ? { here: true } : {}), ...(p.via ? { via: true } : {}), ...(p.bath ? { bath: true } : {}), ...(p.stay ? { stay: p.stay } : {}), ...(p.shop >= 0 ? { shop: p.shop } : {}), ...(p.fest ? { fest: p.fest } : {}), ...(p.sleep ? { sleep: true } : {}) });
   const drawStart = () => { $('startInput').value = start ? start.name : ''; $('homeBtn').setAttribute('aria-pressed', String(!!home && samePt(start, home))); $('homeAsk').hidden = true; drawPicks(); };
   const stale = () => { if (plan) say(''); }; // 条件を変えたら、前の知らせを消す。作り直しの案内文は出さない（本人の希望）
-  function setStart(p) { redo = null; const s = start = copy(p); drawStart(); stale(); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); idleReady(); }
+  function setStart(p) { redo = null; const s = start = copy(p); drawStart(); stale(); document.dispatchEvent(new Event('carcam:start')); if (s.point) nameIt(s, () => { if (start === s) drawStart(); }); idleReady(); }
   // 泊まれる施設を目的地にしたら、そこに泊まるとみる。道の駅は立ち寄りが多いので、選んだときだけ
   const dropDest = i => { const own = dests.filter(b => b.bath && bathNap(b) === i); dests.splice(i, 1); dests = dests.filter(b => !own.includes(b)); if (!shownDests().length) dests = []; drawDests(); stale(); };
   let asNap = false; // 吹き出しの「宿泊先にする」から足すとき
@@ -1216,11 +1216,13 @@
   // ボタンは上に固定した欄にあるので、できた旅程の先頭をその欄のすぐ下まで送る（スマホ版は phone.js で送る）
   const seePlan = () => { const p = $('panel'), r = $('route'); p.scrollTop += $('planOut').getBoundingClientRect().top - p.getBoundingClientRect().top - $('ptabs').offsetHeight - (r.classList.contains('tall') ? 0 : r.offsetHeight) - 8; };
   const say = t => $('planMsg').textContent = t;
+  // 作れなかった理由が画面の外にあるとき、見える所まで送る。top は、理由のすぐ下にある「泊まる場所」も一緒に見せるとき
+  const seeMsg = top => { const p = $('panel').getBoundingClientRect(), m = $('planMsg').getBoundingClientRect(); if (!m.height) return; if (top && $('stayBox').getBoundingClientRect().top - m.bottom > p.height * .5) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tostay'; b.textContent = '泊まる場所を選ぶ'; b.onclick = () => seeBox($('stayBox'), true); $('planMsg').append(b); } /* 前の旅程が間にあって、欄が遠いとき */ if (m.top < p.top || m.bottom > p.bottom - 8) $('panel').scrollTop += top || m.height > p.height - 80 ? m.top - p.top - 70 : m.top < p.top ? m.top - p.top - 12 : m.bottom - p.bottom + 14; };
   $('planForm').onsubmit = e => { e.preventDefault(); return makePlan(false); };
   // auto は、目的地の順番を変えたときの自動の作り直し。見ている位置は動かさない
   async function makePlan(auto) {
     const hadWays = ways; let made = false; // 「旅程を作成」では、選んだルートを忘れて、おすすめの道から始める。作れなかったときは元に戻す
-    if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('useMore').checked = true; drawMore(); $('date').focus(); return; }
+    if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('useMore').checked = true; drawMore(); $('date').focus(); setTimeout(seeMsg, 350); return; }
     if (!$('depart').value) $('depart').value = '09:00';
     if (!plan || tripKey(plan.req.dests) !== tripKey(dests)) { apart.clear(); eats.clear(); ways = new Map(); } // 昼食を充電と分ける設定と、動かした昼食の位置は、別の旅に持ち越さない
     if (!auto) ways = new Map(); const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
@@ -1234,7 +1236,7 @@
       const kinds = [...planKinds()];
       const own = sleepIdx().length; let note = '';
       if (+$('nights').value > 0 && own > +$('nights').value) { $('nights').value = String(Math.min(10, own)); note = `泊まる目的地が${own}か所あるので、${own}泊にしました。`; }
-      if (!kinds.length && +$('nights').value > own) { say('泊まる場所の種類を1つ以上選んでください。'); seeBox($('stayBox'), true); return; }
+      if (!kinds.length && +$('nights').value > own) { say('泊まる場所の種類を1つ以上選んでください。'); return; }
       const [h, m] = $('depart').value.split(':'), date = $('date').value || iso(new Date()); $('date').value = date;
       const req = { start, dests: bare, round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), rvev: rvEv(), ...cond(), favs: new Set(store.favs), ...redo, car: { ...carFor(date), ...(redo && Number.isFinite(redo.soc0) ? { startSoc: redo.soc0 } : {}) } };
       let p = await P.plan(req, data); if (my !== busy) return; alt = wayDay = null; // 条件が変わると、比べていたルートも変わる
@@ -1249,7 +1251,7 @@
       }
       made = true; const pos = $('panel').scrollTop; showPlan(p, true); if (note) say(note); if (auto) $('panel').scrollTop = pos; else if (!window.PHONE) seePlan();
     } catch (err) { console.error(err); if (my === busy) say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
-    finally { if (my === busy) { if (!made) ways = hadWays; $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
+    finally { if (my === busy) { if (!made) ways = hadWays; $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を作成'; if (!made && !auto) setTimeout(() => { if (my === busy) seeMsg(!planKinds().length); }, 350); /* スマホで、入力のあとに画面の高さが戻るのを待つ */ } }
   }
 
   const clock = m => { m = Math.round(m / 5) * 5; const o = Math.floor(m / 1440); m %= 1440; return (o > 1 ? o + '日後 ' : o ? '翌' : '') + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
@@ -1507,13 +1509,13 @@
   function tripHtml(p, rate) {
     const t = tripOf(p), own = ownName(p), [c] = TRIPS[t.kind], sc = sceneOf(p, t.kind), art = (k, x, s) => !k ? '' : TRIPS[k] ? `<g class="art" data-k="${k}" fill="#fff">${TRIPS[k][2].replaceAll(/fill="#(?!fff)\w+"/g, 'fill="var(--tc)"')}</g>` : `<g class="art" fill="#fff" transform="translate(569 5)">${MOTIF[k]}</g>`, last = p.days[p.days.length - 1], via = p.req.dests.filter(d => d.via && !d.bath && d.shop == null);
     const lodges = [...new Set(p.chosen.map(x => isRv(x.spot.kind) ? 'RVパーク' : x.spot.kind === 'conv' ? 'コンビニ' : (KINDS[x.spot.kind] || { n: '宿' }).n))], back = last.off + (last.ship || 0);
-    const facts = [['距離', `${Math.round(p.km)}km`, '走行', '#1b5fc1'], ['時間', dur(p.min), '運転', '#14804f'], !p.approx && ['円', p.yen ? `約${p.yen.toLocaleString()}円` : 'なし', p.yen ? '高速・有料' : '有料道路', '#c4500a'], p.shipMin && ['船', dur(p.shipMin), '船', '#1f3a93'], p.nights ? ['泊', `${p.nights}泊`, lodges.length === 1 ? lodges[0] : '宿', '#6a3fb5'] : ['着', clock(last.arriveClock), '到着', '#6a3fb5']].filter(Boolean);
+    const ab = p.approx ? '約' : '', ar = p.approx ? '（概算）' : '', facts = [['距離', `${ab}${Math.round(p.km)}km`, '走行' + ar, '#1b5fc1'], ['時間', ab + dur(p.min), '運転' + ar, '#14804f'], !p.approx && ['円', p.yen ? `約${p.yen.toLocaleString()}円` : 'なし', p.yen ? '高速・有料' : '有料道路', '#c4500a'], p.shipMin && ['船', dur(p.shipMin), '船', '#1f3a93'], p.nights ? ['泊', `${p.nights}泊`, lodges.length === 1 ? lodges[0] : '宿', '#6a3fb5'] : ['着', clock(last.arriveClock), '到着', '#6a3fb5']].filter(Boolean);
     return `<div class="trip" style="--tc:${c}"><div class="triptop"><span class="triptag">${p.nights ? `${p.nights}泊${p.nights + 1}日` : '日帰り'}${p.nights >= p.days.length ? `（うち船中${p.nights - p.days.length + 1}泊）` : ''}　${dateOf(p.req.date, 0)}${back ? '〜' + dateOf(p.req.date, back) : ''}</span>
       <div class="tripline"><h2>${esc(own || t.name)}</h2><button type="button" data-trip="edit" aria-label="旅の名前を書き換える" title="旅の名前を書き換える">${line('<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/>')}</button></div>
       <div class="tripedit" hidden><input type="text" maxlength="40" aria-label="旅の名前" value="${esc(own || t.name)}"><button type="button" data-trip="ok">決定</button><button type="button" data-trip="auto">自動の名前</button></div>
       <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
       <svg class="scene" style="--t:-${(performance.now() / 1000 % 3600).toFixed(2)}s" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle class="halo" cx="690" cy="13" r="12" fill="#f6c544" opacity=".25"/><circle cx="690" cy="13" r="9" fill="#f6c544"/><g fill="#fff" opacity=".32"><path class="cloud" d="M0 17a5 5 0 0 1 5-5 8 8 0 0 1 15-2 6 6 0 0 1 9 7z"/><path class="cloud c2" d="M0 9a4 4 0 0 1 4-4 6 6 0 0 1 11-1 5 5 0 0 1 7 5z"/></g><path d="${HILL}" fill="#fff" opacity=".16"/>${sc.sub ? `<g opacity=".82" transform="translate(-69 8) scale(.85)">${art(sc.sub)}</g>` : ''}${art(sc.main)}<path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><g class="drive">${TRAIL}</g>${fallOf(p)}</svg></div>
-      <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>
+      <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>${p.approx ? '<p class="warn guessed">道のりを取得できなかったため、直線距離からの概算です。距離・時間・電池・充電は、実際と大きく違うことがあります。時間をおいて作り直してください。</p>' : ''}
       <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button><button type="button" data-trip="share">${line(ACTICON.share)}リンクで送る</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button>${window.PHONE ? `<button type="button" data-trip="clear">${line('<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>')}旅程を取り消す</button>` : ''}</div>
       ${costHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
   }
@@ -1878,7 +1880,7 @@
     if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); shopShut.clear(); shopMax.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
     $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `${tripHtml(p, rate)}
       ${roadWarn(p)}${shutWarn(p)}${snowWarn(p)}
-      ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
+      ${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).filter(x => !p.req.dests.some(d => d.name === x.name && ruleOf(d))).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
       ${p.widened ? `<p class="warn">近くに候補が少なく、ルートから${p.widened}kmまで広げて探しました。</p>` : ''}

@@ -85,12 +85,13 @@
   const note = t => { why.hidden = !t; why.textContent = t || ''; };
   const spot = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { timeout: 15000, maximumAge: 60000 }) : no(new Error('none')));
   const reason = e => e && e.code === 1 ? '現在地の利用が許可されていません。スマホの設定で許可するか、出発地を入力してください。' : '現在地が分かりませんでした。出発地を入力するか、もう一度お試しください。';
+  document.addEventListener('carcam:start', () => note('')); $('startInput').addEventListener('input', () => note(''));
   let going = null; // 調べている途中なら、その結果を待つ
   const startHere = () => going = going || locate().finally(() => { going = null; });
   async function locate() {
     const inp = $('startInput'), hint = inp.placeholder; note(''); inp.value = ''; inp.placeholder = '現在地を調べています';
     try { const p = await spot(), r = v => Math.round(v * 1000) / 1000, s = { name: '現在地', lat: r(p.lat), lon: r(p.lon), point: true, here: true }; if (inp.value.trim()) return; /* 待つ間に入力された */ window.APP.setStart(s); if (!window.APP.plan()) window.APP.map.setView([s.lat, s.lon], 9, { animate: false }); }
-    catch (e) { note(reason(e)); const s = window.APP.start(); if (s && !inp.value) inp.value = s.name; } finally { inp.placeholder = hint; }
+    catch (e) { const s = window.APP.start(); if (s && !inp.value) inp.value = s.name; note(inp.value.trim() ? '' : reason(e)); /* 出発地が入っていれば、案内は要らない */ } finally { inp.placeholder = hint; }
   }
   // 出発地が空のまま「旅程を作成」を押したら、現在地を調べてから進む
   document.addEventListener('submit', e => { if (e.target.id !== 'planForm' || $('startInput').value.trim()) return; e.preventDefault(); e.stopImmediatePropagation(); startHere().then(() => { if ($('startInput').value.trim()) $('planForm').requestSubmit(); else $('hereNote').scrollIntoView({ block: 'center' }); }); }, true);
