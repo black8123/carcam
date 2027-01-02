@@ -115,18 +115,49 @@
 
   /* 道のり（Valhalla。信号や曲がり角の遅れを見込むので、時間が実際に近い。FOSSGISの公開サーバー）。一度に10地点・直線の合計1,500kmまでなので、分けて問い合わせる */
   // mode: 'free' は有料道路を使わない道、'soft' は有料の船など有料の所を通るしかない場合の道、'any' はふだんの道
+  /* 調べた道のりの控え。この端末の中（IndexedDB）にだけ残し、同じ道のりを開き直すときは、通信せずに使う。圏外でも同じ旅程になる。
+     30日を過ぎたら調べ直し、つながらないときだけ古い控えを使う。routes: 問い合わせごとの答え  pins: 保存した旅ごとに、消さずに残す控え */
+  const LIFE = 30 * 864e5, KEEP = 300; let dbOpen = null;
+  const openDb = () => dbOpen = dbOpen || new Promise(ok => {
+    try { const r = indexedDB.open('carcam', 1); setTimeout(() => ok(null), 3000); r.onupgradeneeded = () => { r.result.createObjectStore('routes').createIndex('at', 'at'); r.result.createObjectStore('pins'); }; r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); }
+  });
+  // 控えを使えない端末では undefined を返し、いつもどおり通信で調べる
+  async function dbRun(name, mode, fn) {
+    const db = await openDb(); if (!db) return undefined;
+    try { return await new Promise((ok, no) => { const t = db.transaction(name, mode), r = fn(t.objectStore(name)); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error); }); } catch (e) { console.warn('道のりの控え', e); return undefined; }
+  }
+  async function prune() {
+    const n = await dbRun('routes', 'readonly', s => s.count()); if (!(n > KEEP)) return; const pin = new Set((await dbRun('pins', 'readonly', s => s.getAll()) || []).flat()); let left = n - KEEP;
+    await dbRun('routes', 'readwrite', s => { const c = s.index('at').openCursor(); c.onsuccess = () => { const x = c.result; if (!x || left <= 0) return; if (!pin.has(x.primaryKey)) { x.delete(); left--; } x.continue(); }; });
+  }
+  // slim: 控えに残す形にする。残さない答えなら null。log: この旅程に使った控えの名前
+  async function ask(url, ms, slim, life, log) {
+    const old = await dbRun('routes', 'readonly', s => s.get(url)), now = Date.now(), use = () => { log.push(url); if (now - old.at > 864e5) dbRun('routes', 'readwrite', s => s.put({ ...old, at: now }, url)); return old.j; };
+    if (old && now - old.got < life) return use();
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms); let j, k = null;
+    try { const r = await fetch(url, { signal: ctl.signal }); j = await r.json(); k = slim(j); } catch (e) { if (old) return use(); throw e; } finally { clearTimeout(timer); }
+    if (!k) return old ? use() : j; log.push(url); await dbRun('routes', 'readwrite', s => s.put({ j: k, got: now, at: now }, url)); prune(); return k;
+  }
+  const slimV = j => j.error_code === 442 || j.error_code === 171 ? { error_code: j.error_code } : j.trip ? { trip: { legs: j.trip.legs.map(l => ({ shape: l.shape, elevation: l.elevation, maneuvers: l.maneuvers.map(m => ({ length: m.length, time: m.time, travel_mode: m.travel_mode, ferry: m.ferry, highway: m.highway, street_names: m.street_names, begin_shape_index: m.begin_shape_index, end_shape_index: m.end_shape_index })) })) } } : null;
+  const slimO = j => j.code !== 'Ok' ? null : { code: 'Ok', waypoints: j.waypoints.map(w => ({ distance: w.distance })), routes: [{ legs: j.routes[0].legs.map(l => ({ steps: l.steps.map(s => ({ geometry: s.geometry, mode: s.mode, distance: s.distance, duration: s.duration, name: s.name, ref: s.ref })) })) }] };
+  // 保存した旅の控えを、消さずに残す。kept は、控えがそろっている旅の番号
+  const keep = (id, p) => p.approx ? Promise.resolve() : dbRun('pins', 'readwrite', s => s.put([...new Set([...(p.baseRoutes || []), ...(p.routes || [])])], id)), drop = id => dbRun('pins', 'readwrite', s => s.delete(id));
+  async function kept() {
+    const ids = await dbRun('pins', 'readonly', s => s.getAllKeys()) || [], l = await dbRun('pins', 'readonly', s => s.getAll()) || [], have = new Set(await dbRun('routes', 'readonly', s => s.getAllKeys()) || []);
+    return new Set(ids.filter((_, i) => l[i].length && l[i].every(k => have.has(k))));
+  }
+
   const COST = { free: { exclude_tolls: true, use_ferry: 0, ferry_cost: 14400 }, soft: { use_tolls: 0, toll_booth_cost: 3600, toll_booth_penalty: 3600, use_ferry: 0 }, any: {} };
   const BUSY = 1.25; // 一般道の混みぐあい。本人の実感（大和郡山〜橿原の約18kmで30〜40分）に合わせた
   let avoid = []; // 冬などに閉まっている峠の位置（data.avoid）。道を探すときに避ける
-  async function freeRoute(stops, mode = 'free') {
+  async function freeRoute(stops, mode, log) {
     const legs = [], ends = [];
     for (let i = 0, e; i < stops.length - 1; i = e) {
       let far = 0; e = i; while (e < stops.length - 1 && e - i < 9) { far += km(stops[e].lat, stops[e].lon, stops[e + 1].lat, stops[e + 1].lon); if (far > 1400 && e > i) break; e++; }
       const q = { locations: stops.slice(i, e + 1).map(s => ({ lat: s.lat, lon: s.lon })), costing: 'auto', costing_options: { auto: COST[mode] }, units: 'kilometers', ...(mode === 'any' || mode === 'free' ? { elevation_interval: 500 } : {}), ...(avoid.length ? { exclude_locations: avoid } : {}) };
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), mode === 'any' ? 12000 : 25000); let r, j;
-      try { r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), { signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(timer); }
+      const j = await ask('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), mode === 'any' ? 12000 : 25000, slimV, LIFE, log);
       if (j.error_code === 442 || j.error_code === 171) { const e = new Error('none'); e.none = true; throw e; }
-      if (!j.trip) throw new Error(j.error || r.status);
+      if (!j.trip) throw new Error(j.error || '道のりがない');
       j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); const z = legs[legs.length - 1]; z.hill = z.sea.length ? null : hillOf(l.elevation); }); // 船に乗る区間は、標高の並びと走る距離が合わないので数えない
     }
     return { approx: false, ferry: legs.some(l => l.sea.length), snap: stops.map((s, i) => { const p = i ? ends[i - 1][1] : ends[0][0]; return km(s.lat, s.lon, p[0], p[1]); }), legs };
@@ -136,17 +167,12 @@
   const roadName = (l, mode) => { const n = mode === 'free' ? '' : l.find(x => tollOf().names.has(x)) || ''; return { name: n || (mode === 'any' && l.find(x => !/^[A-Z]{0,2}\d+[A-Z]?$/.test(x))) || '', ref: mode === 'any' && !n ? l.find(x => /^(E|C)\d/.test(x)) || '' : '' }; };
   // OSRMの時間は信号や混雑を見ないので短すぎる。Valhallaと比べて決めた割合で延ばす（自動車道は1.1倍、ほかは1.65倍）
   const slower = s => s.mode === 'ferry' ? s : { ...s, duration: s.duration * (/自動車道|高速|有料/.test(s.name || '') || /^(E|C)\d/.test(s.ref || '') ? 1.1 : 1.65) };
-  async function route(stops, noToll) {
-    if (!noToll) try { return await freeRoute(stops, 'any'); } catch (e) { console.warn('Valhallaで道のりを調べられないため、OSRMを使います', e); }
+  async function route(stops, noToll, log = []) {
+    if (!noToll) try { return await freeRoute(stops, 'any', log); } catch (e) { console.warn('Valhallaで道のりを調べられないため、OSRMを使います', e); }
     try {
-      if (noToll) return await freeRoute(stops).catch(e => { if (e.none) return freeRoute(stops, 'soft'); throw e; });
+      if (noToll) return await freeRoute(stops, 'free', log).catch(e => { if (e.none) return freeRoute(stops, 'soft', log); throw e; });
       const path = stops.map(s => s.lon.toFixed(5) + ',' + s.lat.toFixed(5)).join(';');
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
-      let j;
-      try {
-        const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + path + '?steps=true&overview=false&geometries=polyline', { signal: ctl.signal });
-        j = await r.json();
-      } finally { clearTimeout(timer); }
+      const j = await ask('https://router.project-osrm.org/route/v1/driving/' + path + '?steps=true&overview=false&geometries=polyline', 20000, slimO, 0, log); // 精度が落ちるので、控えは通信できないときだけ使う
       if (j.code !== 'Ok') throw new Error(j.code);
       return {
         approx: false,
@@ -396,7 +422,7 @@
   async function finalize(req, chosen, data) {
     const p = await build(req, chosen, data, []), add = mealStops(p, data); if (!add.length) return p;
     // 昼食のお店に寄る道のりで計算し直す。行けないときや、船が増えるときは、お店までの道筋なしで返す
-    try { const q = await build(req, chosen, data, add); return q.approx || q.shipMin > p.shipMin + 1 ? p : q; } catch (e) { console.warn('昼食の道筋', e); return p; }
+    try { const q = await build(req, chosen, data, add); q.routes = p.routes.concat(q.routes); return q.approx || q.shipMin > p.shipMin + 1 ? p : q; } catch (e) { console.warn('昼食の道筋', e); return p; }
   }
   /* 昼食のお店の位置が分かっている日の、寄る順番。data.meals は { 昼食の番号: { lat, lon } } を返す関数。
      昼食の番号（key）は、見学地の周辺でとるときはその位置、走りながらとるときは日。after: 立ち寄り先の並びの何番目のあとに入れるか */
@@ -436,7 +462,7 @@
       stops.splice(after + 1, 0, stop, ...(split ? [{ ...s, role: 'again', stay: split.rest }] : []));
     });
     // 目的地とそこでの宿は同じ場所なので、間の道のりは0とする
-    const r = await route(stops.filter(s => !s.same), req.noToll), days = []; { let k = 0; r.legs = stops.slice(1).map(s => s.same ? { km: 0, min: 0, pts: [{ lat: s.lat, lon: s.lon, d: 0, t: 0 }], sea: [], toll: [] } : r.legs[k++]); }
+    const log = [], r = await route(stops.filter(s => !s.same), req.noToll, log), days = []; { let k = 0; r.legs = stops.slice(1).map(s => s.same ? { km: 0, min: 0, pts: [{ lat: s.lat, lon: s.lon, d: 0, t: 0 }], sea: [], toll: [] } : r.legs[k++]); }
     let cur = { from: stops[0], legs: [], stops: [] };
     r.legs.forEach((l, i) => {
       const s = stops[i + 1]; cur.legs.push(l); cur.stops.push(s);
@@ -475,17 +501,18 @@
       day.off = from; day.ship = day.shipMin ? shipNights(day.arriveClock) : 0; from += day.ship + 1; // off: 出発日から何日目に始まるか。ship: 船で越す夜の数
       if (night) day.onsen = nearest(data.onsen, night.spot, bathKm(night.spot, data), 5);
     });
-    return { req, chosen, days, nights: from - 1, yen: days.reduce((a, d) => a + d.yen, 0), shipMin: days.reduce((a, d) => a + d.shipMin, 0), approx: r.approx, ferry: r.ferry, km: days.reduce((a, d) => a + d.km, 0), min: days.reduce((a, d) => a + d.min, 0) };
+    return { req, chosen, days, routes: log, nights: from - 1, yen: days.reduce((a, d) => a + d.yen, 0), shipMin: days.reduce((a, d) => a + d.shipMin, 0), approx: r.approx, ferry: r.ferry, km: days.reduce((a, d) => a + d.km, 0), min: days.reduce((a, d) => a + d.min, 0) };
   }
 
-  async function plan(req, data) {
+  // put: 保存した旅を開き直すときの宿の並び。宿は選び直さず、そのまま使う
+  async function plan(req, data, put) {
     avoid = data.avoid ? data.avoid(req) : [];
     const base = [req.start, ...req.dests, ...(req.round ? [req.goal || req.start] : [])];
-    const r = await route(base, req.noToll); if (r.none) return { error: '有料道路を使わずに行ける道が見つかりませんでした。「条件適用」の「有料道路を使わない」を外してください。' };
+    const log = [], r = await route(base, req.noToll, log); if (r.none) return { error: '有料道路を使わずに行ける道が見つかりませんでした。「条件適用」の「有料道路を使わない」を外してください。' };
     const far = r.snap.map((d, i) => ({ p: base[i], d })).filter(x => x.d > 2);
     const lost = far.find(x => x.d > 10); if (lost) return { error: `「${lost.p.name}」は、車の道路から約${Math.round(lost.d)}km離れています。車では行けないので外すか、船が出る港を目的地にしてください。` };
     const total = r.legs.reduce((a, l) => a + l.min, 0);
-    const more = { far: far.map(x => ({ name: x.p.name, km: x.d })), total, baseLegs: r.legs };
+    const more = { far: far.map(x => ({ name: x.p.name, km: x.d })), total, baseLegs: r.legs, baseRoutes: log };
     // 日帰り（nights が -1）。おまかせ（0）でも、運転が1日の上限に収まり、20時までに着けるなら日帰りにする
     const own = sleeps(req), day = req.nights < 0 || (!own.length && total <= req.maxMin) ? await finalize(req, [], data) : null, dayOk = !!day && total <= req.maxMin && !day.days[0].ship && day.days[0].arriveClock <= 1200;
     if (day && (req.nights < 0 || (!req.nights && dayOk))) return Object.assign(day, more, { cands: [], widened: 0, suggestNights: dayOk ? 0 : nightsFor(total, req.maxMin), dayOk, lack: false, fix: [] });
@@ -529,6 +556,7 @@
       const more = new Set(req.kinds);
       for (const add of [['rv1', 'rv2', 'rv3', 'rv0', 'conv', 'other'], ['auto', 'camp'], ['michi']]) { add.forEach(k => more.add(k)); const g = pick(more); if (g && (!g.lack || (got && g.gap < got.gap * .6))) { fix = [...more].filter(k => !req.kinds.has(k)); if (!g.lack) break; } }
     }
+    if (put) return Object.assign(await finalize(req, put.slice().sort((a, b) => a.leg - b.leg || a.t - b.t), data), more, { cands: got ? got.cands : [], dayOk, widened: got && got.reach > req.detourKm ? got.reach : 0, suggestNights: put.length, lack: !!got && got.lack, fix });
     if (!got) return { error: 'この条件ではルート沿いに泊まれる場所が足りませんでした。泊まる場所の種類を増やすか、泊数を減らしてください。', fix };
     let p = await finalize(req, got.chosen, data);
     for (let i = 0; i < 3 && !p.approx && !r.approx; i++) {
@@ -544,7 +572,7 @@
     return Object.assign(p, more, { cands: got.cands, dayOk, widened: got.reach > req.detourKm ? got.reach : 0, suggestNights: Math.max(own.length, nightsFor(total, req.maxMin), req.nights ? 0 : got.chosen.length), lack: got.lack, fix });
   }
   // 宿を変えたあとも引き継ぐもの
-  const rest = p => ({ far: p.far, cands: p.cands, total: p.total, widened: p.widened, baseLegs: p.baseLegs, suggestNights: p.suggestNights, dayOk: p.dayOk, lack: p.lack, fix: p.fix });
+  const rest = p => ({ far: p.far, cands: p.cands, total: p.total, widened: p.widened, baseLegs: p.baseLegs, baseRoutes: p.baseRoutes, suggestNights: p.suggestNights, dayOk: p.dayOk, lack: p.lack, fix: p.fix });
 
   async function swap(p, i, spot, data) {
     let c = p.chosen[i].fixed ? p.chosen[i] : p.cands.filter(x => x.spot.id === spot.id).sort((a, b) => Math.abs(a.t - p.chosen[i].t) - Math.abs(b.t - p.chosen[i].t))[0];
@@ -611,5 +639,5 @@
     return out.filter(o => o.list.length);
   }
 
-  window.Planner = { bathKm, lodge, sleeps, shut, overSea, spare, season, SNOW, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay, openAt };
+  window.Planner = { keep, drop, kept, bathKm, lodge, sleeps, shut, overSea, spare, season, SNOW, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay, openAt };
 })();

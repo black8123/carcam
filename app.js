@@ -49,10 +49,11 @@
   /* ---- 保存 ---- */
   // 保存先の名前は旧名（泊まりみち）のまま。変えると保存した旅やキーが読めなくなる
   const KEY = 'tomarimichi.v1';
-  const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7, wx: true }, cost: { min: 50, home: 31, yen: {} } };
+  const defaults = { favs: [], custom: [], plans: [], car: { season: true, real: 75, startSoc: 100, reserve: 20, chargeKw: 50, acHours: 9, acKw: 0.7, wx: true }, road: { name: '', tel: '' }, cost: { min: 50, home: 31, yen: {} } };
   const readSaved = t => JSON.parse(String(t).replace(/"stay":90(?=[,}])/g, '"stay":120')); // 滞在の「1時間30分」はやめたので、前に選んだ所は2時間に読み替える
+  const roadTel = v => { const t = String(v || '').normalize('NFKC').replace(/[ー−‐―]/g, '-').trim(); return /^[#\d][\d-]{2,18}$/.test(t) ? t : ''; };
   let store = structuredClone(defaults);
-  try { const s = readSaved(localStorage.getItem(KEY)); if (s) store = clean(s); } catch (e) { /* 壊れていたら初期値で始める */ }
+  try { const s = readSaved(localStorage.getItem(KEY)); if (s) store = clean(s); } catch (e) { console.error(e); try { const t = localStorage.getItem(KEY); if (t) localStorage.setItem(KEY + '.bad', t); } catch (x) { /* 控えも残せない */ } } // 読めないときは初期値で始め、元の中身は別の名前で残す
   function clean(s) {
     const pt = o => o && typeof o.name === 'string' && Number.isFinite(o.lat) && Number.isFinite(o.lon);
     const car = { ...defaults.car };
@@ -60,6 +61,7 @@
     const cost = structuredClone(defaults.cost), sc = s.cost || {}, yen = v => Number.isFinite(v) && v >= 0 && v < 1e7;
     if (yen(sc.min)) cost.min = sc.min; if (yen(sc.home)) cost.home = sc.home; Object.entries(sc.yen || {}).forEach(([k, v]) => { if (yen(v)) cost.yen[k] = v; });
     return {
+      road: { name: s.road && typeof s.road.name === 'string' ? s.road.name.slice(0, 30) : '', tel: s.road ? roadTel(s.road.tel) : '' },
       cost,
       favs: (Array.isArray(s.favs) ? s.favs : []).filter(x => typeof x === 'string'),
       custom: (Array.isArray(s.custom) ? s.custom : []).filter(Boolean).map(newKind).filter(o => pt(o) && KINDS[o.kind] && typeof o.id === 'string'),
@@ -1308,7 +1310,10 @@
   /* ---- 天気 ----
      Open-Meteo の予報（16日先まで、キーなし・非営利は無料、CC BY 4.0 で、出す所の近くにリンクが要る）。
      送るのは目的地と宿の位置だけで、約1kmに丸める。出発地（自宅や現在地）は送らない */
-  const sky = new Map(), skyKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2), SKYBY = '<a class="skyby" href="https://open-meteo.com/" target="_blank" rel="noopener" title="天気の情報の提供元">Open-Meteo</a>'; // 利用条件で「天気を出す所のすぐ隣」にリンクが要る。日の帯・宿の行・雪の注意に小さく添える
+  const SKY = 'carcam.sky', sky = new Map(); try { const t = iso(new Date()); Object.entries(JSON.parse(localStorage.getItem(SKY)) || {}).forEach(([k, s]) => { if (s && s.daily && s.hourly && s.daily.time.includes(t)) sky.set(k, s); }); } catch (e) { /* 控えなし */ } // 圏外で開いたときは、前に取った予報を使う
+  const keepSky = () => { try { localStorage.setItem(SKY, JSON.stringify(Object.fromEntries([...sky].filter(([, s]) => s.daily).sort((a, b) => b[1].got - a[1].got).slice(0, 24)))); } catch (e) { /* 閉じるまで有効 */ } };
+  const skyOld = p => { const s = sky.get(skyKey(p)); return s && s.got && Date.now() - s.got > 432e5 ? `・${new Date(s.got).getMonth() + 1}/${new Date(s.got).getDate()}の予報` : ''; };
+  const skyKey = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2), SKYBY = '<a class="skyby" href="https://open-meteo.com/" target="_blank" rel="noopener" title="天気の情報の提供元">Open-Meteo</a>'; // 利用条件で「天気を出す所のすぐ隣」にリンクが要る。日の帯・宿の行・雪の注意に小さく添える
   $('planOut').addEventListener('click', e => { if (e.target.closest('.dayhead .skyby')) e.stopImmediatePropagation(); }, true); // 帯の中のリンクでは、たたまない
   let howOpen = false;
   // その日の天気を出す場所。いちばん長くいる目的地、なければ経由地、宿、前の晩の宿の順
@@ -1322,7 +1327,7 @@
     if (!skyIn(req)) return; const now = Date.now(), need = [...new Set(skyPts(days, req).map(skyKey))].filter(k => { const s = sky.get(k); return !s || now - s.at > (s.bad ? 6e4 : 36e5); }); if (!need.length) return;
     try {
       const at = i => need.map(k => k.split(',')[i]).join(','), r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${at(0)}&longitude=${at(1)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&hourly=temperature_2m&timezone=Asia%2FTokyo&forecast_days=16`, { signal: AbortSignal.timeout(6000), referrerPolicy: 'no-referrer' });
-      if (!r.ok) throw new Error('天気 ' + r.status); const j = [].concat(await r.json()); need.forEach((k, i) => { if (!j[i] || !j[i].daily || !j[i].hourly) throw new Error('天気の形が違う'); sky.set(k, { at: now, daily: j[i].daily, hourly: j[i].hourly }); });
+      if (!r.ok) throw new Error('天気 ' + r.status); const j = [].concat(await r.json()); need.forEach((k, i) => { if (!j[i] || !j[i].daily || !j[i].hourly) throw new Error('天気の形が違う'); sky.set(k, { at: now, got: now, daily: j[i].daily, hourly: j[i].hourly }); }); keepSky();
     } catch (e) { console.warn(e); need.forEach(k => sky.set(k, { ...sky.get(k), at: now, bad: true })); }
   };
   const skyDay = (p, date) => { const s = p && sky.get(skyKey(p)), i = s && s.daily ? s.daily.time.indexOf(date) : -1; if (i < 0 || s.daily.temperature_2m_max[i] == null || s.daily.weather_code[i] == null) return null; const v = s.daily; return { code: v.weather_code[i], max: v.temperature_2m_max[i], min: v.temperature_2m_min[i], pop: v.precipitation_probability_max[i], rise: v.sunrise[i].slice(11).replace(/^0/, ''), set: v.sunset[i].slice(11) }; };
@@ -1337,7 +1342,7 @@
   }
   function daySky(d) {
     const s = skySpot(d, plan.req), date = isoDay(plan.req.date, d.off), v = skyDay(s, date); if (!v) return ''; const t = skyText(v);
-    return `<i class="sky">${line(SKYPIC[t[1]])}<em><b>${t[0]}　${deg(v.max)} / ${deg(v.min)}</b><small>${esc(shortName(s.name))}${v.pop == null ? '' : `・降水確率${v.pop}%`}・日の入り${v.set}${date > isoDay(iso(new Date()), 7) ? '・変わることがあります' : ''}　${SKYBY}</small></em></i>`;
+    return `<i class="sky">${line(SKYPIC[t[1]])}<em><b>${t[0]}　${deg(v.max)} / ${deg(v.min)}</b><small>${esc(shortName(s.name))}${v.pop == null ? '' : `・降水確率${v.pop}%`}・日の入り${v.set}${date > isoDay(iso(new Date()), 7) ? '・変わることがあります' : ''}${skyOld(s)}　${SKYBY}</small></em></i>`;
   }
   function nightSky(d, off) {
     const s = d.night.spot, a = d.air, t = s.kind === 'hotel' ? null : a ? a.t : data.skyNight(s, plan.req.date, off, 9), v = skyDay(s, isoDay(plan.req.date, off + 1));
@@ -1811,7 +1816,7 @@
 
   /* ---- 保存した旅 ---- */
   function drawSaved() {
-    $('savedList').innerHTML = store.plans.length ? store.plans.map((p, i) => `<li><h3>${esc(typeof p.name === 'string' && p.name || p.title)}</h3><p class="meta">${typeof p.name === 'string' && p.name ? esc(p.title) + '<br>' : ''}${dateOf(p.req.date, 0)}出発・${p.spots.length ? '宿: ' + p.spots.map(s => esc(s.name)).join('、') : '日帰り'}</p><div class="actions"><button data-act="load" data-i="${i}">開く</button><button data-act="unsave" data-i="${i}">削除</button></div></li>`).join('') : '<li>まだありません。「旅程作成」で提案された旅を保存すると、ここに並びます。</li>';
+    $('savedList').innerHTML = store.plans.length ? store.plans.map((p, i) => `<li><h3>${esc(typeof p.name === 'string' && p.name || p.title)}</h3><p class="meta">${typeof p.name === 'string' && p.name ? esc(p.title) + '<br>' : ''}${dateOf(p.req.date, 0)}出発・${p.spots.length ? '宿: ' + p.spots.map(s => esc(s.name)).join('、') : '日帰り'}<br>${offOk.has(p.id) ? '<b class="ready">圏外でも開けます</b>' : '電波のある所で一度開くと、圏外でも開けます'}</p><div class="actions"><button data-act="load" data-i="${i}">開く</button><button data-act="unsave" data-i="${i}">削除</button></div></li>`).join('') : '<li>まだありません。「旅程作成」で提案された旅を保存すると、ここに並びます。</li>';
   }
   function packPlan() {
     const r = plan.req, cut = c => ({ leg: c.leg, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) });
@@ -1827,7 +1832,12 @@
     return openOne() ? '<button type="button" data-act="save" data-over="1">上書き保存</button><button type="button" data-act="save" title="別の旅として保存">別に保存</button>' : '<button type="button" data-act="save">この旅を保存</button>';
   }
   // 保存のボタンは「旅程を作成」の右に置く（本人の希望）。旅程がないときは出さない
-  function drawSave(done) { if (plan) $('saveBox').innerHTML = saveHtml(done); }
+  function drawSave(done) {
+    if (!plan) return; $('saveBox').innerHTML = saveHtml(done); const g = sigOf(packPlan()), o = store.plans.find(p => sigOf(p) === g); if (!o || plan.approx) return;
+    P.keep(o.id, plan).then(readKept); if (window.PHONE && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* 端末まかせ */ });
+  }
+  // 圏外でも開ける旅（道のりの控えがそろっている旅）
+  let offOk = new Set(); const readKept = () => P.kept().then(s => { offOk = s; if (current === 'saved') drawSaved(); });
   function savePlan(over) {
     const was = store.plans.slice(), old = over && openOne(), p = { ...packPlan(), id: old ? old.id : 'p' + Date.now() };
     if (old) store.plans[store.plans.indexOf(old)] = p; else store.plans.unshift(p);
@@ -1836,12 +1846,7 @@
   // 保存した形から旅程を組み直す。途中でほかの操作が始まったら null
   async function rebuild(p, my) {
     const req = { ...p.req, kinds: new Set(usable(p.req.kinds).length ? usable(p.req.kinds) : newKinds(['rv', 'auto', 'camp'])), favs: new Set(store.favs), car: { ...carFor(p.req.date), ...(Number.isFinite(p.req.soc0) ? { startSoc: p.req.soc0 } : {}) }, nights: p.spots.length || -1 };
-    const q = await P.plan(req, data); if (my !== busy) return null;
-    if (q.error) return q;
-    if (!p.spots.length) return q; // 日帰り
-    // 保存した宿で上書きして確定し直す
-    q.chosen = p.spots.map(s => ({ spot: byId.get(s.id) || s.spot, leg: s.leg, t: s.t, off: s.off, cost: 0, ...(s.fixed ? { fixed: true } : {}) }));
-    const w = await P.swap(q, 0, q.chosen[0].spot, data); return my === busy ? w : null;
+    const q = await P.plan(req, data, p.spots.length ? p.spots.map(s => ({ spot: byId.get(s.id) || s.spot, leg: s.leg, t: s.t, off: s.off, cost: 0, ...(s.fixed ? { fixed: true } : {}) })) : undefined); return my === busy ? q : null; // 宿は保存したものを使う
   }
   async function loadPlan(p, btn) {
     btn.disabled = true; btn.textContent = '読み込んでいます'; const my = ++busy;
@@ -1923,7 +1928,7 @@
     document.querySelectorAll('#panel > section').forEach(s => s.hidden = s.dataset.view !== n); $('panel').scrollTop = 0;
     drawBorder();
     if (n === 'plan') plan ? drawPlan(true) : drawPlanSpots();
-    if (n === 'saved') drawSaved(); if (n === 'car') { drawCar(); showUse(); }
+    if (n === 'saved') { drawSaved(); readKept(); } if (n === 'car') { drawCar(); showUse(); }
   }
   // 目的地や出発地を足したら、足した欄が見えるようにする
   const toPlan = () => { tab('plan'); $('panel').scrollTop = 0; };
@@ -1985,7 +1990,7 @@
     if (a === 'rulePark') { const d = dests[+b.dataset.i], r = d && ruleOf(d); if (!r || !r.park) return; const { sleep, ...keep } = d; dests[+b.dataset.i] = copy({ ...keep, id: undefined, name: r.park[0], lat: r.park[1], lon: r.park[2] }); drawDests(); $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'nights') { $('nights').value = b.dataset.n; $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'load') loadPlan(store.plans[+b.dataset.i], b);
-    if (a === 'unsave' && confirm('この旅を削除しますか？')) { store.plans.splice(+b.dataset.i, 1); save(); drawSaved(); drawSave(); }
+    if (a === 'unsave' && confirm('この旅を削除しますか？')) { P.drop(store.plans.splice(+b.dataset.i, 1)[0].id); save(); drawSaved(); drawSave(); }
   });
   drawPlanSpots();
 
@@ -2156,7 +2161,10 @@
   const TODAY = 'carcam.today'; let td = { sig: '', day: 0, at: 0, delay: 0, orig: null }; try { const t = JSON.parse(localStorage.getItem(TODAY)); if (t && typeof t.sig === 'string' && Number.isInteger(t.day) && Number.isInteger(t.at)) td = { ...td, ...t, delay: +t.delay || 0 }; } catch (e) { /* 最初から */ }
   const keepToday = () => { try { localStorage.setItem(TODAY, JSON.stringify(td)); } catch (e) { /* 閉じるまで有効 */ } }, daySig = () => JSON.stringify([plan.req.date, plan.req.first ?? '', tripKey(plan.req.dests), plan.chosen.map(c => c.spot.id)]);
   const todayBox = document.createElement('dialog'); todayBox.id = 'today'; todayBox.setAttribute('aria-label', '当日モード'); document.body.append(todayBox);
-  const evKey = s => s.name + '|' + s.lat.toFixed(3), nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }, onDay = d => iso(new Date()) === isoDay(plan.req.date, d.off);
+  const evKey = s => s.name + '|' + s.lat.toFixed(3), nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  // その日の0時からの、いまの時刻（分）。夜中の4時までは前の日の続きとみる。旅のその日でなければ null
+  const dayNow = d => { const t = iso(new Date()), m = nowMin(); return t === isoDay(plan.req.date, d.off) ? m : m < 240 && t === isoDay(plan.req.date, d.off + 1) ? m + 1440 : null; }, onDay = d => dayNow(d) != null;
+  let inns = null; // 代わりの宿を選んでいる間の { at: いまの場所, near: 予定の宿から測ったか, k: 種類, n: 出す数 }
   function todaySteps(d) {
     const out = [];
     d.events.forEach((e, k) => {
@@ -2178,14 +2186,35 @@
   }
   const navUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(5)},${p.lon.toFixed(5)}&travelmode=driving&dir_action=navigate`;
   function openToday() {
-    if (!plan) return; const s = daySig(), i = plan.days.findIndex(onDay); if (td.sig !== s) td = { sig: s, day: Math.max(0, i), at: 0, delay: 0, orig: null }; else if (i >= 0 && i !== td.day) td = { ...td, day: i, at: 0, delay: 0 };
-    keepToday(); drawToday(); if (!todayBox.open) todayBox.showModal(); todayBox.scrollTop = 0;
+    if (!plan) return; const s = daySig(), i = plan.days.findIndex(onDay); if (td.sig !== s) td = { sig: s, day: Math.max(0, i), at: 0, delay: 0, orig: null }; else if (i >= 0 && i !== td.day && !(plan.days[td.day] && onDay(plan.days[td.day]))) td = { ...td, day: i, at: 0, delay: 0 };
+    inns = null; keepToday(); drawToday(); if (!todayBox.open) todayBox.showModal(); todayBox.scrollTop = 0;
+  }
+  /* 代わりの宿。満車のときや、うるさくて眠れないときに、いまの場所から近い順に出す。空きは分からないので、電話とサイトを添える */
+  const INNK = { car: ['RVパーク・道の駅など', s => isRv(s.kind) || ['conv', 'other', 'michi'].includes(s.kind)], camp: ['キャンプ場', s => s.kind === 'auto' || s.kind === 'camp'], hotel: ['ホテル', s => s.kind === 'hotel'] };
+  function innList(d) {
+    const m = +isoDay(plan.req.date, d.off).slice(5, 7), bad = new Set(inns.bad), on = d.stops.concat(d.from, { ...inns.at });
+    return data.spots.filter(s => INNK[inns.k][1](s) && s.id !== d.night.spot.id && !bad.has(s.id) && P.season(s, m) !== 'closed' && !P.shut(s, plan.req.date, d.off) && !P.overSea(s, on))
+      .map(s => ({ s, km: P.km(inns.at.lat, inns.at.lon, s.lat, s.lon), ask: P.season(s, m) === 'ask' })).filter(x => x.km > .15 && x.km < 80).sort((a, b) => a.km - b.km);
+  }
+  const kmText = k => k < 1 ? Math.max(50, Math.round(k * 20) * 50) + 'm' : k < 10 ? k.toFixed(1) + 'km' : Math.round(k) + 'km', telLink = v => { const t = String(v || '').split(';')[0].replace(/^\+81[-\s]?0?/, '0').trim(); return t ? `<a class="tdlink" href="tel:${esc(t.replace(/[^\d+#*]/g, '').replace('#', '%23'))}">電話 ${esc(t)}</a>` : ''; };
+  function drawInns(msg = '') {
+    const d = plan.days[td.day], all = innList(d), l = all.slice(0, inns.n);
+    todayBox.innerHTML = `<div class="tdhead"><b>近くの別の宿</b><button type="button" data-td="innx">戻る</button></div>${msg ? `<p class="warn" role="status">${esc(msg)}</p>` : ''}
+      <p class="tdnow">予定の宿: ${esc(d.night.spot.name)}</p><div class="tdtabs" role="group" aria-label="宿の種類">${Object.entries(INNK).map(([k, v]) => `<button type="button" data-td="innk" data-k="${k}" aria-pressed="${k === inns.k}">${v[0]}</button>`).join('')}</div>
+      <p class="note">${inns.near ? '現在地が分からないため、予定の宿から近い順です。' : 'いまいる所から近い順です。'}距離は直線です。空きと受付時間は、行く前に確かめてください。</p>
+      ${l.length ? `<ul class="tdinns">${l.map(({ s, km, ask }) => { const u = safeUrl(s.id in SITES ? SITES[s.id] : s.url); return `<li><h3>${placePic(s)}<span>${esc(s.name)}</span><b>${kmText(km)}</b></h3><p>${esc(isRv(s.kind) ? 'RVパーク' : s.kind === 'other' ? '車中泊できる所' : KINDS[s.kind].n)}${feats(s) ? '・' + feats(s) : ''}${ask ? '・冬の営業は要確認' : ''}</p><div>${telLink(s.tel)}${u ? `<a class="tdlink" href="${esc(u)}" target="_blank" rel="noopener">サイト</a>` : ''}<a class="tdlink" href="${esc(mapUrl(s))}" target="_blank" rel="noopener">地図</a><button type="button" class="primary" data-td="innok" data-id="${esc(s.id)}">ここに変える</button></div></li>`; }).join('')}</ul>${all.length > l.length ? '<button type="button" data-td="innmore">さらに表示</button>' : ''}` : '<p class="tdnow">80km以内に見つかりませんでした。別の種類を選んでください。</p>'}`;
+  }
+  const mapUrl = p => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ' ' + p.lat.toFixed(5) + ',' + p.lon.toFixed(5))}`;
+  async function openInns(b) {
+    const d = plan.days[td.day]; b.disabled = true; b.textContent = '現在地を調べています'; let at = null; try { at = await where(); } catch (e) { /* 予定の宿から探す */ }
+    if (!todayBox.open) return; inns = { at: at || d.night.spot, near: !at, k: 'car', n: 6, bad: [d.night.spot.id, ...(td.bad || [])] }; drawInns(); todayBox.scrollTop = 0;
   }
   function drawToday(msg = '') {
-    const d = plan.days[td.day] || plan.days[0], steps = todaySteps(d), live = onDay(d), at = Math.min(td.at, steps.length), x = steps[at], was = steps[at - 1], late = live && x && x.arr != null ? Math.max(td.delay, nowMin() - x.arr) : td.delay, est = m => clock(m + (live ? Math.max(0, late) : 0)), over = live && !!x && x.arr != null && nowMin() > x.arr + td.delay + 5;
-    const plans = live && late >= 10 ? `<p class="late">予定より約${dur(late)}${over ? '以上' : ''}遅れています</p>` : '';
+    if (inns) return drawInns(msg);
+    const d = plan.days[td.day] || plan.days[0], steps = todaySteps(d), live = onDay(d), at = Math.min(td.at, steps.length), x = steps[at], was = steps[at - 1], now = dayNow(d), late = live && x && x.arr != null ? Math.max(td.delay, now - x.arr) : td.delay, est = m => clock(m + (live ? Math.max(0, late) : 0)), over = live && !!x && x.arr != null && now > x.arr + td.delay + 5;
+    const plans = live && x && late >= 10 ? `<p class="late">予定より約${dur(late)}${over ? '以上' : ''}遅れています</p>` : '';
     const gap = x && x.e && !x.e.stop.bath ? openState({ ...x.e, clock: x.arr + Math.max(0, late) }, d) : null;
-    todayBox.innerHTML = `<div class="tdhead"><b>当日モード</b>${plan.days.length > 1 ? `<select data-td="day" aria-label="日">${plan.days.map((y, i) => `<option value="${i}" ${i === td.day ? 'selected' : ''}>${y.off + 1}日目 ${dateOf(plan.req.date, y.off)}</option>`).join('')}</select>` : `<span>${dateOf(plan.req.date, d.off)}</span>`}<button type="button" data-td="x">閉じる</button></div>
+    todayBox.innerHTML = `<div class="tdhead"><b>当日モード</b>${plan.days.length > 1 ? `<select data-td="day" aria-label="日">${plan.days.map((y, i) => `<option value="${i}" ${i === td.day ? 'selected' : ''}>${y.off + 1}日目 ${dateOf(plan.req.date, y.off)}</option>`).join('')}</select>` : `<span>${dateOf(plan.req.date, d.off)}</span>`}<button type="button" class="tdsos" data-td="sos">もしもの時</button><button type="button" data-td="x">閉じる</button></div>
       ${msg ? `<p class="warn" role="status">${esc(msg)}</p>` : ''}${live ? '' : '<p class="note">今日は、この日の旅の日ではありません。時刻は予定のまま出しています。</p>'}${plans}
       ${at ? `<p class="tdnow">いま：${esc(was.name)}${was.dep != null && x ? `<br>${est(was.dep)}に出発の予定` : ''}</p>` : `<p class="tdnow">${clock(d.depart)}に出発：${esc(d.from.name)}</p>`}
       ${x ? `<div class="tdcard"><small>次の行き先</small><h2>${x.pic || ''}<span>${esc(x.name)}</span></h2>${x.sub ? `<p>${esc(x.sub)}</p>` : ''}${x.arr != null ? `<p class="tdtime">${over ? `<b>${clock(x.arr + td.delay)}</b> に着く予定でした` : `<b>${est(x.arr)}</b> に着く予定`}</p>` : ''}${gap ? `<p class="ask">${gap.text}</p>` : ''}
@@ -2194,30 +2223,74 @@
         ${x.kind === 'charge' && x.st ? '<button type="button" data-td="bad">使えなかった。別の充電器にする</button>' : x.kind === 'dest' || x.kind === 'bath' ? '<button type="button" data-td="skip">ここに寄らずに組み直す</button>' : ''}</div>` : `<div class="tdcard"><h2><span>この日の予定は終わりです</span></h2>${plan.days[td.day + 1] ? `<p>明日は${clock(plan.days[td.day + 1].depart)}に出発の予定です。</p>` : '<p>おつかれさまでした。</p>'}</div>`}
       ${at ? '<button type="button" class="link" data-td="back">1つ前に戻す</button>' : ''}
       ${steps.length > at + 1 ? `<h3>このあと</h3><ol class="tdlist">${steps.slice(at + 1).map(y => `<li><time>${y.arr == null ? '' : est(y.arr)}</time><span>${esc(y.name)}${y.sub ? `<small>${esc(y.sub)}</small>` : ''}</span></li>`).join('')}</ol>` : ''}
-      ${x ? `<div class="tdredo"><h3>予定がずれたとき</h3><div class="tdsoc"><label for="tdSoc">いまの電池</label><input type="number" id="tdSoc" inputmode="numeric" min="5" max="100" value="${socNow(d, steps)}"><span>%</span></div><button type="button" data-td="redo" ${live ? '' : 'disabled'}>いまの場所と時刻で組み直す</button><p class="note">${live ? '宿と残りの行き先はそのままで、時刻と充電を計算し直します。電池は車の表示に合わせて直してください。' : '旅の当日に使えます。'}</p></div>` : ''}${td.orig ? '<button type="button" class="link" data-td="orig">組み直す前の旅程に戻す</button>' : ''}`;
+      ${x ? `<div class="tdredo"><h3>予定がずれたとき</h3><div class="tdsoc"><label for="tdSoc">いまの電池</label><input type="number" id="tdSoc" inputmode="numeric" min="5" max="100" value="${socNow(d, steps)}"><span>%</span></div><button type="button" data-td="redo" ${live ? '' : 'disabled'}>いまの場所と時刻で組み直す</button><p class="note">${live ? '宿と残りの行き先はそのままで、時刻と充電を計算し直します。電池は車の表示に合わせて直してください。' : '旅の当日に使えます。'}</p></div>` : ''}${d.night ? `<div class="tdredo"><h3>満車や、うるさくて眠れないとき</h3><button type="button" data-td="inns" ${live ? '' : 'disabled'}>近くの別の宿に変える</button>${live ? '' : '<p class="note">旅の当日に使えます。</p>'}</div>` : ''}${td.orig ? '<button type="button" class="link" data-td="orig">組み直す前の旅程に戻す</button>' : ''}`;
   }
   const where = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: Math.round(p.coords.latitude * 1000) / 1000, lon: Math.round(p.coords.longitude * 1000) / 1000 }), no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }) : no(new Error('none')));
-  async function redoToday(how) {
-    const d = plan.days[td.day], steps = todaySteps(d), left = steps.slice(td.at), x = left[0], soc0 = Math.min(100, Math.max(5, +$('tdSoc').value || socNow(d, steps))), bad = (plan.req.badEv || []).concat(how === 'bad' && x.st ? [evKey(x.st)] : []); if (!onDay(d)) return drawToday('組み直しは、旅の当日に使えます。'); if (busyPlan()) return;
-    todayBox.querySelectorAll('button, select').forEach(b => { b.disabled = true; }); const btn = todayBox.querySelector(`[data-td=${how}]`); btn.textContent = '組み直しています'; let here; try { here = await where(); } catch (e) { return drawToday(e && e.code === 1 ? '現在地の利用が許可されていません。スマホの設定で許可してください。' : '現在地が分かりませんでした。もう一度お試しください。'); }
-    const keep = s => s.role === 'dest' && (s.slept || left.some((y, i) => y.stop === s && !(how === 'skip' && i === 0))), dests1 = [], spots = [];
-    plan.days.slice(td.day).forEach((y, i) => { y.stops.filter(s => i ? s.role === 'dest' : keep(s)).forEach(s => dests1.push(copy({ ...s, stay: s.full || s.stay }))); if (y.night) { const c = plan.chosen[y.last.night]; spots.push({ id: c.spot.id, name: c.spot.name, spot: c.spot, leg: dests1.length, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) }); } });
-    if (!dests1.length && !plan.req.round) return drawToday('残りの行き先がないため、組み直せません。');
+  // how: redo いまの場所で / skip 次に寄らない / bad 充電器が使えなかった / inn 今夜の宿を inn に変える
+  async function redoToday(how, inn) {
+    const d = plan.days[td.day], steps = todaySteps(d), left = steps.slice(td.at), x = left[0], soc0 = Math.min(100, Math.max(5, +($('tdSoc') || {}).value || socNow(d, steps))), bad = (plan.req.badEv || []).concat(how === 'bad' && x.st ? [evKey(x.st)] : []); if (!onDay(d)) return drawToday('組み直しは、旅の当日に使えます。'); if (busyPlan()) return;
+    todayBox.querySelectorAll('button, select').forEach(b => { b.disabled = true; }); const btn = inn ? [...todayBox.querySelectorAll('[data-td=innok]')].find(b => b.dataset.id === inn.id) : todayBox.querySelector(`[data-td=${how}]`), back = inns; inns = null; btn.textContent = '組み直しています'; let here; try { here = await where(); } catch (e) { inns = back; return drawToday(e && e.code === 1 ? '現在地の利用が許可されていません。スマホの設定で許可してください。' : '現在地が分かりませんでした。もう一度お試しください。'); }
+    const keep = s => s.role === 'dest' && (s.slept ? !inn : left.some((y, i) => y.stop === s && !(how === 'skip' && i === 0))), dests1 = [], spots = [];
+    plan.days.slice(td.day).forEach((y, i) => { y.stops.filter(s => i ? s.role === 'dest' : keep(s)).forEach(s => dests1.push(copy({ ...s, stay: s.full || s.stay }))); if (y.night) { const c0 = plan.chosen[y.last.night], c = inn && !i ? { spot: inn, t: c0.t, off: 0 } : c0; spots.push({ id: c.spot.id, name: c.spot.name, spot: c.spot, leg: dests1.length, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) }); } });
+    if (!dests1.length && !plan.req.round && !spots.length) return drawToday('残りの行き先がないため、組み直せません。');
     const shift = k => { const m = /^day(\d+)$/.exec(k); return m ? 'day' + (m[1] - d.off) : k; }, before = packPlan(), orig = td.orig || { ...before, id: openId || 'p0' }, old = plan, name = ownName(plan) || tripOf(plan).name;
-    const p = { ...before, id: openId, name, named: true, meals: Object.fromEntries(Object.entries(before.meals).map(([k, m]) => [shift(k), m])), apart: [...apart].map(n => n - d.off).filter(n => n >= 0), spots, req: { ...before.req, start: { name: '現在地', ...here, point: true, here: true }, goal: copy(plan.req.goal || plan.req.start), dests: dests1, date: iso(new Date()), first: Math.ceil(nowMin() / 5) * 5, ate: !left.some(y => y.kind === 'lunch' || y.eat), soc0, badEv: bad } };
+    const p = { ...before, id: openId, name, named: true, meals: Object.fromEntries(Object.entries(before.meals).map(([k, m]) => [shift(k), m])), apart: [...apart].map(n => n - d.off).filter(n => n >= 0), spots, req: { ...before.req, start: { name: '現在地', ...here, point: true, here: true }, goal: copy(plan.req.goal || plan.req.start), dests: dests1, date: isoDay(plan.req.date, d.off), first: Math.ceil(dayNow(d) / 5) * 5, ate: !left.some(y => y.kind === 'lunch' || y.eat), soc0, badEv: bad } };
     await loadPlan(p, btn); if (plan === old) return drawToday('組み直せませんでした。通信状態を確かめてください。');
-    td = { sig: daySig(), day: 0, at: 0, delay: 0, orig }; keepToday(); keepLast(); drawToday('いまの場所と時刻で組み直しました。'); todayBox.scrollTop = 0;
+    td = { sig: daySig(), day: 0, at: 0, delay: 0, orig, bad: (td.bad || []).concat(inn ? d.night.spot.id : []) }; keepToday(); keepLast(); drawToday((inn ? `今夜の宿を「${inn.name}」に変えました。` : 'いまの場所と時刻で組み直しました。') + (plan.approx ? '電波がないため、道のりは直線距離からの目安です。電波のある所でもう一度組み直してください。' : '')); todayBox.scrollTop = 0;
   }
   todayBox.addEventListener('change', e => { if (e.target.dataset.td === 'day') { td = { ...td, day: +e.target.value, at: 0, delay: 0 }; keepToday(); drawToday(); } });
   todayBox.addEventListener('click', async e => {
     const k = (e.target.closest('button[data-td]') || { dataset: {} }).dataset.td; if (!k || !plan) return; const d = plan.days[td.day], x = todaySteps(d)[td.at];
     if (k === 'x') todayBox.close();
-    if (k === 'next') { td = { ...td, at: td.at + 1, delay: onDay(d) && x.arr != null ? Math.round((nowMin() - x.arr) / 5) * 5 : td.delay }; keepToday(); drawToday(); todayBox.scrollTop = 0; }
+    if (k === 'next') { td = { ...td, at: td.at + 1, delay: onDay(d) && x.arr != null ? Math.round((dayNow(d) - x.arr) / 5) * 5 : td.delay }; keepToday(); drawToday(); todayBox.scrollTop = 0; }
     if (k === 'back') { td = { ...td, at: Math.max(0, td.at - 1) }; keepToday(); drawToday(); }
+    if (k === 'sos') openSos();
+    if (k === 'inns') openInns(e.target.closest('button'));
+    if (k === 'innx') { inns = null; drawToday(); todayBox.scrollTop = 0; }
+    if (k === 'innk') { inns.k = e.target.dataset.k; inns.n = 6; drawInns(); }
+    if (k === 'innmore') { inns.n += 6; drawInns(); }
+    if (k === 'innok') { const s = byId.get(e.target.dataset.id); if (s) redoToday('inn', s); }
     if (k === 'redo' || k === 'skip' || k === 'bad') redoToday(k);
     if (k === 'orig') { const o = td.orig, old = plan; await loadPlan(clean({ plans: [o] }).plans[0], e.target); if (plan !== old) { td = { sig: '', day: 0, at: 0, delay: 0, orig: null }; openToday(); } else drawToday('戻せませんでした。通信状態を確かめてください。'); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && todayBox.open && plan && !busyPlan()) drawToday(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && todayBox.open && plan && !busyPlan() && !inns) drawToday(); });
+  todayBox.addEventListener('cancel', e => { if (inns) { e.preventDefault(); inns = null; drawToday(); } }); // 戻る操作では、ひとつ前の画面へ
+
+  /* ---- もしもの時（スマホ版） ---- 緊急の電話と、いまの場所から近い病院・警察・急速充電器。データは端末の中にあるので、圏外でも一覧は出る。現在地は外へ送らない。
+     番号は公式ページで確認（2027-01-02）: #7119 は消防庁、#9910 は国土交通省、#8139 は JAF */
+  const sosBox = document.createElement('dialog'); sosBox.id = 'sos'; sosBox.setAttribute('aria-label', 'もしもの時'); document.body.append(sosBox);
+  let sosLoad = null, sosAt = null, sosMax = {}; const loadSos = () => sosLoad = sosLoad || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'data/sos.js'; s.onload = ok; s.onerror = () => { sosLoad = null; s.remove(); no(new Error('病院と警察の一覧を読み込めません')); }; document.head.append(s); });
+  const callBtn = (t, n, sub, big) => `<a class="call ${big ? 'big' : ''}" href="tel:${esc(t.replace(/[^\d+#*]/g, '').replace('#', '%23'))}"><b>${esc(n)}</b><span>${sub}</span></a>`;
+  function sosRows(k, title, l, note, sub) {
+    const near = l.map(s => ({ s, km: P.km(sosAt.lat, sosAt.lon, s.lat, s.lon) })).filter(x => x.km < 100).sort((a, b) => a.km - b.km), n = sosMax[k] || 3;
+    return `<h3>${title}</h3>${note}${near.length ? `<ul class="tdinns">${near.slice(0, n).map(({ s, km }) => `<li><h3><span>${esc(s.name)}</span><b>${kmText(km)}</b></h3>${sub(s)}<div>${telLink(s.tel)}<a class="tdlink" href="${esc(mapUrl(s))}" target="_blank" rel="noopener">${s.tel || k === 'ev' ? '地図' : '地図と電話番号'}</a><a class="tdlink go" href="${esc(navUrl(s))}" target="_blank" rel="noopener">ナビ</a></div></li>`).join('')}</ul>${near.length > n ? `<button type="button" data-sos="more" data-k="${k}">さらに表示</button>` : ''}` : '<p class="note">100km以内に見つかりません。</p>'}`;
+  }
+  function drawSos(msg = '') {
+    const r = store.road, S = window.SOS, pt = a => ({ name: a[0], lat: a[1], lon: a[2], tel: a[3] || '', er: !!a[4] }), at = sosAt, mark = at && data.spots.concat(sights).reduce((m, s) => { const k = P.km(at.lat, at.lon, s.lat, s.lon); return k < m.k ? { k, s } : m; }, { k: 30, s: null });
+    sosBox.innerHTML = `<div class="tdhead"><b>もしもの時</b><button type="button" data-sos="x">閉じる</button></div>
+      <div class="calls">${callBtn('119', '119', '救急・火事', true)}${callBtn('110', '110', '事故・事件', true)}${callBtn('#7119', '#7119', '救急車を呼ぶか迷うとき<br>（使えない地域・時間あり）')}${r.tel ? callBtn(r.tel, r.name || 'ロードサービス', esc(r.tel)) : callBtn('#8139', '#8139', 'JAF ロードサービス<br>（会員でなくても有料で可）')}${callBtn('#9910', '#9910', '道路の穴や落下物')}</div>
+      ${r.tel ? '' : '<p class="note">自分のロードサービスの番号は、「設定」で登録できます。</p>'}
+      <h3>いまいる所</h3>${at ? `<p class="sosat"><b>北緯 ${at.lat.toFixed(5)}　東経 ${at.lon.toFixed(5)}</b>${mark.s ? `<br>「${esc(mark.s.name)}」から約${kmText(mark.k)}` : ''}${at.acc > 100 ? `<br>${Math.round(at.acc / 10) * 10}mほどずれていることがあります` : ''}</p><div class="sosrow"><button type="button" data-sos="copy">位置をコピー</button><a class="tdlink" href="https://www.google.com/maps/search/?api=1&query=${at.lat.toFixed(5)},${at.lon.toFixed(5)}" target="_blank" rel="noopener">地図</a><button type="button" data-sos="here">取り直す</button></div>` : `<p class="note" role="status">${esc(msg || '現在地を調べています')}</p>${msg ? '<button type="button" data-sos="here">もう一度調べる</button>' : ''}`}
+      ${at && S ? sosRows('hos', '近くの病院', S.hos.map(pt), '<p class="note">救急を受け付けているかは、行く前に電話で確かめてください。<a href="https://www.iryou.teikyouseido.mhlw.go.jp/" target="_blank" rel="noopener">いま診療中の病院を探す（厚生労働省）</a></p>', s => s.er ? '<p>救急あり（OpenStreetMapの登録）</p>' : '') + sosRows('pol', '近くの警察', S.pol.map(pt), '', () => '') : at ? `<p class="note">${sosLoad ? '病院と警察の一覧を読み込んでいます' : '病院と警察の一覧を読み込めませんでした。'}</p>` : ''}
+      ${at ? sosRows('ev', '近くの急速充電器', data.ev.filter(e => e.type === 'chademo'), '', s => `<p>${[s.kw && s.kw + 'kW', s.hours, s.hw && '高速道路の中'].filter(Boolean).map(esc).join('・')}</p>`) : ''}
+      <p class="note">距離は直線です。病院と警察の位置: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>`;
+  }
+  function findSos() {
+    sosAt = null; drawSos(); loadSos().then(() => { if (sosBox.open && sosAt) drawSos(); }, () => { if (sosBox.open && sosAt) drawSos(); });
+    const bad = e => drawSos(e && e.code === 1 ? '現在地の利用が許可されていません。スマホの設定で許可してください。' : '現在地が分かりませんでした。'); if (!navigator.geolocation) return bad();
+    navigator.geolocation.getCurrentPosition(p => { sosAt = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 0 }; if (sosBox.open) drawSos(); }, bad, { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
+  }
+  function openSos() { sosMax = {}; if (!sosBox.open) sosBox.showModal(); findSos(); sosBox.scrollTop = 0; }
+  sosBox.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-sos]'); if (!b) return; const k = b.dataset.sos;
+    if (k === 'x') sosBox.close(); if (k === 'here') findSos(); if (k === 'more') { sosMax[b.dataset.k] = (sosMax[b.dataset.k] || 3) + 5; drawSos(); }
+    if (k === 'copy') { try { await navigator.clipboard.writeText(`${sosAt.lat.toFixed(5)},${sosAt.lon.toFixed(5)}`); b.textContent = 'コピーしました'; } catch (x) { b.textContent = 'コピーできませんでした'; } }
+  });
+  if (window.PHONE) {
+    const f = $('sosSet'); f.hidden = false; f.innerHTML = `<h2>もしもの時</h2><p class="note">緊急の電話と、いまいる所に近い病院・警察・充電器を出します。</p><button type="button" class="primary" id="sosGo">もしもの時を開く</button><div class="roadset"><div class="field"><label for="roadName">ロードサービスの名前</label><input id="roadName" maxlength="30" autocomplete="off" placeholder="例: 保険のロードサービス"></div><div class="field"><label for="roadTel">電話番号</label><input id="roadTel" type="tel" maxlength="20" autocomplete="off"></div></div><p class="note" id="roadMsg" role="status"></p>`;
+    const fill = () => { $('roadName').value = store.road.name; $('roadTel').value = store.road.tel; }; fill(); document.querySelector('[data-tab=car]').addEventListener('click', fill); $('sosGo').onclick = openSos;
+    f.onchange = () => { const t = roadTel($('roadTel').value), bad = !!$('roadTel').value.trim() && !t; if (!bad) { store.road = { name: $('roadName').value.trim(), tel: t }; $('roadTel').value = t; } $('roadMsg').textContent = bad ? '電話番号の形を確かめてください。' : save() ? 'この端末に保存しました。' : ''; };
+  }
 
   /* ---- 地図の混み合い（スマホ版） ---- 札や大きい印と重なる名所・イベントの印は小さな点にする。拡大すると元の大きさに戻る */
   function thin() {
