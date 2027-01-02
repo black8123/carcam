@@ -394,6 +394,30 @@
   const hoursOn = (p, date) => { const l = hoursFor(p); if (!l) return null; const x = mmdd(date), [y, m, d] = date.split('-').map(Number), w = String(new Date(y, m - 1, d).getDay()); let r = [-1, -1]; l.forEach(h => { if (inSpan(x, h) && h[2].includes(w)) r = [h[3], h[4]]; }); return r; };
   const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
   const openLine = p => { const date = dayFor(), h = hoursOn(p, date); return !h ? '' : `<p>${mdw(date)}の時間: ${h[0] < 0 ? '休みの登録です' : hm(h[0]) + '〜' + hm(h[1])}<small class="sub2">（登録の情報。行く前に確認）</small></p>`; };
+  /* ---- 名所の説明 ----
+     ウィキペディア日本語版の記事の書き出しを、開いたときに読む（CC BY-SA 4.0。記事と利用条件へのリンクを添える）。控えは持たない。
+     記事名は data/wiki.js（1 は名所の名前と同じ、数字でなければ記事名）。ない所は、名前の合う記事の位置が10km以内のときだけ使う */
+  const WIKI = window.WIKI || {}, abouts = new Map(), aboutKey = s => s.name + '|' + s.lat, CCBY = '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 4.0</a>';
+  const sightAt = p => p.i >= 0 && sights[p.i] === p ? p : sights.find(s => s.name === p.name && P.km(s.lat, s.lon, p.lat, p.lon) < 1);
+  // 読みがななどのかっこを除き、文の切れ目で max 字ほどに収める
+  function gist(t, max) {
+    let s = (t || '').replace(/\s+/g, ' '); for (let i = 0; i < 4; i++) s = s.replace(/[（(][^（）()]*[）)]/g, ''); const l = s.match(/[^。]+。/g) || []; let out = '';
+    for (const x of l) { if (out && out.length + x.length > max) break; out += x.trim(); } if (out.length <= max * 1.3) return out; s = out.slice(0, Math.round(max * 1.2)); const c = s.lastIndexOf('、'); return (c > max * .6 ? s.slice(0, c) : s) + '…';
+  }
+  async function loadAbouts(list) {
+    const todo = list.filter(s => !abouts.has(aboutKey(s))).slice(0, 20), name = s => { const w = WIKI[aboutKey(s)]; return typeof w === 'string' ? w : s.name; }; if (!todo.length) return;
+    const r = await fetch('https://ja.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', redirects: 1, titles: [...new Set(todo.map(name))].join('|'), prop: 'extracts|coordinates|pageprops', exintro: 1, explaintext: 1, exlimit: 20, colimit: 'max', ppprop: 'disambiguation' }), { signal: AbortSignal.timeout(9000) }), j = await r.json(); if (j.error) throw new Error(j.error.info);
+    const q = j.query || {}, to = new Map([...(q.normalized || []), ...(q.redirects || [])].map(x => [x.from, x.tofragment ? '' : x.to])), pages = new Map(Object.values(q.pages || {}).map(x => [x.title, x]));
+    todo.forEach(s => { let n = name(s); for (let i = 0; i < 3 && to.has(n); i++) n = to.get(n); const g = pages.get(n), c = g && g.coordinates && g.coordinates[0], sure = WIKI[aboutKey(s)] || (c && P.km(s.lat, s.lon, c.lat, c.lon) < 10), t = sure && g && !(g.pageprops && 'disambiguation' in g.pageprops) && g.extract; abouts.set(aboutKey(s), t && gist(t, 75) ? { long: gist(t, 75), short: gist(t, 45), link: 'https://ja.wikipedia.org/wiki/' + encodeURIComponent(n.replace(/ /g, '_')) } : null); });
+  }
+  const aboutBy = a => `<small>出典: <a href="${esc(a.link)}" target="_blank" rel="noopener">ウィキペディア</a>（${CCBY}、抜粋）</small>`, aboutHtml = a => esc(a.long) + aboutBy(a);
+  const aboutLine = p => { const s = sightAt(p), a = s && abouts.get(aboutKey(s)); return !s || a === null ? '' : a ? `<p class="about">${aboutHtml(a)}</p>` : '<p class="about wait">説明を読み込んでいます。</p>'; };
+  // 開いた吹き出しに説明を入れる。なければ行ごと消す
+  function fillAbout(p) {
+    const s = sightAt(p), pop = openPop, el = pop && pop.getElement() && pop.getElement().querySelector('.about.wait'); if (!s || !el) return;
+    const done = () => { const a = abouts.get(aboutKey(s)); if (a) { el.className = 'about'; el.innerHTML = aboutHtml(a); } else el.remove(); if (pop.isOpen()) settle(pop); };
+    loadAbouts([s]).then(done, e => { console.warn('説明', e.message); done(); });
+  }
   // どの吹き出しにも出す、近くの入浴施設の行（近い順に3か所。範囲は P.bathKm）。その場所自身は除く
   const bathLine = s => { const far = P.bathKm(s, data), on = P.nearest(data.onsen, s, far, 4).filter(o => o.d > .05).slice(0, 3); return on.length ? `<p>${far > 12 ? 'いちばん近い' : '近くの'}入浴施設: ${on.map(o => bathBtn(o.x, s) + ' ' + o.d.toFixed(1) + 'km').join('、')}</p>` : ''; };
   // 元の吹き出しに戻るための覚え書き。again は元の吹き出しを開き直す関数
@@ -695,7 +719,7 @@
     if (p.shop >= 0) return openShop(shopAll.find(s => samePt(s, p) && s.shop === p.shop) || p);
     const f = p.fest && festById.get(p.fest.id); if (f) return openFest(f); if (p.bath) { const n = bathNight(p), x = bathNap(p); return openBath(p, n ? n.night.spot : x >= 0 ? dests[x] : null); }
     const x = p.point ? null : data.spots.concat(places).find(s => samePt(s, p) && s.name === p.name) || parkOf(p), id = x ? x.id : '', fav = store.favs.includes(id);
-    popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${ruleLine(p)}${openLine(p)}${x && x.pk >= 0 ? parkFacts(x) : parkLine(p)}${p.bath ? '' : bathLine(p)}${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${samePt(p, start) ? '' : '<button data-act="geoStart">出発地にする</button>'}${id ? `<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>` : ''}</div>`, p.point ? null : { ...p, famous: true }); openPop.geo = p; backTo(p, () => openPlace(p));
+    popup([p.lat, p.lon], `<h3>${esc(p.name)}</h3>${p.point ? '' : aboutLine(p)}${ruleLine(p)}${openLine(p)}${x && x.pk >= 0 ? parkFacts(x) : parkLine(p)}${p.bath ? '' : bathLine(p)}${p.point ? '' : siteHtml(p, true)}${gLink(p, p.point)}${gbox(p, p.point ? '' : p.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button>${samePt(p, start) ? '' : '<button data-act="geoStart">出発地にする</button>'}${id ? `<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>` : ''}</div>`, p.point ? null : { ...p, famous: true }); if (!p.point) fillAbout(p); openPop.geo = p; backTo(p, () => openPlace(p));
   }
   $('nights').innerHTML = '<option value="0">おまかせ</option><option value="-1">日帰り</option>' + Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}泊${i + 2}日</option>`).join('');
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -971,7 +995,7 @@
   }
   function openSight(s) {
     const id = places[s.i].id, fav = store.favs.includes(id), act = (a, t) => `<button data-act="${a}" data-id="${esc(id)}">${t}</button>`;
-    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p>${kindDot(places[s.i].kind)} ${kindText(places[s.i])}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>${ruleLine(s)}${openLine(s)}${parkLine(s)}${bathLine(s)}${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true }); backTo(s, () => openSight(s));
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p>${kindDot(places[s.i].kind)} ${kindText(places[s.i])}${s.pref ? '・' + esc(s.pref) : ''}${start ? '・' + away(s) : ''}</p>${aboutLine(s)}${ruleLine(s)}${openLine(s)}${parkLine(s)}${bathLine(s)}${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true }); fillAbout(s); backTo(s, () => openSight(s));
   }
   // 経由地を足す・外す。足すときは、いちばん遠回りにならない順番に入れる
   // day を渡すと、その日のうちに寄る順番で入れる（at は目的地の並びの位置）
@@ -1944,6 +1968,7 @@
   // tipPics: 名前と位置 → 写真。null は見つからなかった物
   const tipPics = new Map(), picKey = s => [s.name, s.place || '', s.lat.toFixed(3), s.lon.toFixed(3)].join('|'); let picFor = null;
   function picNames(s) {
+    if (typeof WIKI[aboutKey(s)] === 'string') return [{ n: WIKI[aboutKey(s)], tag: '' }, { n: bare(s.name), tag: '' }];
     if (s.shop >= 0) return []; if (s.kind === 'michi') { const n = s.name.normalize('NFKC'); return [{ n: n.replace(/\s+/g, ''), tag: '' }, { n, tag: '' }]; } // お店の写真は探さない。道の駅は、地名の写真と取り違えないよう、そのままの名前で探す
     const ev = s.place != null, [a, b = ''] = (ev ? s.place : s.name).normalize('NFKC').split(/[(（]/), l = [[bare(a), ev ? '会場' : ''], [b.replace(/[)）].*$/, '').replace(/前$/, ''), ev ? '会場' : '']];
     if (ev) l.unshift([s.name.normalize('NFKC').replace(/^第\d+回\s*/, '').replace(/\s*20\d\d.*$|[(【].*$/g, ''), 'イベント名で見つけた写真']);
@@ -1951,7 +1976,7 @@
   }
   const toPic = (x, tag) => { const i = x.imageinfo[0], m = i.extmetadata || {}; return { src: safeUrl(i.thumburl || i.url), link: safeUrl(i.descriptionurl), by: [tag, plain((m.Artist || {}).value).slice(0, 30) || '作者不明', plain((m.LicenseShortName || {}).value) || 'Commons'].filter(Boolean).join(' / ') }; };
   async function loadTipPics() {
-    const p = plan, l = propose(p), todo = l.map(a => a.at).filter(s => s && !tipPics.has(picKey(s))); if (!todo.length || picFor === l) return; picFor = l;
+    const p = plan, l = propose(p), known = l.map(a => a.at).filter(s => s && s.i >= 0 && s.fame), todo = l.map(a => a.at).filter(s => s && !tipPics.has(picKey(s))); if (known.some(s => !abouts.has(aboutKey(s)))) loadAbouts(known).then(() => { if (plan === p) putPic(); }, e => console.warn('説明', e.message)); if (!todo.length || picFor === l) return; picFor = l;
     const retry = async f => { for (const ms of [0, 1500, 4000]) { await new Promise(r => setTimeout(r, ms)); if (plan !== p) return null; try { return await f(); } catch (e) { console.warn('写真', e.message); } } return null; }, set = (s, v) => { tipPics.set(picKey(s), v); putPic(); };
     const names = [...new Set(todo.flatMap(s => picNames(s).map(x => x.n)))].slice(0, 50), lead = names.length && await retry(async () => {
       const j = await (await fetch('https://ja.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', redirects: 1, titles: names.join('|'), prop: 'pageimages|coordinates', piprop: 'name', pilicense: 'free', pilimit: 50, colimit: 'max' }))).json(); if (j.error) throw new Error(j.error.info);
@@ -1968,7 +1993,7 @@
   }
   // いま話している提案の写真を、吹き出しに入れる
   function putPic() {
-    const t = $('butler').querySelector('.btxt'), a = plan && !tipDone && tips(plan)[tipNo], k = a && a.run && picKey(a.at), v = k && tipPics.get(k); if (!t || !v || t.querySelector('.bpic')) return;
+    const t = $('butler').querySelector('.btxt'), a = plan && !tipDone && tips(plan)[tipNo], ab = a && a.run && a.at.i >= 0 && abouts.get(aboutKey(a.at)); if (t && ab && !t.querySelector('.about')) t.insertAdjacentHTML('beforeend', `<div class="about">${esc(ab.short)}${aboutBy(ab)}</div>`); const k = a && a.run && picKey(a.at), v = k && tipPics.get(k); if (!t || !v || t.querySelector('.bpic')) return;
     t.insertAdjacentHTML('afterbegin', `<figure class="bpic"><a href="${esc(v.link)}" target="_blank" rel="noopener"><img src="${esc(v.src)}" alt="${esc(a.at.place || a.at.name)}の写真"></a><figcaption>${esc(v.by)}</figcaption></figure>`); t.querySelector('.bpic img').onerror = () => { tipPics.set(k, null); t.querySelector('.bpic')?.remove(); };
   }
   // 執事は地図の右下に立つ。出るのは、旅程（日付・出発時間・行き先・宿）が前に見せたものから変わったときだけ
@@ -1994,7 +2019,7 @@
   setInterval(() => {
     const box = $('butler'), t = box.querySelector('.btxt p'); if (!t || !plan || document.hidden || bt.shut || bt.gone || bt.calm || tipDone || $('go').disabled) return;
     if (box.querySelector('.bsay:hover, .bface:hover, :focus-visible') && !matchMedia('(hover: none)').matches || document.querySelector('dialog[open], #map .leaflet-popup') || tips(plan).length < 2) { bt.wait = 0; return; }
-    if (++bt.wait >= 10 + t.textContent.length / 6) { tipNo++; bt.auto = true; drawButler(); }
+    if (++bt.wait >= 10 + (t.textContent.length + (t.parentElement.querySelector('.about') || { textContent: '' }).textContent.length) / 6) { tipNo++; bt.auto = true; drawButler(); }
   }, 1000);
   ['pointerdown', 'wheel', 'touchmove'].forEach(k => $('butler').addEventListener(k, () => { bt.wait = 0; }, { passive: true })); // さわっている間は待つ
   // 瞬き。2〜7秒おきに不定期で、ときどき2回続ける
@@ -2272,7 +2297,7 @@
   const showHit = on => { hitOpen = on; $('hitBox').hidden = !on || !words().length; if (!on) peek(null); };
   const setFind = on => {
     $('findPane').hidden = !on; $('findBtn').hidden = on; $('findBtn').setAttribute('aria-expanded', String(on)); if (on) { arm(null); hitOpen = true; $('q').focus(); return; }
-    const had = $('q').value || $('pref').value; $('q').value = $('pref').value = ''; geo = []; geoSeq++; peek(null); if (had) { seen = map.getBounds(); drawBorder(); refind(); } $('findBtn').focus({ preventScroll: true });
+    const had = $('q').value || $('pref').value; $('q').value = $('pref').value = ''; geo = []; geoSeq++; peek(null); if (had) { seen = map.getBounds(); drawBorder(); refind(); } if (openPop && openPop.isOpen()) settle(openPop); $('findBtn').focus({ preventScroll: true });
   };
   $('findBtn').onclick = () => setFind(true); $('findClose').onclick = () => setFind(false);
   $('find').addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && !$('findPane').hidden) { e.preventDefault(); setFind(false); } });
