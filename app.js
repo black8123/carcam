@@ -823,7 +823,7 @@
   $('clearPlan').onclick = () => {
     ++busy; $('go').disabled = false; $('go').textContent = '旅程を作成'; map.closePopup(); // 計算中なら、その結果は使わない
     if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; redo = c.redo; ways = c.ways; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
-    cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests, redo, ways }; const c = cleared; redo = null; ways = new Map(); alt = null;
+    cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests, redo, ways }; const c = cleared; redo = null; ways = new Map(); alt = wayDay = null;
     plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); mealLayer.clearLayers(); sightLayer.clearLayers(); drawWays(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
   };
   drawStart();
@@ -1174,7 +1174,7 @@
       if (!kinds.length && +$('nights').value > own) { say('泊まる場所の種類を1つ以上選んでください。'); seeBox($('stayBox'), true); return; }
       const [h, m] = $('depart').value.split(':'), date = $('date').value || iso(new Date()); $('date').value = date;
       const req = { start, dests: bare, round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), rvev: rvEv(), ...cond(), favs: new Set(store.favs), ...redo, car: { ...carFor(date), ...(redo && Number.isFinite(redo.soc0) ? { startSoc: redo.soc0 } : {}) } };
-      let p = await P.plan(req, data); if (my !== busy) return; alt = null; // 条件が変わると、比べていたルートも変わる
+      let p = await P.plan(req, data); if (my !== busy) return; alt = wayDay = null; // 条件が変わると、比べていたルートも変わる
       if (p.error) { drawWays(); say(p.error); $('planMsg').insertAdjacentHTML('beforeend', fixBtn(p.fix)); $('planMsg').insertAdjacentHTML('afterbegin', ruleBox(dests.map((d, i) => ({ p: d, date, day: dateOf(date, 0), i })))); return; }
       if (soaks.length) {
         const left = soaks.slice(), list = bare.slice(); let legs = p.chosen.map(c => c.leg), put = 0;
@@ -1324,7 +1324,7 @@
     const added = d.charges.reduce((s, x) => s + x.to - x.from, 0), uses = [['go', '移動', used], n && d.acPct && ['ac', 'エアコン', d.acPct], [low ? 'low' : 'rest', n ? '翌朝の残り' : '残り', Math.max(0, left)]].filter(Boolean), full = Math.max(100, uses.reduce((s, x) => s + x[2], 0));
     const battBar = `<em class="bar">${uses.map(x => `<i class="${x[0]}" style="width:${x[2] / full * 100}%"></i>`).join('')}</em><em class="barkey">${uses.map(x => `<i class="${x[0]}">${x[1]} <b>${pct(x[2])}</b></i>`).join('')}${added >= .5 ? `<i class="add">途中の充電 <b>+${pct(added)}</b></i>` : ''}</em>`;
     const alts = n ? P.alternatives(plan.cands, plan.chosen, d.last.night, plan.total, plan.req.date, night) : [];
-    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><h3><button type="button" class="dayhead" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b><span>${[['走行距離', `${Math.round(d.km)}km`], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}${daySky(d)}${d.hill && Math.abs(d.hill.pct) >= 1 ? `<i class="hillrow">坂道：<b>上り${Math.round(d.hill.up / 10) * 10}m・下り${Math.round(d.hill.down / 10) * 10}m（電池${d.hill.pct > 0 ? '+' : '−'}${pct(Math.abs(d.hill.pct))}）</b></i>` : ''}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${battBar}</i></span></button></h3>${wayHtml(d)}<div class="daybody">
+    return `<article class="day ${folded.has(d.index) ? 'folded' : ''}" style="--dc:${c}"><div class="dayhead" data-act="fold" data-i="${d.index}"><h3><button type="button" class="dayttl" data-act="fold" data-i="${d.index}" aria-expanded="${!folded.has(d.index)}"><b>${d.off + 1}日目：${dayText(plan.req.date, d.off)}${d.ship ? '〜' + dayText(plan.req.date, night) : ''}</b></button></h3><div class="dayfacts">${[['走行距離', `${Math.round(d.km)}km`, wayRows(d)], ['運転時間', dur(d.min)], d.shipMin && ['船の時間', dur(d.shipMin)], d.yen && [d.toll.every(x => x.k === 'L') ? '有料道路' : '高速料金', `約${d.yen.toLocaleString()}円`], ['到着時刻', clock(d.arriveClock)], ['使う電池', `${pct(used)}(${Math.round(used * BATT / 100)}kWh)`], d.charges.length && ['充電', d.charges.every(x => x.station) ? `${d.charges.length}回・約${dur(d.charges.reduce((s, x) => s + x.min, 0))}` : '充電器の候補なし']].filter(Boolean).map(x => x[2] ? `<button type="button" class="waydist" data-d="${d.index}" aria-expanded="${wayDay === d.index}" title="ルートを選ぶ">${x[0]}：<b>${x[1]}</b></button>` : `<i>${x[0]}：<b>${x[1]}</b></i>`).join('')}${wayHtml(d)}${daySky(d)}${d.hill && Math.abs(d.hill.pct) >= 1 ? `<i class="hillrow">坂道：<b>上り${Math.round(d.hill.up / 10) * 10}m・下り${Math.round(d.hill.down / 10) * 10}m（電池${d.hill.pct > 0 ? '+' : '−'}${pct(Math.abs(d.hill.pct))}）</b></i>` : ''}<i class="batt">電池：<b>朝${pct(d.socStart)} → 到着${pct(d.socEnd)}${n ? ` → 翌朝${pct(d.morning)}` : ''}</b>${battBar}</i></div></div><div class="daybody">
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
       <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${n ? `<div class="shopslot" data-d="${d.index}"></div>` : ''}${spareHtml(d)}
       <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a></div>
@@ -1460,25 +1460,43 @@
   let eats = new Map(); data.lunch = off => eats.get(off);
   const pinOk = p => p && typeof p.k === 'string' && p.k.length < 60 && (/^(back|to|both)$/.test(p.m) ? { m: p.m, k: p.k } : p.m === 'drive' && p.f > 0 && p.f < 1 ? { m: 'drive', k: p.k, f: p.f } : null);
   /* ---- ほかのルート ---- 区間ごとに、ルートを比べて選ぶ。ways は区間の名前（planner.js の wayKey）→ 選んだルートだけが通る点。alt は開いている比べる欄 */
-  let ways = new Map(), alt = null; data.way = k => ways.get(k); const wayLayer = L.layerGroup().addTo(map);
+  let ways = new Map(), alt = null, wayDay = null; data.way = k => ways.get(k); const wayLayer = L.layerGroup().addTo(map);
   const legEnds = (d, i) => [i ? d.stops[i - 1] : d.from, d.stops[i]], legKey = (d, i) => P.wayKey(...legEnds(d, i));
   const packWays = () => Object.fromEntries(plan.days.flatMap(d => d.legs.map((l, i) => l.way ? legKey(d, i) : '')).filter(k => ways.has(k)).map(k => [k, ways.get(k).map(x => +x.toFixed(4))]));
   const wayPct = l => (l.km * plan.req.car.whPerKm / 1000 + P.hillAt(l, l.km)) / plan.req.car.batteryKwh * 100, wayYen = l => l.toll.reduce((a, x) => a + x.yen, 0);
   const wayNow = () => { const p = ways.get(alt.key); return Math.max(0, p ? P.wayAt(alt.list, p) : 0); };
+  /* ---- 線にマウスを当てると内容を出す ---- 線そのものは押せるようにせず、下にある印を押すじゃまをしない */
+  const wayTip = L.tooltip({ className: 'peek waytip', direction: 'top', offset: [0, -10], opacity: 1 }), hideTip = () => { if (map.hasLayer(wayTip)) map.removeLayer(wayTip); };
+  const wayFacts = l => `<span>${dur(l.min)}・${l.km < 10 ? l.km.toFixed(1) : Math.round(l.km)}km・${l.toll && wayYen(l) ? '約' + wayYen(l).toLocaleString() + '円' : '高速料金なし'}・電池${pct(wayPct(l))}</span>`;
+  const altTip = (x, i) => `<b>ルート${i + 1}：${esc(x.name)}</b>${wayFacts(x.leg)}<span>${i === wayNow() ? 'いまのルート' : '押すと、このルートに変わります'}</span>`;
+  const legTip = (d, i) => { const [a, b] = legEnds(d, i), l = d.legs[i]; return `<b>${plan.days.length > 1 ? `${d.off + 1}日目：` : ''}${esc(a.name)} → ${esc(b.name)}</b>${l.way ? `<span>${esc(l.way)} 経由</span>` : ''}${wayFacts(l)}`; };
+  function tipAt(e) {
+    const t = e.originalEvent.target, dot = map._renderer && map._renderer._hoveredLayer; // 印やふきだしの上では出さない
+    if (!plan || e.originalEvent.buttons || t.closest('.leaflet-marker-icon,.leaflet-popup,.leaflet-control') || (dot && !wayLayer.hasLayer(dot))) return hideTip();
+    const p = e.containerPoint, o = map.containerPointToLatLng(p), q = map.containerPointToLatLng([p.x + 100, p.y + 100]), sx = 100 / (q.lng - o.lng), sy = 100 / (o.lat - q.lat);
+    const far = l => { const s = l.path || l.pts.map(x => [x.lat, x.lon]); let m = 1e9, x0, y0; for (let i = 0; i < s.length; i++) { const x = (s[i][1] - o.lng) * sx, y = (s[i][0] - o.lat) * sy; if (i && !(Math.min(x, x0) > 9 || Math.max(x, x0) < -9 || Math.min(y, y0) > 9 || Math.max(y, y0) < -9)) { const dx = x - x0, dy = y - y0, k = Math.max(0, Math.min(1, -(x0 * dx + y0 * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x0 + k * dx, y0 + k * dy)); } x0 = x; y0 = y; } return m; };
+    const near = l => { const m = l.sort((a, b) => a.m - b.m).filter(x => x.m < 8); return m.filter(x => x.m < m[0].m + 3).slice(0, 3).sort((a, b) => a.n - b.n); }; // 重なった道は、まとめて出す
+    let hit = alt && alt.list ? near(alt.list.map((x, i) => ({ n: i, m: far(x.leg), h: () => altTip(x, i) }))) : [];
+    if (!hit.length) hit = near(plan.days.flatMap(d => d.legs.map((l, i) => ({ n: d.off * 100 + i, m: far(l), h: () => legTip(d, i) }))));
+    if (!hit.length) return hideTip();
+    const w = map.getSize().x, dir = p.x < 165 ? 'right' : p.x > w - 165 ? 'left' : p.y < 60 + 62 * hit.length ? 'bottom' : 'top'; wayTip.options.direction = dir; wayTip.options.offset = L.point({ right: [14, 0], left: [-14, 0], bottom: [0, 20], top: [0, -10] }[dir]); // 地図の端で切れない向きに出す
+    wayTip.setContent(hit.map(x => `<div>${x.h()}</div>`).join('')).setLatLng(o); if (!map.hasLayer(wayTip)) wayTip.addTo(map);
+  }
+  if (matchMedia('(hover: hover)').matches) { let wait = 0, last; map.on('mousemove', e => { last = e; if (!wait) wait = requestAnimationFrame(() => { wait = 0; if (last) tipAt(last); }); }); map.on('mouseout movestart zoomstart', () => { last = null; hideTip(); }); }
   function drawWays() {
-    wayLayer.clearLayers(); const box = alt && [...document.querySelectorAll('#planOut .waybox')].find(x => x.dataset.key === alt.key); if (alt && !box) alt = null;
+    wayLayer.clearLayers(); hideTip(); const box = alt && [...document.querySelectorAll('#planOut .waybox')].find(x => x.dataset.key === alt.key); if (alt && !box) alt = null;
     document.querySelectorAll('#planOut .wayopen').forEach(b => b.setAttribute('aria-expanded', !!alt && b.dataset.key === alt.key)); document.querySelectorAll('#planOut .waybox').forEach(x => { if (x !== box) x.innerHTML = ''; }); if (!box) return;
     if (!alt.list) { box.innerHTML = alt.bad ? '<p class="meta">ルートを調べられませんでした。電波のある所で、もう一度押してください。</p>' : '<p class="meta">ほかのルートを調べています。</p>'; return; }
     if (alt.list.length < 2) { box.innerHTML = '<p class="meta">この区間では、ほかのルートが見つかりませんでした。</p>'; return; }
     const on = wayNow(), c = getComputedStyle(box).getPropertyValue('--dc') || DAYC[0];
     // 札は、目的地や宿の印からなるべく離れた所に置く
     const pins = plan.days.flatMap(d => [d.from, ...d.stops, ...d.charges.map(x => x.station || x.pos)]), spot = x => x.room.map(p => ({ p, d: Math.min(...pins.map(q => P.km(p[0], p[1], q.lat, q.lon))) })).sort((a, b) => b.d - a.d).map(o => o.p)[0] || x.p, spots = alt.list.map(x => { const p = spot(x); pins.push({ lat: p[0], lon: p[1] }); return p; });
-    box.innerHTML = alt.list.map((x, i) => `<button type="button" class="waycard" data-wayto="${i}" aria-pressed="${i === on}"><b>${esc(x.name).replace(/・/g, '・<wbr>')}</b><strong>${dur(x.leg.min)}</strong><span>${Math.round(x.leg.km)}km・<wbr>${wayYen(x.leg) ? '約' + wayYen(x.leg).toLocaleString() + '円' : '高速料金なし'}・<wbr>電池${pct(wayPct(x.leg))}</span></button>`).join('');
+    box.innerHTML = alt.list.map((x, i) => `<button type="button" class="waycard" data-wayto="${i}" aria-pressed="${i === on}"><b><em>ルート${i + 1}</em>${esc(x.name).replace(/・/g, '・<wbr>')}</b><strong>${dur(x.leg.min)}</strong><span>${Math.round(x.leg.km)}km・<wbr>${wayYen(x.leg) ? '約' + wayYen(x.leg).toLocaleString() + '円' : '高速料金なし'}・<wbr>電池${pct(wayPct(x.leg))}</span></button>`).join('');
     alt.list.forEach((x, i) => {
       const line = x.leg.path, pick = m => m.on('click', e => { L.DomEvent.stopPropagation(e); setWay(i); }).addTo(wayLayer);
       if (i !== on) [{ color: '#fff', weight: 8, opacity: .9 }, { color: '#7c9c8e', weight: 5 }].reverse().forEach(o => pick(L.polyline(line, o)).bringToBack());
       else [{ color: '#fff', weight: 9 }, { color: c, weight: 6 }].forEach(o => L.polyline(line, { ...o, interactive: false }).addTo(wayLayer)); // 往路と復路が同じ道でも、選んでいる区間を上に見せる
-      pick(L.marker(spots[i], { zIndexOffset: i === on ? 1700 : 1600, title: x.name, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="waylab ${i === on ? 'on' : ''}" style="--dc:${c}">${dur(x.leg.min)}</div>` }) }));
+      pick(L.marker(spots[i], { zIndexOffset: i === on ? 1700 : 1600, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="waylab ${i === on ? 'on' : ''}" style="--dc:${c}">${dur(x.leg.min)}</div>` }) })).bindTooltip(altTip(x, i), { className: 'peek waytip', direction: 'top', offset: [0, -14], opacity: 1 });
     });
   }
   async function openWays(key, di, i) {
@@ -1491,16 +1509,22 @@
     if (!alt || !alt.list || i === wayNow()) return; const key = alt.key, had = ways.get(key); i ? ways.set(key, alt.list[i].p) : ways.delete(key);
     const at = document.activeElement.dataset.wayto; if (retime()) { drawWays(); const b = at && document.querySelector(`#planOut [data-wayto="${at}"]`); if (b) b.focus({ preventScroll: true }); return; } had ? ways.set(key, had) : ways.delete(key); say('目的地が変わっています。先に「旅程を作成」を押してください。'); showAt($('planMsg'));
   }
-  $('planOut').addEventListener('click', e => { const o = e.target.closest('.wayopen'), c = e.target.closest('.waycard'); if (!plan) return; if (o) openWays(o.dataset.key, +o.dataset.d, +o.dataset.leg); if (c) { c.focus({ preventScroll: true }); setWay(+c.dataset.wayto); } }); // 焦点のあるカードは、作り直しても画面の同じ所に保たれる（retime）
+  $('planOut').addEventListener('click', e => { const o = e.target.closest('.wayopen'), c = e.target.closest('.waycard'), k = e.target.closest('.waydist'); if (!plan) return; if (k) openMenu(+k.dataset.d); if (o) openWays(o.dataset.key, +o.dataset.d, +o.dataset.leg); if (c) { c.focus({ preventScroll: true }); setWay(+c.dataset.wayto); } }); // 焦点のあるカードは、作り直しても画面の同じ所に保たれる（retime）
   // 区間の始まりの「車で約○km」の行に置く。船に乗る区間と、ごく短い区間には出さない
-  // 日ごとの枠の中に、区間ごとの選び口を並べる。旅の最初の区間が往路、出発地へ帰る区間が復路
+  // 日ごとの枠の「走行距離」を押すと、すぐ下でルートを選べる。区間が1つなら候補をそのまま、2つ以上なら区間ごとに並べる。旅の最初の区間が往路、出発地へ帰る区間が復路
+  const wayRows = d => plan.approx ? 0 : d.legs.filter(l => l.km >= 3 && l.min >= 3 && !l.sea.length).length;
   function wayHtml(d) {
-    if (plan.approx) return ''; const last = plan.days[plan.days.length - 1];
+    const n = wayRows(d), last = plan.days[plan.days.length - 1]; if (!n) return ''; const now = [];
     const rows = d.legs.map((l, i) => {
       if (l.km < 3 || l.min < 3 || l.sea.length) return ''; const [a, b] = legEnds(d, i), key = esc(legKey(d, i)), goal = plan.req.goal || plan.req.start, home = d === last && i === d.legs.length - 1 && P.km(b.lat, b.lon, goal.lat, goal.lon) < .3, tag = home ? '復路' : d === plan.days[0] && !i ? '往路' : '';
-      return `<div class="wayrow"><p>${tag ? `<em>${tag}</em>` : ''}${esc(a.name)} → ${esc(b.name)}${l.way ? `<small>${esc(l.way)} 経由</small>` : ''}</p><button type="button" class="wayopen" data-key="${key}" data-d="${plan.days.indexOf(d)}" data-leg="${i}" aria-expanded="false" aria-label="${esc(a.name)}から${esc(b.name)}までのルートを選ぶ">ルートを選ぶ</button><div class="waybox" data-key="${key}"></div></div>`;
+      if (l.way) now.push(`${tag || esc(b.name) + 'まで'}：<b>${esc(l.way)} 経由</b>`);
+      return `<div class="wayrow"><p>${tag ? `<em>${tag}</em>` : ''}${esc(a.name)} → ${esc(b.name)}</p><button type="button" class="wayopen" ${n < 2 ? 'hidden' : ''} data-key="${key}" data-d="${plan.days.indexOf(d)}" data-leg="${i}" aria-expanded="false" aria-label="${esc(a.name)}から${esc(b.name)}までのルートを選ぶ">ルートを選ぶ</button><div class="waybox" data-key="${key}"></div></div>`;
     }).join('');
-    return rows ? `<div class="dayways"><div>${rows}</div></div>` : '';
+    return `${now.map(x => `<i class="waynow">${x}</i>`).join('')}<div class="waymenu" data-d="${d.index}" ${wayDay === d.index ? '' : 'hidden'}>${rows}</div>`;
+  }
+  function openMenu(k) {
+    wayDay = wayDay === k ? null : k; alt = null; document.querySelectorAll('#planOut .waymenu').forEach(x => { x.hidden = +x.dataset.d !== wayDay; }); document.querySelectorAll('#planOut .waydist').forEach(x => x.setAttribute('aria-expanded', +x.dataset.d === wayDay));
+    const b = wayDay !== null && document.querySelector(`#planOut .waymenu[data-d="${k}"] .wayopen`); if (b) openWays(b.dataset.key, +b.dataset.d, +b.dataset.leg); else drawWays();
   }
   const holdMeals = () => { const was = [meals, apart, eats, ways]; return () => { [meals, apart, eats, ways] = was; }; }; // 旅を開けなかったときに戻す
   function setEat(off, pin) {
@@ -2045,7 +2069,7 @@
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
       $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0'); drawMore();
       $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = x.value === 'rvev' ? !!req.rvev : req.kinds.has(x.value); }); $('kindChecks').onchange();
-      openId = p.id; takeName(p); alt = null; say(''); tab('plan'); showPlan(q, true);
+      openId = p.id; takeName(p); alt = wayDay = null; say(''); tab('plan'); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
     finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を作成'; }
   }
@@ -2122,7 +2146,7 @@
   // 「保存した旅」と「設定」は緑の帯だけに置く（本人の希望）。選んだら帯は隠す
   document.querySelectorAll('[role=tablist]').forEach(l => { l.onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; if (ui.closed) ui.closed = false; ui.nohead = true; keepUi(); tab(b.dataset.tab); }; });
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
+    const b = e.target.closest('[data-act]'); if (!b || (b.classList.contains('dayhead') && e.target.closest('.waydist,.waymenu'))) return; // 枠の中のルート選びでは、たたまない
     const a = b.dataset.act, s = byId.get(b.dataset.id), pt = b.dataset.lat ? point(+b.dataset.lat, +b.dataset.lon) : null;
     if (a === 'open' && s) openSpot(s, true);
     if (a === 'park' && parks[+b.dataset.k]) openPark(parks[+b.dataset.k], openPop && openPop.back);
@@ -2169,7 +2193,7 @@
     if (a === 'ptDest') { addDest(pt); map.closePopup(); toPlan(); }
     if (a === 'ptAdd') { map.closePopup(); openAdd(pt); }
     if (a === 'fold') { const i = +b.dataset.i, f = !folded.has(i), y = b.getBoundingClientRect().top, off = () => b.getBoundingClientRect().top - y, out = $('planOut'); f ? folded.add(i) : folded.delete(i);
-      out.style.paddingBottom = ''; b.closest('.day').classList.toggle('folded', f); b.setAttribute('aria-expanded', String(!f));
+      out.style.paddingBottom = ''; b.closest('.day').classList.toggle('folded', f); b.closest('.day').querySelector('.dayttl').setAttribute('aria-expanded', String(!f));
       // 押した見出しは動かさない。下が短くなって位置を保てないときは、その分だけ下に余白を足す
       $('panel').scrollTop += off(); if (off() > 1) { out.style.paddingBottom = Math.ceil(off()) + 'px'; $('panel').scrollTop += off(); } }
     if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') tab('saved');
