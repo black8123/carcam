@@ -43,7 +43,7 @@
           <div class="combo" id="destBox"><input id="destInput" form="planForm" autocomplete="off"><ul class="suggest" hidden></ul></div>
         </div>
         <div id="condBox">
-        <label class="sw usemore"><b>条件適用</b><span id="condNote"></span><input type="checkbox" role="switch" id="useMore" checked></label>
+        <div class="swrow"><label class="sw usemore"><b>条件適用</b><span id="condNote"></span><input type="checkbox" role="switch" id="useMore" checked></label><label class="sw usemore"><b>執事</b><input type="checkbox" role="switch" id="butlerOn" checked></label></div>
         <fieldset id="moreSet">
         <div class="whenbox"><div class="row when">
           <div class="field"><label for="nights">泊数</label><select id="nights" form="planForm"></select></div>
@@ -116,9 +116,9 @@
       <p class="note">クリックした場所のGoogleの評価（星の数）と、手元にURLがない場所の公式サイトは「Places UI Kit」で表示します。使うには、Google Cloudで「Maps JavaScript API」と「Places UI Kit」を有効にし、キーの使い道に加えてください。</p>
       <h2>執事</h2>
       <div id="butlerSet" role="radiogroup" aria-label="旅程に助言する執事">
-        <label><input type="radio" name="butler" value="a"><img src="icon/butler-a.webp" alt=""><span>短い髪の執事</span></label>
-        <label><input type="radio" name="butler" value="b"><img src="icon/butler-b.webp" alt=""><span>二つ結びの執事</span></label>
-        <label><input type="radio" name="butler" value="off"><span>出さない</span></label>
+        <label><input type="radio" name="butler" value="b"><img src="icon/butler-b3.webp" alt=""><span>二つ結び</span></label>
+        <label><input type="radio" name="butler" value="c"><img src="icon/butler-c.webp" alt=""><span>しっぽ付き</span></label>
+        <label><input type="radio" name="butler" value="a"><img src="icon/butler-a.webp" alt=""><span>短い髪</span></label>
       </div>
       <h2>写真</h2>
       <label class="check"><input type="checkbox" id="photoOn"> 場所を選んだら、地図の下に写真を出す</label>
