@@ -1383,6 +1383,7 @@
   const tripKey = l => tripDests(l).map(d => d.lat + ',' + d.lon).sort().join(' '), ownName = p => tripName && tripName.key === tripKey(p.req.dests) ? tripName.name : '';
   const takeName = p => { tripName = p && p.named === true && typeof p.name === 'string' && p.name ? { key: tripKey(p.req.dests), name: p.name.slice(0, 40) } : null; };
   const factPic = { 店: '<path d="M7 3v7a2 2 0 0 1-4 0V3M5 12v9M5 3v6M17 21v-7h-3V8c0-3 1.5-5 3-5z"/>', 距離: '<path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h7"/>', 時間: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 円: '<path d="M6 4l6 8 6-8M12 12v8M7 13h10M7 17h10"/>', 泊: '<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>', 船: '<path d="M4 14h16l-2.5 5h-11zM7 14V9h10v5M12 9V5"/>', 着: '<path d="M6 21V4M6 5h12l-3 3.75L18 12.5H6"/>' };
+  // 見出しの絵は動く（style.css の .scene）。車は走ってきて止まり、また出ていく。描き直しても続きから動くように、開いてからの時間を --t で渡す
   function tripHtml(p, rate) {
     const t = tripOf(p), own = ownName(p), [c, , art] = TRIPS[t.kind], last = p.days[p.days.length - 1], via = p.req.dests.filter(d => d.via && !d.bath && d.shop == null);
     const lodges = [...new Set(p.chosen.map(x => isRv(x.spot.kind) ? 'RVパーク' : x.spot.kind === 'conv' ? 'コンビニ' : (KINDS[x.spot.kind] || { n: '宿' }).n))], back = last.off + (last.ship || 0);
@@ -1391,7 +1392,7 @@
       <div class="tripline"><h2>${esc(own || t.name)}</h2><button type="button" data-trip="edit" aria-label="旅の名前を書き換える" title="旅の名前を書き換える">${line('<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/>')}</button></div>
       <div class="tripedit" hidden><input type="text" maxlength="40" aria-label="旅の名前" value="${esc(own || t.name)}"><button type="button" data-trip="ok">決定</button><button type="button" data-trip="auto">自動の名前</button></div>
       <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
-      <svg class="scene" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="690" cy="13" r="9" fill="#f6c544"/><path d="${HILL}" fill="#fff" opacity=".16"/><g fill="#fff">${art}</g><path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><path d="M502 28h34a5 5 0 0 1 5 5v14h-46V34a6 6 0 0 1 7-6z" fill="#fff"/><path d="M500 32h11v7h-11zM515 32h11v7h-11z" fill="var(--tc)"/><path d="M530 32h5l3 7h-8z" fill="var(--tc)"/><circle cx="505" cy="48" r="4.5" fill="#1c2622"/><circle cx="531" cy="48" r="4.5" fill="#1c2622"/></svg></div>
+      <svg class="scene" style="--t:-${(performance.now() / 1000 % 3600).toFixed(2)}s" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle class="halo" cx="690" cy="13" r="12" fill="#f6c544" opacity=".25"/><circle cx="690" cy="13" r="9" fill="#f6c544"/><g fill="#fff" opacity=".32"><path class="cloud" d="M0 17a5 5 0 0 1 5-5 8 8 0 0 1 15-2 6 6 0 0 1 9 7z"/><path class="cloud c2" d="M0 9a4 4 0 0 1 4-4 6 6 0 0 1 11-1 5 5 0 0 1 7 5z"/></g><path d="${HILL}" fill="#fff" opacity=".16"/><g class="art" data-k="${t.kind}" fill="#fff">${art}</g><path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><g class="drive"><g class="bob"><path d="M502 28h34a5 5 0 0 1 5 5v14h-46V34a6 6 0 0 1 7-6z" fill="#fff"/><path d="M500 32h11v7h-11zM515 32h11v7h-11z" fill="var(--tc)"/><path d="M530 32h5l3 7h-8z" fill="var(--tc)"/></g><g class="wheel"><circle cx="505" cy="48" r="4.5" fill="#1c2622"/><path d="M502 48h6M505 45v6" stroke="#fff" stroke-width="1.1" opacity=".75"/></g><g class="wheel"><circle cx="531" cy="48" r="4.5" fill="#1c2622"/><path d="M528 48h6M531 45v6" stroke="#fff" stroke-width="1.1" opacity=".75"/></g></g></svg></div>
       <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>
       <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button><button type="button" data-trip="share">${line(ACTICON.share)}リンクで送る</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button></div>
       ${costHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
@@ -1806,9 +1807,39 @@
     offers.set(p, { f: fests, l: out }); return out;
   }
   const tips = p => advise(p).concat(propose(p));
+  // 提案に添える写真。Wikipediaの記事の代表写真（近くにあると分かる記事だけ）、なければ Commons で、近くで撮られて名前の合う1枚を選ぶ。位置だけで選ぶと関係のない建物が写るので、名前の合う物がなければ出さない。イベントは主催者の写真を使えないので、会場の写真にする
+  // tipPics: 名前と位置 → 写真。null は見つからなかった物
+  const tipPics = new Map(), picKey = s => [s.name, s.place || '', s.lat.toFixed(3), s.lon.toFixed(3)].join('|'); let picFor = null;
+  function picNames(s) {
+    const ev = s.place != null, [a, b = ''] = (ev ? s.place : s.name).normalize('NFKC').split(/[(（]/), l = [[bare(a), ev ? '会場' : ''], [b.replace(/[)）].*$/, '').replace(/前$/, ''), ev ? '会場' : '']];
+    if (ev) l.unshift([s.name.normalize('NFKC').replace(/^第\d+回\s*/, '').replace(/\s*20\d\d.*$|[(【].*$/g, ''), 'イベント名で見つけた写真']);
+    return l.map(([n, tag]) => ({ n: n.trim(), tag })).filter(x => x.n.length > 1 && !/[|#<>[\]{}]/.test(x.n));
+  }
+  const toPic = (x, tag) => { const i = x.imageinfo[0], m = i.extmetadata || {}; return { src: safeUrl(i.thumburl || i.url), link: safeUrl(i.descriptionurl), by: [tag, plain((m.Artist || {}).value).slice(0, 30) || '作者不明', plain((m.LicenseShortName || {}).value) || 'Commons'].filter(Boolean).join(' / ') }; };
+  async function loadTipPics() {
+    const p = plan, l = propose(p), todo = l.map(a => a.at).filter(s => !tipPics.has(picKey(s))); if (!todo.length || picFor === l) return; picFor = l;
+    const retry = async f => { for (const ms of [0, 1500, 4000]) { await new Promise(r => setTimeout(r, ms)); if (plan !== p) return null; try { return await f(); } catch (e) { console.warn('写真', e.message); } } return null; }, set = (s, v) => { tipPics.set(picKey(s), v); putPic(); };
+    const names = [...new Set(todo.flatMap(s => picNames(s).map(x => x.n)))].slice(0, 50), lead = names.length && await retry(async () => {
+      const j = await (await fetch('https://ja.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', redirects: 1, titles: names.join('|'), prop: 'pageimages|coordinates', piprop: 'name', pilicense: 'free', pilimit: 50, colimit: 'max' }))).json(); if (j.error) throw new Error(j.error.info);
+      const q = j.query || {}, to = new Map([...(q.normalized || []), ...(q.redirects || [])].map(r => [r.from, r.tofragment ? '' : r.to])), pages = new Map(Object.values(q.pages || {}).map(x => [x.title, x])); return n => { for (let i = 0; i < 3 && to.has(n); i++) n = to.get(n); return pages.get(n); };
+    });
+    const found = new Map(); if (lead) todo.forEach(s => { for (const x of picNames(s)) { const g = lead(x.n), c = g && g.pageimage && g.coordinates && g.coordinates[0]; if (c && P.km(s.lat, s.lon, c.lat, c.lon) < 10) { found.set(s, { file: 'File:' + g.pageimage.replace(/_/g, ' '), tag: x.tag }); break; } } });
+    const pics = found.size ? await retry(() => commons({ titles: [...new Set([...found.values()].map(x => x.file))].join('|') })) : []; if (plan !== p) return;
+    const rest = todo.filter(s => { const f = found.get(s), x = f && (pics || []).find(x => x.title === f.file); if (x) set(s, toPic(x, f.tag)); return !x; });
+    for (const s of rest) { // 代表写真のない所は、1件ずつ探す
+      const la = s.lat.toFixed(3), lo = s.lon.toFixed(3); let hit = null, ok = true;
+      for (const x of picNames(s)) { const r = await retry(() => commons({ generator: 'search', gsrnamespace: 6, gsrlimit: 5, gsrsearch: `nearcoord:3km,${la},${lo} "${x.n}"` })); if (plan !== p) return; if (!r) { ok = false; break; } if (r[0]) { hit = toPic(r[0], x.tag); break; } }
+      if (hit || ok) set(s, hit);
+    }
+  }
+  // いま話している提案の写真を、吹き出しに入れる
+  function putPic() {
+    const t = $('butler').querySelector('.btxt'), a = plan && !tipDone && tips(plan)[tipNo], k = a && a.run && picKey(a.at), v = k && tipPics.get(k); if (!t || !v || t.querySelector('.bpic')) return;
+    t.insertAdjacentHTML('afterbegin', `<figure class="bpic"><a href="${esc(v.link)}" target="_blank" rel="noopener"><img src="${esc(v.src)}" alt="${esc(a.at.place || a.at.name)}の写真"></a><figcaption>${esc(v.by)}</figcaption></figure>`); t.querySelector('.bpic img').onerror = () => { tipPics.set(k, null); t.querySelector('.bpic')?.remove(); };
+  }
   // 執事は地図の右下に立つ。出るのは、旅程（日付・出発時間・行き先・宿）が前に見せたものから変わったときだけ
   // sig: いまの旅程、shut: 吹き出しを閉じた、gone: 歩いて去った（または変化がなく出なかった）、calm: 何もなく、去る前の一言
-  const bt = { sig: null, shut: false, gone: false, calm: false, timer: 0 }, BSEEN = 'carcam.butler'; let butlerSeen = null; try { butlerSeen = localStorage.getItem(BSEEN); } catch (e) { /* 控えなし */ }
+  const bt = { sig: null, shut: false, gone: false, calm: false, timer: 0, wait: 0, auto: false }, BSEEN = 'carcam.butler'; let butlerSeen = null; try { butlerSeen = localStorage.getItem(BSEEN); } catch (e) { /* 控えなし */ }
   const butlerSig = p => JSON.stringify([p.req.date, p.req.departMin, p.req.round].concat([p.days[0].from, ...p.days.flatMap(d => d.stops.filter(s => s.role === 'dest' || s.role === 'night'))].map(s => s.lat.toFixed(4) + ',' + s.lon.toFixed(4))));
   const butlerPic = (who, pose) => who === 'b' ? `<img src="icon/butler-b${pose}.webp" alt="">` : `<img src="icon/butler-${who}.webp" alt="">`.repeat(3);
   function drawButler() {
@@ -1822,9 +1853,16 @@
     const text = done ? done.t : a ? a.t : warn ? 'わたくしからの助言はございません。旅程の中の注意書きを、ご出発の前にご確認ください。' : '気になる所は見当たりません。どうぞよい旅を。', kind = tipNo < w.length ? '助言' : '提案';
     const btn = done ? '<button type="button" data-butler="undo">元に戻す</button>' + (l.length ? '<button type="button" data-butler="next">ほかの提案</button>' : '') : a ? (a.run ? '<button type="button" class="primary" data-butler="add">' + (window.PHONE ? '追加' : '旅程に入れる') + '</button><button type="button" data-butler="show">' + (window.PHONE ? '地図' : '地図で見る') + '</button>' : a.fix ? `<button type="button" class="primary" data-butler="fix">${a.fix.label}</button>` : a.go ? '<button type="button" class="primary" data-butler="go">地図で見る</button>' : '') + (l.length > 1 ? `<button type="button" data-butler="next">次へ<small>${tipNo + 1}/${l.length}</small></button>` : '') : '';
     const fresh = !box.firstChild, pose = bt.shut ? 1 : done ? 2 : a && a.run ? 3 : 1;
-    box.innerHTML = `<div class="bman ${bt.shut ? 'shut' : ''} ${fresh ? 'come' : ''}"><button type="button" class="bface" data-butler="talk" aria-expanded="${!bt.shut}" aria-label="執事の${kind}">${butlerPic(who, pose)}${l.length ? `<i class="bnum">${l.length}</i>` : ''}</button><div class="bsay"><p role="status">${text}</p>${btn ? `<div class="bact">${btn}</div>` : ''}${calm ? '' : '<button type="button" class="bclose" data-butler="close" aria-label="執事を下がらせる" title="執事を下がらせる">×</button>'}</div></div>`;
-    placeButler(); if (calm) bt.timer = setTimeout(butlerLeave, 4500);
+    box.innerHTML = `<div class="bman ${bt.shut ? 'shut' : ''} ${fresh ? 'come' : ''}"><button type="button" class="bface" data-butler="talk" aria-expanded="${!bt.shut}" aria-label="執事の${kind}">${butlerPic(who, pose)}${l.length ? `<i class="bnum">${l.length}</i>` : ''}</button><div class="bsay"><div class="btxt ${bt.auto ? 'turn' : ''}"><p ${bt.auto ? '' : 'role="status"'}>${text}</p></div>${btn ? `<div class="bact">${btn}</div>` : ''}${calm ? '' : '<button type="button" class="bclose" data-butler="close" aria-label="執事を下がらせる" title="執事を下がらせる">×</button>'}</div></div>`;
+    bt.wait = 0; bt.auto = false; if (!bt.shut) { putPic(); loadTipPics(); } placeButler(); if (calm) bt.timer = setTimeout(butlerLeave, 4500);
   }
+  // 読み終わるころに、次の話へ進む。長い文ほど長く待つ。マウスを乗せている間、キーボードで選んでいる間、ほかの物を開いている間は進まない
+  setInterval(() => {
+    const box = $('butler'), t = box.querySelector('.btxt p'); if (!t || !plan || document.hidden || bt.shut || bt.gone || bt.calm || tipDone || $('go').disabled) return;
+    if (box.querySelector('.bsay:hover, .bface:hover, :focus-visible') && !matchMedia('(hover: none)').matches || document.querySelector('dialog[open], #map .leaflet-popup') || tips(plan).length < 2) { bt.wait = 0; return; }
+    if (++bt.wait >= 5 + t.textContent.length / 12) { tipNo++; bt.auto = true; drawButler(); }
+  }, 1000);
+  ['pointerdown', 'wheel', 'touchmove'].forEach(k => $('butler').addEventListener(k, () => { bt.wait = 0; }, { passive: true })); // さわっている間は待つ
   // 吹き出しを消し、地図の右端の外へ歩いて消える
   function butlerLeave() {
     const box = $('butler'), man = box.querySelector('.bman'); if (!man) return; clearTimeout(bt.timer); bt.gone = true; tipDone = null; const end = () => { box.innerHTML = ''; bt.timer = 0; };
