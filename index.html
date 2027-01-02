@@ -103,11 +103,11 @@
         <div class="field"><label for="gKey">Google Map Tiles APIのキー</label><input id="gKey" type="password" autocomplete="off" spellcheck="false" placeholder="貼り付けて「使う」を押す"></div>
         <div class="actions"><button class="primary">使う</button><button type="button" id="gOff">使わない</button><button type="button" id="gDel" hidden>キーを削除</button></div>
         <p class="note" id="gMsg" role="status"></p>
-        <div class="field"><label for="gCap">1日の上限（枚）</label><input type="number" id="gCap" min="100" max="3000" step="100" required></div>
+        <div class="field"><label for="gCap">1日の上限（枚）</label><input type="number" id="gCap" min="100" max="1500" step="100" required></div>
         <p class="note" id="gUse"></p>
         <p class="note" id="gRate"></p>
       </form>
-      <p class="note">キーは<a href="https://developers.google.com/maps/documentation/tile/get-api-key" target="_blank" rel="noopener">Googleの手順</a>で作れます。請求先の登録が必要で、地図画像は月10万枚まで無料、超えると有料です。キーの使い道は「Map Tiles API」「Maps JavaScript API」「Places UI Kit」の3つに制限してください。キーはこのブラウザの中だけに保存し、「使わない」にしても残ります。書き出しファイルには含めません。</p>
+      <p class="note">キーは<a href="https://developers.google.com/maps/documentation/tile/get-api-key" target="_blank" rel="noopener">Googleの手順</a>で作れます。請求先の登録が必要で、地図画像は月10万枚まで無料、超えると有料です。1日の上限は、PCとスマホの2台で使っても無料の枠に収まる数にしています。3台以上では使わないでください。キーの使い道は「Map Tiles API」「Maps JavaScript API」「Places UI Kit」の3つに制限してください。キーはこのブラウザの中だけに保存し、「使わない」にしても残ります。書き出しファイルには含めません。</p>
       <p class="note">クリックした場所のGoogleの評価（星の数）と、手元にURLがない場所の公式サイトは「Places UI Kit」で表示します。使うには、Google Cloudで「Maps JavaScript API」と「Places UI Kit」を有効にし、キーの使い道に加えてください。</p>
       <h2>執事</h2>
       <div id="butlerSet" role="radiogroup" aria-label="旅程に助言する執事">

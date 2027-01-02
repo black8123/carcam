@@ -389,7 +389,7 @@
     const fit = () => { if (el.isConnected) { settle(pop); } }, note = (t, wait) => { pop.gid = wait ? undefined : null; el.innerHTML = `<p class="meta">${t}</p>`; fit(); }; // pop.gid: 右側の施設情報で使う場所の番号。undefined は調べている途中、null は分からない
     const failed = () => note('星の数を表示できませんでした。「設定」の、Googleの評価の案内を確認してください。');
     note('Googleの評価を読み込んでいます', true);
-    if (Basemap.rateUse.full()) return note('星の数の表示が、今日の上限（300回）に達しました。上の「Googleマップ」からGoogleマップで見られます。');
+    if (Basemap.rateUse.full()) return note('星の数の表示が、今日の上限（150回）に達しました。上の「Googleマップ」からGoogleマップで見られます。');
     try { await Basemap.loadPlaces(Basemap.getKey()); } catch (e) { return note(e.message === 'reload' ? 'キーが変わりました。F5で開き直すと、星の数を表示します。' : 'Googleの評価を読み込めませんでした。通信状態を確認してください。'); }
     if (!el.isConnected) return; if (Basemap.authBad()) return failed(); if (!Basemap.rateUse.take()) return note('星の数の表示が、今日の上限に達しました。');
     try {
@@ -1762,7 +1762,7 @@
     for (const box of $('planOut').querySelectorAll('.mealcard')) {
       const id = box.dataset.pid, key = id + '#' + (seen[id] = (seen[id] || 0) + 1), old = mealEls.get(key); if (old && googleOn) { box.replaceChildren(old); continue; }
       const plain = why => { mealEls.delete(key); const b = [...$('planOut').querySelectorAll('.mealcard')].filter(x => x.dataset.pid === id)[+key.split('#')[1] - 1]; if (b) b.innerHTML = `<p><a href="${esc(mealUrl({ id }))}" target="_blank" rel="noopener">選んだお店をGoogleマップで見る</a></p>${why ? `<p class="meta">${why}</p>` : ''}`; };
-      if (!googleOn) { plain(''); continue; } if (Basemap.rateUse.full()) { plain('Googleの表示が今日の上限（300回）に達したため、名前を出せません。'); continue; }
+      if (!googleOn) { plain(''); continue; } if (Basemap.rateUse.full()) { plain('Googleの表示が今日の上限（150回）に達したため、名前を出せません。'); continue; }
       box.innerHTML = '<p class="meta">お店の名前を読み込んでいます</p>';
       try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { if (my !== mealRun) return; plain('お店の名前を読み込めませんでした。'); continue; }
       if (my !== mealRun || !box.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) { plain(BADMEAL); continue; }
@@ -1785,7 +1785,7 @@
   function mealInto(box, id, ok) {
     const old = mealPops.get(id); if (old) { box.replaceChildren(old); setTimeout(ok); return; }
     const bad = why => { const w = mealPops.get(id), b = w && w.parentElement; mealPops.delete(id); const at = b || box; at.innerHTML = `<p class="meta">${why}</p>`; ok(); };
-    if (Basemap.authBad()) return bad(BADMEAL); if (!Basemap.rateUse.take()) return bad('Googleの表示が今日の上限（300回）に達しました。');
+    if (Basemap.authBad()) return bad(BADMEAL); if (!Basemap.rateUse.take()) return bad('Googleの表示が今日の上限（150回）に達しました。');
     const c = mealCard(id, () => { ok(); setTimeout(ok, 300); }, () => bad(BADMEAL)); mealPops.set(id, c); box.replaceChildren(c);
   }
   function openMeal(d, k) {
@@ -1878,7 +1878,7 @@
     const back = pane.querySelector('.rangetip button'), move = p => { at = p; find(rangeNow.word, rangeNow.r, true); }; back.onclick = () => { if (rangeNow) move(home); };
     async function find(word, r, moved) {
       const my = ++seq, away = at !== home; mealCands.clearLayers(); if (away || mealAim.has(key) || word || r !== 5) mealAim.set(key, { at, r, word }); back.hidden = !away; showRange(at, r, word, { key, home, moved, drop: move }); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
-      if (Basemap.rateUse.full()) return own('Googleの表示が、今日の上限（300回）に達しました。お店の名前を下に書くと、昼食に入れられます。'); say('お店を探しています'); list.textContent = '';
+      if (Basemap.rateUse.full()) return own('Googleの表示が、今日の上限（150回）に達しました。お店の名前を下に書くと、昼食に入れられます。'); say('お店を探しています'); list.textContent = '';
       const bad = () => { if (my === seq) own('お店の一覧を出せませんでした。お店の名前を下に書くと、昼食に入れられます。'); };
       try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { return bad(); } if (my !== seq || !pane.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) return bad();
       try {
@@ -2575,7 +2575,7 @@
   function showUse() {
     const u = Basemap.usage.read(), c = Basemap.usage.cap(); if (document.activeElement !== $('gCap')) $('gCap').value = c;
     $('gUse').textContent = `今日 ${u.n.toLocaleString()} / ${c.toLocaleString()}枚、今月 ${u.m.toLocaleString()}枚（無料枠は月100,000枚）。上限に達すると、自動で無料の航空写真に切り替わります。`;
-    const r = Basemap.rateUse.read(); $('gRate').textContent = `星の数・施設情報の表示: 今日 ${r.n} / 300回、今月 ${r.m.toLocaleString()}回（無料枠は月10,000回）。上限に達すると、その日は表示を止めます。`;
+    const r = Basemap.rateUse.read(); $('gRate').textContent = `星の数・施設情報の表示: 今日 ${r.n} / 150回、今月 ${r.m.toLocaleString()}回（無料枠は月10,000回）。上限に達すると、その日は表示を止めます。`;
   }
   Basemap.onLimit(() => { if (!limited) applyMap(); });
   map.on('moveend', () => { if (limited && !Basemap.usage.full()) applyMap(); else if (current === 'car') showUse(); });
@@ -2713,9 +2713,9 @@
     $('webName').textContent = name + '（Googleマップ）'; $('webOut').href = a.href; body.innerHTML = '<p class="note" role="status">読み込んでいます</p>';
     webShut = $('web').hidden = $('wsplit').hidden = false; if (was) refit();
     for (let i = 0; i < 80 && pop.gid === undefined && pop.isOpen(); i++) { await new Promise(r => setTimeout(r, 200)); if (my !== webSeq) return; }
-    if (!pop.gid && Basemap.rateUse.full()) return back('Googleの表示が今日の上限（300回）に達したため、地図を表示しています。');
+    if (!pop.gid && Basemap.rateUse.full()) return back('Googleの表示が今日の上限（150回）に達したため、地図を表示しています。');
     if (!pop.gid) return back('施設の情報が見つからないため、地図を表示しています。');
-    if (!Basemap.rateUse.take()) return back('Googleの表示が今日の上限（300回）に達したため、地図を表示しています。');
+    if (!Basemap.rateUse.take()) return back('Googleの表示が今日の上限（150回）に達したため、地図を表示しています。');
     const d = document.createElement('gmp-place-details'), q = document.createElement('gmp-place-details-place-request'); q.place = pop.gid; d.className = 'gplace'; d.append(q, document.createElement('gmp-place-all-content'));
     timer = setTimeout(() => back('施設の情報を読み込めなかったため、地図を表示しています。'), 15000);
     d.addEventListener('gmp-load', () => { clearTimeout(timer); if (my === webSeq) body.querySelector('.note')?.remove(); });

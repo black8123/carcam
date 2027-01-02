@@ -52,9 +52,9 @@
   }
 
   /* Googleの地図画像の枚数を数え、1日の上限で止める。
-     無料枠は月10万枚。上限は最大3,000枚/日なので、31日使い切っても9万3,000枚に収まる。
+     無料枠は月10万枚。PCとスマホの2台で使うので、上限は1台1,500枚/日。2台で31日使い切っても9万3,000枚に収まる。
      日付の区切りはGoogleに合わせて米国太平洋時間。 */
-  const MAX_DAY = 3000;
+  const MAX_DAY = 1500;
   let onLimit = () => {};
   // 回数の記録。name は保存名、cap は1日の上限を返す関数
   const counter = (name, cap) => { let memo = null; const usage = {
@@ -74,8 +74,8 @@
     }
   }; return usage; };
   const usage = counter('.use', () => { let c = NaN; try { c = parseInt(localStorage.getItem(GKEY + '.cap'), 10); } catch (e) { /* 初期値 */ } return c >= 100 && c <= MAX_DAY ? c : MAX_DAY; });
-  // 星の数（Places UI Kit）は月1万回まで無料。1日300回なら31日でも9,300回に収まる
-  const rateUse = counter('.rate', () => 300);
+  // 星の数（Places UI Kit）は月1万回まで無料。1台1日150回なら、PCとスマホの2台で31日使っても9,300回に収まる
+  const rateUse = counter('.rate', () => 150);
 
   /* Googleの場所の部品を読み込む。1ページで使えるキーは1つなので、変えたら開き直しが必要 */
   let places = null, placesKey = '', authBad = false;
