@@ -52,11 +52,13 @@
   new ResizeObserver(() => { if (size === 'base' && !down && height('base') !== sheet.offsetHeight) setSheet('base'); }).observe(route); // 目的地が増えたとき
   // つまみのドラッグは、旅程のタイトルの絵だけが入る高さと、その下の4つの数字まで入る高さでピタッと止める（本人の希望。ほかは地図を眺められる）
   let y0 = 0, h0 = 0, moved = false, down = false, stops = [], held = 0, goAt = 0;
-  const trip = () => document.querySelector('#planOut .trip'), tripGap = t => t.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+  // 「1日目」「2日目」の見出しが上に来ているときは、その見出しが入る高さで止める（本人の希望）。holdI は、止める相手（0は旅程のタイトル）
+  let holdI = 0; const stands = () => [...document.querySelectorAll('#planOut .trip, #planOut .day')], trip = () => stands()[holdI], headOf = t => t.querySelector('.dayhead') || t, tripGap = t => t.getBoundingClientRect().top - panel.getBoundingClientRect().top;
   function tripStops() {
-    const t = trip(); if (prev || !t || !t.offsetHeight) return []; const g = tripGap(t), r = t.getBoundingClientRect(), over = bar.offsetHeight + 6; /* 6 は、旅程の上のすき間（toTrip） */ if (g > 120 || g < -r.height * .7) return [];
+    const near = stands().map((t, i) => ({ t, i, g: Math.abs(tripGap(t)) })).filter(x => x.t.offsetHeight && tripGap(x.t) <= 120 && tripGap(x.t) >= -headOf(x.t).offsetHeight * .7).sort((a, b) => a.g - b.g)[0]; if (near) holdI = near.i;
+    const t = near && near.t; if (prev || !t) return []; const r = t.getBoundingClientRect(), over = bar.offsetHeight + 6; /* 6 は、旅程の上のすき間（toTrip） */
     // 絵の下は少しあける。数字の下は、すぐ下のボタンの頭が見えないように、ちょうどで切る
-    return [['.triptop', 6], ['.facts', 0]].map(([q, more]) => [t.querySelector(q), more]).filter(x => x[0]).map(([x, more]) => x.getBoundingClientRect().bottom - r.top + more).map(x => Math.ceil(x + over)).filter(x => x < full());
+    return (holdI ? [['.dayhead', 6]] : [['.triptop', 6], ['.facts', 0]]).map(([q, more]) => [t.querySelector(q), more]).filter(x => x[0]).map(([x, more]) => x.getBoundingClientRect().bottom - r.top + more).map(x => Math.ceil(x + over)).filter(x => x < full());
   }
   // 「旅程を作成」のボタンだけが入る高さでも止める（本人の希望）。ボタンの行が見えているときだけ
   function goStop() {
