@@ -73,7 +73,7 @@ button.primary { background: var(--sign); border-color: var(--sign); color: #fff
 /* 旅程ができたら、右に保存のボタンが並ぶ。入りきらないときは次の行へ */ .gorow { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; } #go { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding-inline: 8px; } #go::before { content: ""; flex: none; width: 19px; height: 19px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5.5' cy='19' r='2.5'/%3E%3Cpath d='M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H13'/%3E%3Cpath d='M18 9.5s-3.2-2.7-3.2-5a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5-3.2 5z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5.5' cy='19' r='2.5'/%3E%3Cpath d='M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H13'/%3E%3Cpath d='M18 9.5s-3.2-2.7-3.2-5a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5-3.2 5z'/%3E%3C/svg%3E") center / contain no-repeat; } #saveBox button { flex: 0 1 auto; padding: 6px 10px; font-size: 14px; white-space: nowrap; } #planMsg { margin: 0 0 10px; } #planMsg:empty { display: none; }
 button.primary:hover { background: var(--sign-deep); }
 button:disabled { opacity: .55; cursor: default; } #go:disabled { cursor: progress; }
-.labtools { display: flex; gap: 14px; }
+.labtools { display: flex; gap: 14px; margin: -2px 0; }
 .labrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; }
 button.link { border: 0; background: none; padding: 2px 0; color: #0b5fae; text-decoration: underline; }
 :focus-visible { outline: 3px solid var(--moon); outline-offset: 1px; box-shadow: 0 0 0 1px var(--ink); }
@@ -104,7 +104,7 @@ details { margin: 0 0 8px; } summary { cursor: pointer; padding: 6px 0; font-wei
 .suggest li { padding: 7px 9px; border-radius: 4px; cursor: pointer; }
 .suggest li small { color: var(--sub); margin-left: 6px; }
 .suggest li[aria-selected=true], .suggest li:hover { background: var(--soft); }
-#destList { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: d; }
+#destList { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: d; } #destList:empty { margin: 0; } /* 見出しから入力欄までを、出発地と同じ間隔にする */
 #destList li { counter-increment: d; display: flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 6px; padding: 2px 9px 2px 10px; margin-bottom: 3px; } #destList .soak { margin-right: -5px; } /* 入浴場所の枠と余白（5px）の分だけ外へ出し、×を上の行の×とそろえる */
 #destList li.nap { background: #fdeebf; box-shadow: inset 4px 0 0 var(--moon); } /* 泊まる目的地 */
 #destList li::before { content: counter(d); font-weight: 700; color: var(--sign); }
