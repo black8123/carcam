@@ -5,9 +5,9 @@
   window.PHONE = true;
   const $ = id => document.getElementById(id), svg = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
-  // 下のタブ。3つとも1か所に並べる
+  // 下のタブ。2つとも1か所に並べる
   const tabs = $('ptabs'), panel = $('panel'), main = document.querySelector('main');
-  [['saved', '保存した旅', '<path d="M6 3h12v18l-6-4-6 4z"/>'], ['car', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].forEach(([k, n, d]) => { const b = document.querySelector(`#head [data-tab=${k}]`); b.innerHTML = svg(d) + n; tabs.append(b); });
+  [['car', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].forEach(([k, n, d]) => { const b = document.querySelector(`#head [data-tab=${k}]`); b.innerHTML = svg(d) + n; tabs.append(b); });
   document.body.append(tabs);
 
   // 地図の下の画面。最初は出発地と目的地までの高さ（base）。つまみのドラッグで好きな高さ（free）にできる

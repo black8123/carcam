@@ -2152,7 +2152,7 @@
   const favSpots = () => { const f = new Set(store.favs); return data.spots.concat(places, parks).filter(s => f.has(s.id)).concat(fests.filter(e => f.has('e:' + e.id))); };
   let listN = 0; // 一覧の件数。帯の右端にいつも出す
   // 帯の右に出す件数。選んだ内容は出さない（本人の希望）
-  const bandText = fs => fs === listBox ? listN.toLocaleString() + '件' : fs === favBox ? favSpots().length + '件' : '';
+  const bandText = fs => fs === listBox ? listN.toLocaleString() + '件' : fs === favBox ? favSpots().length + store.plans.length + '件' : '';
   const drawFold = fs => { const a = fs.querySelector('.fall'); if (a) { const on = allOn(fs); a.hidden = !allOf(fs).length; a.setAttribute('aria-pressed', String(on)); a.title = on ? 'すべて外す' : 'すべて選ぶ'; a.setAttribute('aria-label', fs.querySelector('.fold').dataset.fold + 'を' + a.title); } const b = fs.querySelector('.fold'), shut = fs === favBox ? !$('favOnly').checked : shutSets.includes(b.dataset.fold); fs.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); b.querySelector('span').textContent = bandText(fs); if (fs.matches('.gfest')) b.querySelector('small').textContent = festInfo && festInfo.at ? `最終更新日：${+festInfo.at.slice(5, 7)}/${+festInfo.at.slice(8, 10)}` : ''; }; // イベントの帯には、情報の更新日をいつも出す
   const setFold = (fs, shut) => { const k = fs.querySelector('.fold').dataset.fold; shutSets = shutSets.filter(x => x !== k); if (shut) shutSets.push(k); drawFold(fs); try { localStorage.setItem(FOLD, JSON.stringify(shutSets)); } catch (e) { /* 次回は最初の状態になるだけ */ } };
   function addFolds() { foldSets().forEach(fs => { const g = fs.querySelector('legend'); if (!g.querySelector('.fold')) { const n = g.textContent.trim(); g.innerHTML = `<button type="button" class="fold" data-fold="${n}"><i aria-hidden="true"></i>${(k => k ? line(FOLDPIC[k]) : '')(Object.keys(FOLDPIC).find(k => fs.classList.contains(k)))}<b>${n}</b><span></span>${fs.matches('.gfest') ? '<small></small>' : ''}</button>${fs.matches('.gstay, .gsee, .gfest, .gpark') ? ALLBTN : ''}`; } drawFold(fs); }); }
@@ -2303,7 +2303,7 @@
   $('find').addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && !$('findPane').hidden) { e.preventDefault(); setFind(false); } });
   ['focus', 'click'].forEach(t => $('q').addEventListener(t, () => showHit(true)));
   $('hits').addEventListener('click', e => { if (e.target.closest('.name')) { $('q').blur(); showHit(false); } });
-  $('findKinds').onchange = refind; $('near').onchange = () => { if ($('near').value === 'route' && $('pref').value) { $('pref').value = ''; drawBorder(); } refind(); }; $('favOnly').onchange = () => { map.closePopup(); refind(); seeBox(favBox, $('favOnly').checked); const l = favSpots(); if ($('favOnly').checked && l.length) map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); };
+  $('findKinds').onchange = refind; $('near').onchange = () => { if ($('near').value === 'route' && $('pref').value) { $('pref').value = ''; drawBorder(); } refind(); }; $('favOnly').onchange = () => { map.closePopup(); refind(); if ($('favOnly').checked) readKept(); seeBox(favBox, $('favOnly').checked); const l = favSpots(); if ($('favOnly').checked && l.length) map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false, maxZoom: 12, padding: [40, 40] }); };
   $('pref').onchange = () => { if ($('pref').value && $('near').value === 'route') $('near').value = 'start'; festPref = ''; drawFestTabs(); drawBorder(); refind(); lookGeo(); if (words().length) return showHits(); const l = data.spots.filter(s => s.pref === $('pref').value); if (l.length && $('pref').value !== '') map.fitBounds(l.map(s => [s.lat, s.lon]), { animate: false }); };
   $('more').onclick = () => { limit += NEXT; drawFind(false); };
   evBox.addEventListener('change', drawEv);
@@ -2347,7 +2347,7 @@
 
   /* ---- 保存した旅 ---- */
   function drawSaved() {
-    $('savedList').innerHTML = store.plans.length ? store.plans.map((p, i) => `<li><h3>${esc(typeof p.name === 'string' && p.name || p.title)}</h3><p class="meta">${typeof p.name === 'string' && p.name ? esc(p.title) + '<br>' : ''}${dateOf(p.req.date, 0)}出発・${p.spots.length ? '宿: ' + p.spots.map(s => esc(s.name)).join('、') : '日帰り'}<br>${offOk.has(p.id) ? '<b class="ready">圏外でも開けます</b>' : '電波のある所で一度開くと、圏外でも開けます'}</p><div class="actions"><button data-act="load" data-i="${i}">開く</button><button data-act="unsave" data-i="${i}">削除</button></div></li>`).join('') : '<li>まだありません。「旅程作成」で提案された旅を保存すると、ここに並びます。</li>';
+    $('savedList').innerHTML = store.plans.length ? store.plans.map((p, i) => `<li><h3>${esc(typeof p.name === 'string' && p.name || p.title)}</h3><p class="meta">${typeof p.name === 'string' && p.name ? esc(p.title) + '<br>' : ''}${dateOf(p.req.date, 0)}出発・${p.spots.length ? '宿: ' + p.spots.map(s => esc(s.name)).join('、') : '日帰り'}<br>${offOk.has(p.id) ? '<b class="ready">圏外でも開けます</b>' : '電波のある所で一度開くと、圏外でも開けます'}</p><div class="actions"><button data-act="load" data-i="${i}">開く</button><button data-act="unsave" data-i="${i}">削除</button></div></li>`).join('') : '<li>まだありません。旅程を作って「この旅を保存」を押すと、ここに並びます。</li>'; drawFavN();
   }
   function packPlan() {
     const r = plan.req, cut = c => ({ leg: c.leg, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) });
@@ -2368,11 +2368,13 @@
     P.keep(o.id, plan).then(readKept); if (window.PHONE && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* 端末まかせ */ });
   }
   // 圏外でも開ける旅（道のりの控えがそろっている旅）
-  let offOk = new Set(); const readKept = () => P.kept().then(s => { offOk = s; if (current === 'saved') drawSaved(); });
+  let offOk = new Set(); const readKept = () => P.kept().then(s => { offOk = s; drawSaved(); });
+  // 保存した旅は「お気に入り」の帯の中に置く（本人の希望）。地図は動かさずに帯を開く
+  const showSaved = () => { tab('plan'); if (!$('favOnly').checked) { $('favOnly').checked = true; refind(); } readKept(); seeBox(favBox, true); };
   function savePlan(over) {
     const was = store.plans.slice(), old = over && openOne(), p = { ...packPlan(), id: old ? old.id : 'p' + Date.now() };
     if (old) store.plans[store.plans.indexOf(old)] = p; else store.plans.unshift(p);
-    if (save()) { openId = p.id; drawSave(true); } else store.plans = was;
+    if (save()) { openId = p.id; drawSaved(); drawSave(true); } else store.plans = was;
   }
   // 保存した形から旅程を組み直す。途中でほかの操作が始まったら null
   async function rebuild(p, my) {
@@ -2389,7 +2391,7 @@
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
       $('depart').value = String(Math.floor(req.departMin / 60)).padStart(2, '0') + ':' + String(req.departMin % 60).padStart(2, '0'); drawMore();
       $('kindChecks').querySelectorAll('input').forEach(x => { if (x.value !== 'sapa' && x.value !== 'subaru') x.checked = x.value === 'rvev' ? !!req.rvev : req.kinds.has(x.value); }); $('kindChecks').onchange();
-      openId = p.id; takeName(p); alt = wayDay = null; say(''); tab('plan'); showPlan(q, true);
+      openId = p.id; takeName(p); alt = wayDay = null; say(''); toPlan(); showPlan(q, true);
     } catch (e) { console.error(e); alert('旅を開けませんでした。通信状態を確認してください。'); }
     finally { drawSaved(); $('go').disabled = false; $('go').textContent = '旅程を作成'; }
   }
@@ -2459,11 +2461,11 @@
     document.querySelectorAll('#panel > section').forEach(s => s.hidden = s.dataset.view !== n); $('panel').scrollTop = 0;
     drawBorder();
     if (n === 'plan') plan ? drawPlan(true) : drawPlanSpots();
-    if (n === 'saved') { drawSaved(); readKept(); } if (n === 'car') { drawCar(); showUse(); }
+    if (n === 'car') { drawCar(); showUse(); }
   }
   // 目的地や出発地を足したら、足した欄が見えるようにする
   const toPlan = () => { tab('plan'); $('panel').scrollTop = 0; };
-  // 「保存した旅」と「設定」は緑の帯だけに置く（本人の希望）。選んだら帯は隠す
+  // 「設定」は緑の帯だけに置く（本人の希望）。選んだら帯は隠す
   document.querySelectorAll('[role=tablist]').forEach(l => { l.onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; if (ui.closed) ui.closed = false; ui.nohead = true; keepUi(); tab(b.dataset.tab); }; });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b || (b.classList.contains('dayhead') && e.target.closest('.waydist,.waymenu'))) return; // 枠の中のルート選びでは、たたまない
@@ -2516,13 +2518,13 @@
       out.style.paddingBottom = ''; b.closest('.day').classList.toggle('folded', f); b.closest('.day').querySelector('.dayttl').setAttribute('aria-expanded', String(!f));
       // 押した見出しは動かさない。下が短くなって位置を保てないときは、その分だけ下に余白を足す
       $('panel').scrollTop += off(); if (off() > 1) { out.style.paddingBottom = Math.ceil(off()) + 'px'; $('panel').scrollTop += off(); } }
-    if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') tab('saved');
+    if (a === 'save') savePlan(!!b.dataset.over); else if (a === 'savedList') showSaved();
     if (a === 'rulePark') { const d = dests[+b.dataset.i], r = d && ruleOf(d); if (!r || !r.park) return; const { sleep, ...keep } = d; dests[+b.dataset.i] = copy({ ...keep, id: undefined, name: r.park[0], lat: r.park[1], lon: r.park[2] }); drawDests(); $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'nights') { $('nights').value = b.dataset.n; $('planForm').requestSubmit(); $('panel').scrollTop = 0; }
     if (a === 'load') loadPlan(store.plans[+b.dataset.i], b);
     if (a === 'unsave' && confirm('この旅を削除しますか？')) { P.drop(store.plans.splice(+b.dataset.i, 1)[0].id); save(); drawSaved(); drawSave(); }
   });
-  drawPlanSpots();
+  drawPlanSpots(); drawSaved();
 
   /* ---- 左の画面の開閉と幅 ---- */
   const main = document.querySelector('main'), split = $('split'), UI = 'tomarimichi.ui';
@@ -2535,7 +2537,7 @@
     main.classList.toggle('web', web); main.classList.toggle('webshut', !$('web').hidden && webShut);
     $('wsplit').title = webShut ? 'ダブルクリックか、左へドラッグでサイトの画面を表示' : 'ドラッグで幅を変更。ダブルクリックで隠す。右端まで動かすと閉じる';
     main.style.setProperty('--panel', w + 'px'); main.classList.toggle('closed', ui.closed); document.body.classList.toggle('nohead', ui.nohead);
-    $('hsplit').title = ui.nohead ? 'クリックで「保存した旅」と「設定」を表示' : 'クリックで隠す';
+    $('hsplit').title = ui.nohead ? 'クリックで「設定」を表示' : 'クリックで隠す';
     split.setAttribute('aria-valuemin', 300); split.setAttribute('aria-valuemax', max); split.setAttribute('aria-valuenow', w);
     split.title = ui.closed ? 'ダブルクリックか、右へドラッグで左の画面を表示' : 'ドラッグで幅を変更。左端まで動かすか、ダブルクリックで隠す';
     map.invalidateSize({ animate: false, pan: false }); return w;
@@ -2672,7 +2674,7 @@
   async function openShare() {
     let u; try { u = await shareUrl(); } catch (e) { console.error(e); return say('リンクを作れませんでした。ブラウザを新しくしてから、もう一度お試しください。'); }
     const qr = window.PHONE ? null : window.makeQR(u), n = qr && qr.length + 8, warn = '<p class="note">リンクには、出発地の場所も入っています。ほかの人に送るときは気をつけてください。</p>';
-    openBox(`<h2 id="shareTitle">${window.PHONE ? 'リンクで送る' : 'スマホに送る'}</h2>${qr ? `<svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="この旅のQRコード" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path d="${qr.map((l, y) => l.map((c, x) => c ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('')}"/></svg><p>スマホのカメラで読み取ってリンクを開くと、この旅がスマホ版に入ります。</p>` : window.PHONE ? '<p>PCでは、受け取ったリンクを「保存した旅」の画面に貼り付けると開けます。</p>' : '<p>旅が長くてQRコードに入りません。リンクをコピーして、メールなどでスマホに送ってください。</p>'}<div class="gotrow"><input readonly aria-label="この旅のリンク" value="${esc(u)}"><button type="button" data-s="copy">コピー</button></div>${warn}<div class="actions">${window.PHONE && navigator.share ? '<button type="button" class="primary" data-s="send">送る</button>' : ''}<button type="button" data-s="x">閉じる</button></div>`);
+    openBox(`<h2 id="shareTitle">${window.PHONE ? 'リンクで送る' : 'スマホに送る'}</h2>${qr ? `<svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="この旅のQRコード" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path d="${qr.map((l, y) => l.map((c, x) => c ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('')}"/></svg><p>スマホのカメラで読み取ってリンクを開くと、この旅がスマホ版に入ります。</p>` : window.PHONE ? '<p>PCでは、受け取ったリンクを、「お気に入り」の中の「送られてきた旅を開く」に貼り付けると開けます。</p>' : '<p>旅が長くてQRコードに入りません。リンクをコピーして、メールなどでスマホに送ってください。</p>'}<div class="gotrow"><input readonly aria-label="この旅のリンク" value="${esc(u)}"><button type="button" data-s="copy">コピー</button></div>${warn}<div class="actions">${window.PHONE && navigator.share ? '<button type="button" class="primary" data-s="send">送る</button>' : ''}<button type="button" data-s="x">閉じる</button></div>`);
     shareBox.onclick = async e => { const k = e.target.dataset.s, inp = shareBox.querySelector('input'); if (k === 'x') shareBox.close(); if (k === 'copy') e.target.textContent = await copyText(u, inp) ? 'コピーしました' : 'コピーできません'; if (k === 'send') navigator.share({ title: 'CarCamPlanner', url: u }).catch(() => { /* やめただけ */ }); };
   }
   /* ---- カレンダーに入れる ---- 1日を1件としてGoogleカレンダーの入力画面を開くか、予定を1件ずつのファイル（.ics）にする。出発地の名前は入れない（カレンダーを家族などと共有していることがあるため） */

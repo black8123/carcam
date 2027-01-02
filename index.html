@@ -18,8 +18,7 @@
 <body class="nohead">
 <header id="head">
   <h1><img src="icon/icon.svg" alt="" width="32" height="32">CarCamPlanner</h1>
-  <nav role="tablist" aria-label="保存と設定">
-    <button role="tab" data-tab="saved" aria-selected="false">保存した旅</button>
+  <nav role="tablist" aria-label="設定">
     <button role="tab" data-tab="car" aria-selected="false">設定</button>
   </nav>
 </header>
@@ -86,23 +85,19 @@
           <button type="button" id="more" hidden>さらに表示</button>
         </div>
       </fieldset>
-      <fieldset class="fgroup gfav" id="favBox"><legend>お気に入り</legend><input type="checkbox" id="favOnly" hidden><p class="count" id="favNote" role="status"></p><ul id="favs" class="spots"></ul></fieldset>
+      <fieldset class="fgroup gfav" id="favBox"><legend>お気に入り</legend><input type="checkbox" id="favOnly" hidden><p class="bandsub">保存した旅</p><ul id="savedList" class="spots"></ul>
+        <details class="note" id="gotBox"><summary>送られてきた旅を開く</summary><label for="gotLink">「スマホに送る」「リンクで送る」で作ったリンク</label><div class="gotrow"><input id="gotLink" autocomplete="off" spellcheck="false" placeholder="貼り付けて「開く」を押す"><button type="button" id="gotGo">開く</button></div><p class="note" id="gotMsg" role="status"></p></details>
+        <p class="bandsub">お気に入りの場所</p><p class="count" id="favNote" role="status"></p><ul id="favs" class="spots"></ul></fieldset>
       </div>
-    </section>
-
-    <section data-view="saved" hidden>
-      <ul id="savedList" class="spots"></ul>
-      <h2>送られてきた旅を開く</h2>
-      <div class="field"><label for="gotLink">「スマホに送る」「リンクで送る」で作ったリンク</label><div class="gotrow"><input id="gotLink" autocomplete="off" spellcheck="false" placeholder="貼り付けて「開く」を押す"><button type="button" id="gotGo">開く</button></div><p class="note" id="gotMsg" role="status"></p></div>
-      <h2>データの控え</h2>
-      <p class="note">保存した旅、お気に入り、追加スポットは、このブラウザの中にだけあります。PC版で「書き出す」としたファイルを「読み込む」と、PCの旅を開けます。履歴を消す前にも書き出してください。</p>
-      <div class="actions"><button type="button" id="export">書き出す</button><button type="button" id="import">読み込む</button><input type="file" id="importFile" accept=".json" hidden></div>
     </section>
 
     <section data-view="car" hidden>
       <div id="sosSet" hidden></div>
       <h2>情報の更新</h2>
       <div id="updOut"></div>
+      <h2>データの控え</h2>
+      <p class="note">保存した旅、お気に入り、追加スポットは、このブラウザの中にだけあります。PC版で「書き出す」としたファイルを「読み込む」と、PCの旅を開けます。履歴を消す前にも書き出してください。</p>
+      <div class="actions"><button type="button" id="export">書き出す</button><button type="button" id="import">読み込む</button><input type="file" id="importFile" accept=".json" hidden></div>
       <h2>Googleマップを使う</h2>
       <form id="gForm">
         <div class="field"><label for="gKey">Google Map Tiles APIのキー</label><input id="gKey" type="password" autocomplete="off" spellcheck="false" placeholder="貼り付けて「使う」を押す"></div>
