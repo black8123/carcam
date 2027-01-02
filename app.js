@@ -170,7 +170,7 @@
     const one = k => `<label class="pick" style="--c:${KINDS[k].c}"><input type="checkbox" value="${k}" ${on.includes(k) ? 'checked' : ''}>${kindDot(k)}${KINDPIC[k] ? line(KINDPIC[k]) : ''}${KINDS[k].s || KINDS[k].n}</label>`;
     if (l === SEES) return l.map(one).join('');
     // RVパークの規模はつまみで選ぶ。実際の選択は隠したチェックに持たせ、ほかの種類と同じに扱う
-    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop">${line(KINDPIC.rv)}<b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}<label class="sw" title="同じ施設の中か、隣の道の駅に、EVの充電器があると確かめた所だけにする"><span>充電器があるRVパークだけ</span><input type="checkbox" role="switch" value="rvev" ${on.includes('rvev') ? 'checked' : ''}></label></div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を押して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
+    return `<div class="kgroup" role="group" aria-label="RVパーク"><p class="rvtop">${line(KINDPIC.rv)}<b>RVパーク</b><span aria-live="polite"></span></p><div class="rvbody"><div class="rvslide"><div class="rvticks" aria-hidden="true">${['なし', '5', '2', '1', '不明'].map((n, i) => `<span data-lv="${i}">${i ? kindDot(RVS[i - 1]) : ''}${n}</span>`).join('')}</div><input type="range" class="rvrange" min="0" max="4" step="1" value="0" aria-label="RVパークの規模"></div>${one('conv')}<label class="sw" title="同じ施設の中か、隣の道の駅に、EVの充電器があると確かめた所だけにする"><span>充電器があるRVパークだけ</span><input type="checkbox" role="switch" value="rvev" ${on.includes('rvev') ? 'checked' : ''}></label></div><details class="note rvnote"><summary>RVパークの説明</summary>規模は、公式ページで確かめた受け入れ台数で分けています。収録は近畿・東海が中心の一部です。最新の全件は<a href="https://www.kurumatabi.com/rvpark/list.php" target="_blank" rel="noopener">くるま旅の公式一覧</a>で確認できます。載っていない場所は、地図を${window.PHONE ? '長押し' : '右クリック'}して「スポットとして登録」を選ぶと加えられます。</details><div hidden>${RVS.map(one).join('')}</div></div>` + usable(l.filter(k => !isRv(k) && k !== 'conv')).map(one).join('');
   };
   const RVTEXT = ['出さない', '5台以上の所', '2台以上の所', '1台の所も含む', '規模不明も含む'];
   // 選択をつまみの位置と説明に写す。前に保存した旅程の「第二だけ」のような選び方は、区分の名前で示す
@@ -633,8 +633,8 @@
   let wasOpen = false, wasAt = null; map.on('preclick', () => { wasOpen = !!openPop; wasAt = openPop && openPop.getLatLng(); });
   // 指では小さな印を正確に押せないので、印の縁から24px以内を押したら、いちばん近い印を押したことにする
   const byFinger = matchMedia('(pointer: coarse)').matches || L.Browser.mobile;
-  function nearMark(e) {
-    const { x, y } = e.containerPoint, box = map.getContainer().getBoundingClientRect(); let best = null, min = 24;
+  function nearMark(e, within = 24) {
+    const { x, y } = e.containerPoint, box = map.getContainer().getBoundingClientRect(); let best = null, min = within;
     map.eachLayer(l => {
       if (!l.options.interactive || !l.listens('click')) return; let d;
       if (l instanceof L.CircleMarker) { const c = map.latLngToContainerPoint(l.getLatLng()); d = Math.hypot(c.x - x, c.y - y) - l.getRadius(); }
@@ -648,8 +648,13 @@
     const mark = byFinger && nearMark(e);
     // 開いていた吹き出しの印の近くなら、閉じるだけにする
     if (mark) { if (!(wasOpen && wasAt.distanceTo(mark.getLatLng()) < 1)) mark.fire('click', { latlng: mark.getLatLng(), originalEvent: e.originalEvent }); return; }
+    fillArmed(point(e.latlng.lat, e.latlng.lng)); // 何もない所を押しても、吹き出しは出さない（本人の希望）
+  });
+  // 登録のない地点は、右クリック（スマホは長押し）で選ぶ。「スポットとして登録」の入口はここだけ
+  map.on('contextmenu', e => {
+    const mark = nearMark(e, byFinger ? 24 : 1); if (mark) return void mark.fire('click', { latlng: mark.getLatLng(), originalEvent: e.originalEvent });
     const { lat, lng } = e.latlng, p = point(lat, lng), pos = `data-lat="${lat.toFixed(5)}" data-lon="${lng.toFixed(5)}"`;
-    if (fillArmed(p) || wasOpen) return;
+    if (fillArmed(p)) return;
     popup(e.latlng, `<h3>この地点</h3><div class="actions"><button data-act="ptDest" ${pos}>目的地に追加</button><button data-act="ptStart" ${pos}>出発地にする</button><button data-act="ptAdd" ${pos}>スポットとして登録</button></div>${gLink(p, true)}`, undefined, { c: '#1c2622', n: '地点', sub: start ? subOf(away(p)) : '' });
   });
 
@@ -1220,9 +1225,9 @@
     if (!auto) ways = new Map(); const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
       const st = $('startInput').value.trim();
-      if (st && (!start || st !== start.name)) { const s = await resolveStart(); if (s === 'many') { say('出発地の候補が複数あります。一覧から選んでください。'); return; } if (!s) { say('出発地が見つかりません。別の書き方で入れるか、地図をクリックして選んでください。'); return; } setStart(s); }
+      if (st && (!start || st !== start.name)) { const s = await resolveStart(); if (s === 'many') { say('出発地の候補が複数あります。一覧から選んでください。'); return; } if (!s) { say('出発地が見つかりません。別の書き方で入れるか、入力欄を押してから、地図の場所を押してください。'); return; } setStart(s); }
       if (!start) { say('出発地を入れてください。'); return; }
-      if (!auto && $('destInput').value.trim()) { const d = await resolveDest(); if (d === 'many') { say('目的地の候補が複数あります。一覧から選んでください。'); return; } if (!d) { say('目的地が見つかりません。別の書き方で入れるか、地図をクリックして追加してください。'); return; } addDest(d); }
+      if (!auto && $('destInput').value.trim()) { const d = await resolveDest(); if (d === 'many') { say('目的地の候補が複数あります。一覧から選んでください。'); return; } if (!d) { say('目的地が見つかりません。別の書き方で入れるか、入力欄を押してから、地図の場所を押してください。'); return; } addDest(d); }
       const soaks = dests.filter(d => d.bath), bare = dests.filter(d => !d.bath), snap = dests.slice(); // 選んだ入浴場所は、宿が決まってから、その近くの宿の前に入れ直す
       if (!bare.length) { say('目的地を1つ以上追加してください。'); return; }
       const kinds = [...planKinds()];
@@ -2442,7 +2447,7 @@
   /* ---- 自分のスポット ---- */
   let sPos = null;
   $('sKind').innerHTML = [['泊まる場所・休憩', [...RVS, 'conv', 'auto', 'camp', 'michi', 'other', 'hotel']], ['観光名所', SEES]].map(([t, l]) => `<optgroup label="${t}">${l.map(k => `<option value="${k}">${KINDS[k].n}</option>`).join('')}</optgroup>`).join('');
-  const setSPos = p => { sPos = p; $('sPos').textContent = p ? '位置: ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) : '地図をクリックして登録することもできます。'; };
+  const setSPos = p => { sPos = p; $('sPos').textContent = p ? '位置: ' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) : `地図を${window.PHONE ? '長押し' : '右クリック'}して登録することもできます。`; };
   const resolveS = combo($('sPlace'), p => { $('sPlace').value = p.name; setSPos(p); });
   $('sPlace').addEventListener('input', () => setSPos(null));
   function openAdd(p) { $('spotForm').reset(); $('sMsg').textContent = ''; setSPos(p); $('spotDialog').showModal(); }
