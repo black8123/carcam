@@ -1870,14 +1870,14 @@
   new MutationObserver(() => { if (!$('webBody').querySelector('.mealpane')) hideRange(); }).observe($('webBody'), { childList: true });
   function pickMeal(d, k, btn) {
     const e = d.events[k], home = mealAt(d, e), key = mealKey(d, e), pane = document.createElement('div'), by = plan; pane.className = 'mealpane'; let at = (mealAim.get(key) || { at: home }).at;
-    pane.innerHTML = `<form class="mealfind"><input type="search" aria-label="お店の種類や名前で探す" placeholder="そば、ラーメンなど"><button>探す</button></form><p class="meta" role="status"></p><p class="meta rangetip">地図の点線の中を押さえて動かすと、動かした先で探し直します。<button type="button" class="link" hidden>元の場所に戻す</button></p><div class="meallist"></div>
+    pane.innerHTML = `<form class="mealfind"><input type="search" aria-label="お店の種類や名前で探す" placeholder="そば、ラーメンなど"><button>探す</button></form><p class="meta" role="status"></p><p class="meta rangetip" hidden><button type="button" class="link">元の場所に戻す</button></p><div class="meallist"></div>
       <p><a href="${esc(nearUrl(at))}" target="_blank" rel="noopener">Googleマップの地図で見る</a></p><details><summary>お店の名前を自分で書いて入れる</summary><form class="mealown"><input type="text" maxlength="60" aria-label="お店の名前" placeholder="お店の名前"><button>昼食に入れる</button></form></details>`;
     const say = t => { pane.querySelector('[role=status]').textContent = t; }, list = pane.querySelector('.meallist'), put = m => { if (plan === by) setMeal(key, m); else say('旅程が変わりました。昼食の行から、もう一度開いてください。'); }; let seq = 0;
     pane.querySelector('.mealown').onsubmit = ev => { ev.preventDefault(); const m = mealOk({ name: ev.target.querySelector('input').value }); if (m) put(m); };
     const own = why => { say(why); list.textContent = ''; pane.querySelector('details').open = true; };
     const back = pane.querySelector('.rangetip button'), move = p => { at = p; find(rangeNow.word, rangeNow.r, true); }; back.onclick = () => { if (rangeNow) move(home); };
     async function find(word, r, moved) {
-      const my = ++seq, away = at !== home; mealCands.clearLayers(); if (away || mealAim.has(key) || word || r !== 5) mealAim.set(key, { at, r, word }); back.hidden = !away; showRange(at, r, word, { key, home, moved, drop: move }); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
+      const my = ++seq, away = at !== home; mealCands.clearLayers(); if (away || mealAim.has(key) || word || r !== 5) mealAim.set(key, { at, r, word }); back.parentElement.hidden = !away; showRange(at, r, word, { key, home, moved, drop: move }); pane.querySelector('a').href = nearUrl(at, word); if (!googleOn) return own('お店の一覧は、「設定」でGoogleのキーを入れると、ここに出ます。キーがなくても、Googleマップの地図で探して、お店の名前を下に書くと、昼食に入れられます。');
       if (Basemap.rateUse.full()) return own('Googleの表示が、今日の上限（150回）に達しました。お店の名前を下に書くと、昼食に入れられます。'); say('お店を探しています'); list.textContent = '';
       const bad = () => { if (my === seq) own('お店の一覧を出せませんでした。お店の名前を下に書くと、昼食に入れられます。'); };
       try { await Basemap.loadPlaces(Basemap.getKey()); } catch (x) { return bad(); } if (my !== seq || !pane.isConnected) return; if (Basemap.authBad() || !Basemap.rateUse.take()) return bad();
@@ -1885,7 +1885,7 @@
         const s = document.createElement('gmp-place-search'), q = document.createElement(word ? 'gmp-place-text-search-request' : 'gmp-place-nearby-search-request'), dy = r / 111, dx = dy / Math.cos(at.lat * Math.PI / 180), t = setTimeout(bad, 15000);
         q.maxResultCount = 20; if (word) { q.textQuery = word; q.locationRestriction = { south: at.lat - dy, north: at.lat + dy, west: at.lon - dx, east: at.lon + dx }; } else { q.includedTypes = ['restaurant']; q.locationRestriction = { center: { lat: at.lat, lng: at.lon }, radius: r * 1000 }; }
         s.selectable = true; s.setAttribute('selectable', '');
-        s.addEventListener('gmp-load', () => { clearTimeout(t); if (my !== seq) return; if (s.places && !s.places.length) { if (r < 10) return find(word, 12); list.textContent = ''; return say('近くに見つかりませんでした。言葉を変えて探してください。'); } const n = drawCands(s.places, put); say(`お店を押すと、昼食に入ります。${n ? '地図の印からも選べます' : ''}（地図の点線の中。${word ? '縦横約' + r * 2 : '約' + r}km${word ? '' : '以内'}）。`); });
+        s.addEventListener('gmp-load', () => { clearTimeout(t); if (my !== seq) return; if (s.places && !s.places.length) { if (r < 10) return find(word, 12); list.textContent = ''; return say('近くに見つかりませんでした。言葉を変えて探してください。'); } drawCands(s.places, put); say(''); /* 一覧が出たら、説明の文は出さない（本人の希望） */ });
         s.addEventListener('gmp-error', () => { clearTimeout(t); bad(); });
         s.addEventListener('gmp-select', ev => { const m = mealOk({ id: ev.place && ev.place.id }); if (m) put(m); });
         s.append(document.createElement('gmp-place-all-content'), q); list.append(s);
