@@ -138,7 +138,8 @@
     try { const r = await fetch(url, { signal: ctl.signal }); j = await r.json(); k = slim(j); } catch (e) { if (old) return use(); throw e; } finally { clearTimeout(timer); }
     if (!k) return old ? use() : j; log.push(url); await dbRun('routes', 'readwrite', s => s.put({ j: k, got: now, at: now }, url)); prune(); return k;
   }
-  const slimV = j => j.error_code === 442 || j.error_code === 171 ? { error_code: j.error_code } : j.trip ? { trip: { legs: j.trip.legs.map(l => ({ shape: l.shape, elevation: l.elevation, maneuvers: l.maneuvers.map(m => ({ length: m.length, time: m.time, travel_mode: m.travel_mode, ferry: m.ferry, highway: m.highway, street_names: m.street_names, begin_shape_index: m.begin_shape_index, end_shape_index: m.end_shape_index })) })) } } : null;
+  const slimT = t => ({ legs: t.legs.map(l => ({ shape: l.shape, elevation: l.elevation, maneuvers: l.maneuvers.map(m => ({ length: m.length, time: m.time, travel_mode: m.travel_mode, ferry: m.ferry, highway: m.highway, street_names: m.street_names, begin_shape_index: m.begin_shape_index, end_shape_index: m.end_shape_index })) })) });
+  const noWay = j => j.error_code === 442 || j.error_code === 171, slimV = j => noWay(j) ? { error_code: j.error_code } : j.trip ? { trip: slimT(j.trip) } : null, slimA = j => noWay(j) ? { trips: [] } : j.trip ? { trips: [j.trip, ...(j.alternates || []).map(a => a.trip)].map(slimT) } : null;
   const slimO = j => j.code !== 'Ok' ? null : { code: 'Ok', waypoints: j.waypoints.map(w => ({ distance: w.distance })), routes: [{ legs: j.routes[0].legs.map(l => ({ steps: l.steps.map(s => ({ geometry: s.geometry, mode: s.mode, distance: s.distance, duration: s.duration, name: s.name, ref: s.ref })) })) }] };
   // 保存した旅の控えを、消さずに残す。kept は、控えがそろっている旅の番号
   const keep = (id, p) => p.approx ? Promise.resolve() : dbRun('pins', 'readwrite', s => s.put([...new Set([...(p.baseRoutes || []), ...(p.routes || [])])], id)), drop = id => dbRun('pins', 'readwrite', s => s.delete(id));
@@ -158,9 +159,49 @@
       const j = await ask('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), mode === 'any' ? 12000 : 25000, slimV, LIFE, log);
       if (j.error_code === 442 || j.error_code === 171) { const e = new Error('none'); e.none = true; throw e; }
       if (!j.trip) throw new Error(j.error || '道のりがない');
-      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) })))); const z = legs[legs.length - 1]; z.hill = z.sea.length ? null : hillOf(l.elevation); }); // 船に乗る区間は、標高の並びと走る距離が合わないので数えない
+      j.trip.legs.forEach(l => { const c = decodePolyline(l.shape, 1e6); ends.push([c[0], c[c.length - 1]]); legs.push(legOf(l, c, mode)); });
     }
     return { approx: false, ferry: legs.some(l => l.sea.length), snap: stops.map((s, i) => { const p = i ? ends[i - 1][1] : ends[0][0]; return km(s.lat, s.lon, p[0], p[1]); }), legs };
+  }
+  function legOf(l, c, mode) {
+    const z = makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) }))); z.hill = z.sea.length ? null : hillOf(l.elevation); return z; // 船に乗る区間は、標高の並びと走る距離が合わないので数えない
+  }
+
+  /* ほかのルート（旅程の「ほかのルート」）。2地点の間だけ、Valhalla の alternates で最大3つまで調べる。
+     戻り値は [{ leg, name（通る道の名前）, p（ほかのルートからいちばん離れた点） }]。先頭はふだんの道。
+     選んだルートは、番号でなく p で覚える。調べ直して並びが変わっても、p を通るものを選び直せる */
+  const wayKey = (a, b) => [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(4)).join(',');
+  const NUMROAD = { E1: '東名・名神', E1A: '新東名・新名神', E2: '山陽自動車道', E2A: '中国自動車道', E3: '九州自動車道', E4: '東北自動車道', E8: '北陸自動車道', E19: '中央自動車道', E20: '中央自動車道', E23: '伊勢自動車道', E24: '京奈和自動車道', E25: '名阪国道', E27: '舞鶴若狭自動車道', E41: '東海北陸自動車道' };
+  function roadTag(l, c) {
+    const n = l.find(x => /自動車道|高速道路|高速\d+号|有料道路|ライン$/.test(x)) || l.find(x => /^国道\d+号$/.test(x)); if (n) return n;
+    const e = l.find(x => /^(E|C)\d/.test(x)); if (e) return e === 'E42' ? c[1] > 135.8 ? '紀勢自動車道' : '阪和自動車道' : NUMROAD[e] || '高速' + e;
+    const j = l.find(x => /[ぁ-ん一-龠]/.test(x)); if (j) return j; const k = l.find(x => /^\d+$/.test(x) && +x <= 507); return k ? `国道${k}号` : '';
+  }
+  async function altRoutes(a, b, noToll, log = []) {
+    const mode = noToll ? 'free' : 'any', q = { locations: [a, b].map(s => ({ lat: s.lat, lon: s.lon })), costing: 'auto', costing_options: { auto: COST[mode] }, units: 'kilometers', alternates: 2, elevation_interval: 500, ...(avoid.length ? { exclude_locations: avoid } : {}) };
+    const j = await ask('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)), 25000, slimA, LIFE, log); if (!j.trips) throw new Error(j.error || '道のりがない');
+    let all = j.trips.map(t => { const l = t.legs[0], c = decodePolyline(l.shape, 1e6), tags = new Map(); l.maneuvers.forEach(m => { const n = m.travel_mode === 'drive' && !m.ferry ? roadTag(m.street_names || [], c[m.begin_shape_index]) : ''; if (n) tags.set(n, (tags.get(n) || 0) + m.length); }); return { leg: legOf(l, c, mode), tags }; }).filter((x, i) => !i || !x.leg.sea.length);
+    // ほかのルートからいちばん離れた点。1kmも離れないものは、同じ道とみて外す
+    const near = (p, l) => { const w = Math.cos(p.lat * Math.PI / 180); let m = 1e9; for (const o of l) { const y = p.lat - o.lat, x = (p.lon - o.lon) * w, d = y * y + x * x; if (d < m) m = d; } return Math.sqrt(m) * 111; };
+    const apart = (x, others) => { const n = Math.max(1, Math.floor(x.leg.pts.length / 250)); const best = { d: -1, p: null }, all = []; x.leg.pts.forEach((p, i) => { if (i % n) return; const d = Math.min(...others.map(o => near(p, o.leg.pts))); all.push({ p, d }); if (d > best.d) { best.d = d; best.p = p; } }); best.room = all.filter(a => a.d > best.d * .4).map(a => [a.p.lat, a.p.lon]); return best; }; // room: 時間の札を置いてよい所
+    all = all.reduce((l, x) => { if (!l.length || apart(x, l).d >= 1) l.push(x); return l; }, []);
+    all = all.slice(0, 1).concat(all.slice(1).sort((x, y) => x.leg.min - y.leg.min));
+    // 名前は、そのルートだけが長く通る道を2つまで。通る順に並べる
+    return all.map(x => {
+      const o = all.filter(y => y !== x), own = [...x.tags].map(([n, d], i) => ({ n, i, d, s: d - Math.max(0, ...o.map(y => y.tags.get(n) || 0)) })), top = own.filter(t => t.s > .5).sort((p, r) => r.s - p.s), use = top.length ? top : own.sort((p, r) => r.d - p.d).slice(0, 1);
+      const far = o.length ? apart(x, o) : { p: x.leg.pts[x.leg.pts.length >> 1], room: [] }, at = far.p;
+      return { leg: x.leg, name: use.slice(0, 2).filter((t, i) => !i || t.s > use[0].s * .4).sort((p, r) => p.i - r.i).map(t => t.n).join('・') || 'ほかの道', p: [at.lat, at.lon], room: far.room };
+    });
+  }
+  const wayAt = (list, p) => { let n = -1, m = 1.5; list.forEach((x, i) => x.leg.pts.forEach(q => { const d = km(q.lat, q.lon, p[0], p[1]); if (d < m) { m = d; n = i; } })); return n; };
+  // 本人がルートを選んだ区間を、そのルートに差し替える。調べられないときは、ふだんの道のまま
+  let ways = () => null; // 区間の名前（wayKey）から、選んだルートの p を返す（app.js の data.way）
+  async function useWays(r, stops, noToll, log) {
+    for (let i = 0; i < r.legs.length; i++) {
+      const p = ways(wayKey(stops[i], stops[i + 1])); if (!p) continue;
+      try { const l = await altRoutes(stops[i], stops[i + 1], noToll, log), k = wayAt(l, p); if (k > 0) r.legs[i] = { ...l[k].leg, way: l[k].name }; } catch (e) { console.warn('選んだルート', e); }
+    }
+    r.ferry = r.legs.some(l => l.sea.length); return r;
   }
 
   /* stops を順に通る道のりを返す。Valhalla、OSRMの順に試し、どちらもつながらないときは直線距離からの概算にする。 */
@@ -168,9 +209,9 @@
   // OSRMの時間は信号や混雑を見ないので短すぎる。Valhallaと比べて決めた割合で延ばす（自動車道は1.1倍、ほかは1.65倍）
   const slower = s => s.mode === 'ferry' ? s : { ...s, duration: s.duration * (/自動車道|高速|有料/.test(s.name || '') || /^(E|C)\d/.test(s.ref || '') ? 1.1 : 1.65) };
   async function route(stops, noToll, log = []) {
-    if (!noToll) try { return await freeRoute(stops, 'any', log); } catch (e) { console.warn('Valhallaで道のりを調べられないため、OSRMを使います', e); }
+    if (!noToll) try { return await useWays(await freeRoute(stops, 'any', log), stops, false, log); } catch (e) { console.warn('Valhallaで道のりを調べられないため、OSRMを使います', e); }
     try {
-      if (noToll) return await freeRoute(stops, 'free', log).catch(e => { if (e.none) return freeRoute(stops, 'soft', log); throw e; });
+      if (noToll) return await freeRoute(stops, 'free', log).then(r => useWays(r, stops, true, log)).catch(e => { if (e.none) return freeRoute(stops, 'soft', log); throw e; });
       const path = stops.map(s => s.lon.toFixed(5) + ',' + s.lat.toFixed(5)).join(';');
       const j = await ask('https://router.project-osrm.org/route/v1/driving/' + path + '?steps=true&overview=false&geometries=polyline', 20000, slimO, 0, log); // 精度が落ちるので、控えは通信できないときだけ使う
       if (j.code !== 'Ok') throw new Error(j.code);
@@ -451,7 +492,7 @@
     return out;
   }
   async function build(req, chosen, data, add) {
-    avoid = data.avoid ? data.avoid(req) : [];
+    avoid = data.avoid ? data.avoid(req) : []; ways = data.way || (() => null);
     const dests = req.dests, stops = [{ ...req.start, role: 'start' }];
     const lastLeg = dests.length - (req.round ? 0 : 1);
     // 宿の前に寄る入浴場所。組み直しで宿がその手前の区間に入ったら、入浴のあとに泊まる順番へ直す
@@ -515,7 +556,7 @@
 
   // put: 保存した旅を開き直すときの宿の並び。宿は選び直さず、そのまま使う
   async function plan(req, data, put) {
-    avoid = data.avoid ? data.avoid(req) : [];
+    avoid = data.avoid ? data.avoid(req) : []; ways = data.way || (() => null);
     const base = [req.start, ...req.dests, ...(req.round ? [req.goal || req.start] : [])];
     const log = [], r = await route(base, req.noToll, log); if (r.none) return { error: '有料道路を使わずに行ける道が見つかりませんでした。「条件適用」の「有料道路を使わない」を外してください。' };
     const far = r.snap.map((d, i) => ({ p: base[i], d })).filter(x => x.d > 2);
@@ -648,5 +689,5 @@
     return out.filter(o => o.list.length);
   }
 
-  window.Planner = { keep, drop, kept, bathKm, lodge, sleeps, shut, overSea, spare, season, SNOW, km, plan, swap, revise, alternatives, nearest, route, along, simulateDay, openAt };
+  window.Planner = { keep, drop, kept, bathKm, lodge, sleeps, shut, overSea, spare, season, SNOW, km, plan, swap, revise, alternatives, nearest, route, altRoutes, wayKey, wayAt, hillAt, along, simulateDay, openAt };
 })();
