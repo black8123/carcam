@@ -328,6 +328,7 @@
     const p0 = L.latLng(at), fm = html.match(/data-act="festDest" data-f="([^"]*)"/), inDest = html.includes('class="festlist"') ? null : dests.find(d => !d.bath && !d.via && d.lat === p0.lat && d.lon === p0.lng && (!fm || (d.fest && esc(d.fest.id) === fm[1])));
     // 「宿泊先にする」は、目的地に追加するボタンから作る。もう目的地なら、泊まるかどうかを切り替える
     if (!html.includes('class="festlist"')) html = html.replace(/(<div class="actions">[\s\S]*?)(<button data-act="(?:dest|geoDest|ptDest|festDest)"[^>]*)>目的地に追加<([\s\S]*?)<\/div>/, (m, a, b, c) => `${a}${b}>目的地に追加<${c}${inDest ? `<button data-act="napDest">${sleepIdx().includes(dests.indexOf(inDest)) ? '宿泊先から外す' : '宿泊先にする'}</button>` : b + ' data-nap="1">宿泊先にする</button>'}</div>`);
+    if (inDest) html = html.replace(/<button class="primary" data-act="festAdd"[^>]*>[^<]*<\/button>/g, '');
     if (inDest) html = html.replace(/<button data-act="(?:dest|geoDest|ptDest|festDest)"[^>]*>目的地に追加</, '<button data-act="unDest">目的地から外す<');
     html = html.replace(/>(目的地に追加|出発地にする|宿泊先にする)</g, (m, t) => `>${ACTPIC[t]}${t}<`);
     showPhotos(place); // 地図の高さが変わるので、吹き出しより先に出す
@@ -803,9 +804,13 @@
   const dropDest = i => { const own = dests.filter(b => b.bath && bathNap(b) === i); dests.splice(i, 1); dests = dests.filter(b => !own.includes(b)); if (!shownDests().length) dests = []; drawDests(); stale(); };
   let asNap = false; // 吹き出しの「宿泊先にする」から足すとき
   const CANTNAP = '「出発地に戻る」を切っている旅では、最後の目的地には泊まれません。泊まるには「出発地に戻る」を入れてください。';
+  // 同じ場所か。検索で入れた場所は、名所の登録と少しずれるので、近くて名前が同じ（「伊賀上野城」と「上野城」など）でも同じとみる。イベントは、同じ会場でも別のもの
+  const festOf = x => x.ev ? x.id : x.fest ? x.fest.id : '';
+  const samePlace = (d, s) => { if (festOf(d) !== festOf(s)) return false; if (samePt(d, s)) return true; if (festOf(s) || d.shop != null || s.shop != null || d.point || s.point || !d.name || !s.name) return false; const a = norm(d.name), b = norm(s.name); return Math.min(a.length, b.length) > 1 && (a.endsWith(b) || b.endsWith(a)) && P.km(d.lat, d.lon, s.lat, s.lon) < 1.5; };
+  const mainAt = s => dests.find(d => !d.via && !d.bath && samePlace(d, s)); // もう目的地に入っている場所なら、その目的地
   function addDest(p) {
     const nap = asNap; asNap = false; if (nap && $('nights').value === '-1') $('nights').value = '1';
-    const vi = dests.findIndex(x => x.via && !x.bath && samePt(x, p)); if (vi >= 0) { dests[vi] = copy({ ...dests[vi], via: false, ...(nap ? { sleep: true } : {}) }); drawDests(); stale(); if (nap && !canSleep(dests[vi], vi)) say(CANTNAP); return; } // 経由地を目的地に格上げする
+    const vi = dests.findIndex(x => x.via && !x.bath && samePlace(x, p)); if (vi >= 0) { $('destInput').value = ''; destBox(false); dests[vi] = copy({ ...dests[vi], via: false, ...(nap ? { sleep: true } : {}) }); drawDests(); stale(); if (nap && !canSleep(dests[vi], vi)) say(CANTNAP); return; } // 経由地を目的地に格上げする
     const d = copy(p); if (nap || /^(rv|conv|auto|camp|other|hotel|parking)/.test(P.lodge(d, data.spots).kind)) d.sleep = true; dests.push(d); $('destInput').value = ''; destBox(false); drawDests(); stale(); if (nap && !canSleep(d, dests.length - 1)) say(CANTNAP); if (d.point) nameIt(d, drawDests); }
   const goHome = () => { setStart(home); const n = $('hereNote'); if (n) n.hidden = true; };
   const drawHome = () => { $('homeSet').hidden = !home || !!window.HOME; $('homeSet').innerHTML = '<h3>自宅</h3><p class="note">自宅の場所を、この端末の中だけに登録しています。</p><button type="button" id="homeDrop">自宅の登録を消す</button>'; };
@@ -1047,12 +1052,13 @@
   }
   function openSight(s) {
     const id = places[s.i].id, fav = store.favs.includes(id), act = (a, t) => `<button data-act="${a}" data-id="${esc(id)}">${t}</button>`;
-    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3>${aboutLine(s)}${ruleLine(s)}${openLine(s)}${parkLine(s)}${bathLine(s)}${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true }, { ...spotTop(places[s.i]), sub: subOf(kindText(places[s.i]).slice((places[s.i].sub || KINDS[places[s.i].kind].n).length).replace(/^・/, ''), s.pref, start && away(s)) }); fillAbout(s); backTo(s, () => openSight(s));
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3>${aboutLine(s)}${ruleLine(s)}${openLine(s)}${parkLine(s)}${bathLine(s)}${siteHtml(s, true)}${gLink(s)}${gbox(s, s.name)}<div class="actions">${act('dest', '目的地に追加')}${act('start', '出発地にする')}<button data-act="fav" data-id="${esc(id)}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${plan && (isVia(s) || !mainAt(s)) ? `<button class="primary" data-act="via" data-s="${s.i}">${isVia(s) ? '経由地から外す' : '経由地に追加'}</button>` : ''}</div>`, { ...s, famous: true }, { ...spotTop(places[s.i]), sub: subOf(kindText(places[s.i]).slice((places[s.i].sub || KINDS[places[s.i].kind].n).length).replace(/^・/, ''), s.pref, start && away(s)) }); fillAbout(s); backTo(s, () => openSight(s));
   }
   // 経由地を足す・外す。足すときは、いちばん遠回りにならない順番に入れる
   // day を渡すと、その日のうちに寄る順番で入れる（at は目的地の並びの位置）
   async function toggleVia(s, day, spot, hold) {
-    if (!plan) return; const my = ++busy, before = dests.slice(), at = dests.findIndex(d => sameVia(d, s)), pos = $('panel').scrollTop, boxAt = () => { const x = hold ? [...document.querySelectorAll('.nearby, .spare, .shopbox')].find(x => (x.dataset.k || x.dataset.d) === hold) : $('sightBox'); return x ? x.getBoundingClientRect().top : top0; }, /* 押した枠がなくなったら、動かさない */ top0 = boxAt(), inBox = !!hold || top0 < $('panel').getBoundingClientRect().top + $('panel').clientHeight / 2; // 名所の一覧から押したときは、上の旅程が伸び縮みしても一覧の位置を保つ
+    if (!plan) return; if (!dests.some(d => sameVia(d, s)) && mainAt(s)) { map.closePopup(); say(`「${mainAt(s).name}」は、もう目的地に入っています。`); seeMsg(); return; } // 経由地と目的地の両方には入れない
+    const my = ++busy, before = dests.slice(), at = dests.findIndex(d => sameVia(d, s)), pos = $('panel').scrollTop, boxAt = () => { const x = hold ? [...document.querySelectorAll('.nearby, .spare, .shopbox')].find(x => (x.dataset.k || x.dataset.d) === hold) : $('sightBox'); return x ? x.getBoundingClientRect().top : top0; }, /* 押した枠がなくなったら、動かさない */ top0 = boxAt(), inBox = !!hold || top0 < $('panel').getBoundingClientRect().top + $('panel').clientHeight / 2; // 名所の一覧から押したときは、上の旅程が伸び縮みしても一覧の位置を保つ
     let legs = null;
     if (at >= 0) { dests.splice(at, 1); if (plan.req.dests.length === before.length) legs = plan.chosen.map(c => c.leg > at ? c.leg - 1 : c.leg); }
     else if (day != null) { dests.splice(spot, 0, copy({ ...s, via: true, stay: s.rest || (s.shop >= 0 ? 30 : 60) })); legs = plan.chosen.map((c, i) => i < day ? c.leg : c.leg + 1); }
