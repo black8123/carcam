@@ -136,6 +136,19 @@
   if (window.PHONE) L.control.zoom({ position: 'topright' }).addTo(map); // ＋−ボタンはスマホ版だけ（本人の希望）。PC版はホイールで拡大・縮小する
   L.control.scale({ imperial: false }).addTo(map);
   const useMap = Basemap.attach(map);
+  // 地図の種類の切り替えは、いまの種類だけを出してたたむ。押すと開き、選ぶか外を押すとたたむ（本人の希望）
+  { const sw = $('map').querySelector('.mapswitch'), fold = on => { sw.classList.toggle('shut', on); sw.querySelectorAll('button').forEach(b => b.getAttribute('aria-pressed') === 'true' ? b.setAttribute('aria-expanded', String(!on)) : b.removeAttribute('aria-expanded')); }; fold(true);
+    sw.addEventListener('click', e => { if (sw.classList.contains('shut')) { e.stopPropagation(); fold(false); } }, true); sw.addEventListener('click', e => { if (e.target.closest('button')) fold(true); });
+    document.addEventListener('pointerdown', e => { if (!sw.contains(e.target)) fold(true); }, true); sw.addEventListener('keydown', e => { if (e.key === 'Escape') fold(true); }); }
+  // いまいる場所を地図に出すボタン。文字は付けない（本人の希望）。出発地は、吹き出しの「出発地にする」を押したときだけ変える
+  { const me = L.control({ position: 'topleft' }); let dot = null;
+    const find = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { timeout: 15000, maximumAge: 60000 }) : no(new Error('none')));
+    const box = p => { const d = document.createElement('div'); d.innerHTML = '<h3>いまいる場所</h3><div class="actions"><button type="button">出発地にする</button></div>';
+      d.querySelector('button').onclick = () => { const r = v => Math.round(v * 1000) / 1000; setStart({ name: '現在地', lat: r(p.lat), lon: r(p.lon), point: true, here: true }); map.closePopup(); document.dispatchEvent(new Event('carcam:here')); }; return d; };
+    me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.title = 'いまいる場所を表示'; b.setAttribute('aria-label', b.title); b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>'; L.DomEvent.disableClickPropagation(b);
+      b.onclick = async () => { b.disabled = true; try { const p = await find(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').bindPopup(box(p)).addTo(map); const go = () => map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); go(); dot.openPopup(); setTimeout(go, 200); /* スマホ版は下の画面がたたまれてから、真ん中に置き直す */ }
+        catch (e) { alert(e && e.code === 1 ? `現在地の利用が許可されていません。${window.PHONE ? 'スマホ' : 'ブラウザ'}の設定で許可してください。` : '現在地が分かりませんでした。もう一度お試しください。'); } finally { b.disabled = false; } }; return b; };
+    me.addTo(map); }
   const spotLayer = L.layerGroup().addTo(map), evLayer = L.layerGroup(), planLayer = L.layerGroup().addTo(map);
 
   const kindDot = k => `<i class="dot ${k}" style="--c:${KINDS[k].c}"></i>`;

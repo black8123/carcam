@@ -32,6 +32,8 @@ body.resizing { user-select: none; cursor: col-resize; }
 :root { --mapbtn: 38px; } /* 地図の上に置く箱とボタンの高さ。切り替えの箱と虫めがねをそろえる */
 .mapswitch { display: flex; box-sizing: border-box; height: var(--mapbtn); background: #fff; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 5px #0006; }
 .mapswitch button { border: 0; border-radius: 0; height: 100%; min-height: 0; padding: 0 14px; } .mapswitch button[aria-pressed=true] { background: var(--sign); color: #fff; font-weight: 700; }
+.mapswitch.shut button:not([aria-pressed=true]) { display: none; } .mapswitch.shut button::after { content: ''; width: 6px; height: 6px; margin: -3px 1px 0 8px; display: inline-block; vertical-align: middle; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.leaflet-top.leaflet-left { display: flex; } .mebtn { box-sizing: border-box; width: var(--mapbtn); height: var(--mapbtn); min-height: 0; padding: 0; display: grid; place-items: center; background: #fff; color: var(--sign); border-color: transparent; border-radius: 6px; box-shadow: 0 1px 5px #0006; } .leaflet-left .mebtn { margin: 10px 0 0 8px; } .mebtn:disabled { opacity: .6; }
 input.armed:not([type=checkbox]) { border-color: var(--sign); box-shadow: 0 0 0 2px var(--sign); }
 #map.armed, #map.armed .leaflet-interactive { cursor: crosshair; }
 .gsite { margin: 2px 0 6px; } .gsite gmp-place-details { display: block; width: 100%; color-scheme: light; border: 0; --gmp-mat-spacing-extra-large: 4px; --gmp-mat-spacing-large: 4px; }

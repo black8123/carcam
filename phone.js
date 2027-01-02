@@ -95,17 +95,8 @@
     map.on('popupclose', () => setTimeout(() => { if (!eat || map._popup && map._popup.isOpen()) return; const e = eat; eat = null; if (!eating()) return; webPx = e.px; setSheet('web'); map.setView(e.at, e.zoom, { animate: false }); }, 90));
     map.on('popupopen', () => { if (eating()) { if (!eat) { eat = { px: webPx, at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { if (eat) { webPx = 120; setSheet('web'); } }); } return; } if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); $('butler').classList.toggle('flat', $('map').clientHeight < (down2 ? 295 : 275)); /* 地図が低いときは、執事が＋−ボタンに重ならない位置にする */ }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
-    // いまいる場所を地図に出すボタン。出発地は、吹き出しの「出発地にする」を押したときだけ変える
-    const me = L.control({ position: 'topleft' }); let dot = null;
-    const hereBox = p => { const d = document.createElement('div'); d.innerHTML = '<h3>いまいる場所</h3><div class="actions"><button type="button">出発地にする</button></div>';
-      d.querySelector('button').onclick = () => { const r = v => Math.round(v * 1000) / 1000; window.APP.setStart({ name: '現在地', lat: r(p.lat), lon: r(p.lon), point: true, here: true }); note(''); map.closePopup(); setSheet(last === 'low' ? 'base' : last); panel.scrollTop = 0; }; return d; };
-    me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.setAttribute('aria-label', 'いまいる場所を表示'); b.innerHTML = svg('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') + '<span>現在地</span>'; L.DomEvent.disableClickPropagation(b);
-      b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').bindPopup(hereBox(p)).addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); dot.openPopup(); setTimeout(() => map.setView([p.lat, p.lon], map.getZoom(), { animate: false }), 200); /* 下の画面がたたまれてから、真ん中に置き直す */ } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
-    me.addTo(map);
-    // 地図の種類の切り替えは、いまの種類だけを出してたたむ。押すと開き、選ぶか外を押すとたたむ（本人の希望）
-    const sw = document.querySelector('.mapswitch'), fold = on => { sw.classList.toggle('shut', on); sw.querySelectorAll('button').forEach(b => b.getAttribute('aria-pressed') === 'true' ? b.setAttribute('aria-expanded', String(!on)) : b.removeAttribute('aria-expanded')); }; fold(true);
-    sw.addEventListener('click', e => { if (sw.classList.contains('shut')) { e.stopPropagation(); fold(false); } }, true); sw.addEventListener('click', e => { if (e.target.closest('button')) fold(true); });
-    document.addEventListener('pointerdown', e => { if (!sw.contains(e.target)) fold(true); }, true); sw.addEventListener('keydown', e => { if (e.key === 'Escape') fold(true); });
+    // 地図の現在地ボタン（app.js）で出発地を変えたら、下の画面を開いて見せる
+    document.addEventListener('carcam:here', () => { note(''); setSheet(last === 'low' ? 'base' : last); panel.scrollTop = 0; });
     // 検索を開いている間は地図を広げ、閉じたら元の高さに戻す
     let findBack = null; $('findBtn').addEventListener('click', () => { findBack = null; if (prev) return shutWeb('low'); if (size !== 'low') { raised = null; findBack = size; setSheet('low'); } });
     new MutationObserver(() => { if (!$('findPane').hidden) return; const k = findBack; findBack = null; if (k && size === 'low' && !prev && !document.querySelector('.leaflet-popup')) setSheet(k); }).observe($('findPane'), { attributes: true, attributeFilter: ['hidden'] });
