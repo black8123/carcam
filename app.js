@@ -822,9 +822,9 @@
   function drawClear() { const any = dests.length > 0 || !!plan; if (any) cleared = null; $('clearPlan').hidden = !any && !cleared; $('clearPlan').textContent = any ? '旅程をクリア' : 'クリアを取り消す'; if (plan) drawSave(); else $('saveBox').innerHTML = ''; }
   $('clearPlan').onclick = () => {
     ++busy; $('go').disabled = false; $('go').textContent = '旅程を作成'; map.closePopup(); // 計算中なら、その結果は使わない
-    if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; redo = c.redo; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
-    cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests, redo }; const c = cleared; redo = null;
-    plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); mealLayer.clearLayers(); sightLayer.clearLayers(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
+    if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; redo = c.redo; ways = c.ways; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
+    cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests, redo, ways }; const c = cleared; redo = null; ways = new Map(); alt = null;
+    plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); mealLayer.clearLayers(); sightLayer.clearLayers(); drawWays(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
   };
   drawStart();
   // 目的地が多く、固定すると下の旅程がほとんど見えなくなるときは、固定を外す
@@ -1156,10 +1156,11 @@
   $('planForm').onsubmit = e => { e.preventDefault(); return makePlan(false); };
   // auto は、目的地の順番を変えたときの自動の作り直し。見ている位置は動かさない
   async function makePlan(auto) {
+    const hadWays = ways; let made = false; // 「旅程を作成」では、選んだルートを忘れて、おすすめの道から始める。作れなかったときは元に戻す
     if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('useMore').checked = true; drawMore(); $('date').focus(); return; }
     if (!$('depart').value) $('depart').value = '09:00';
-    if (!plan || tripKey(plan.req.dests) !== tripKey(dests)) { apart.clear(); eats.clear(); ways.clear(); } // 昼食を充電と分ける設定と、動かした昼食の位置は、別の旅に持ち越さない
-    const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
+    if (!plan || tripKey(plan.req.dests) !== tripKey(dests)) { apart.clear(); eats.clear(); ways = new Map(); } // 昼食を充電と分ける設定と、動かした昼食の位置は、別の旅に持ち越さない
+    if (!auto) ways = new Map(); const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
       const st = $('startInput').value.trim();
       if (st && (!start || st !== start.name)) { const s = await resolveStart(); if (s === 'many') { say('出発地の候補が複数あります。一覧から選んでください。'); return; } if (!s) { say('出発地が見つかりません。別の書き方で入れるか、地図をクリックして選んでください。'); return; } setStart(s); }
@@ -1183,9 +1184,9 @@
         if (snap.length === dests.length && snap.every((d, i) => d === dests[i])) { dests = p.req.dests.slice(); drawDests(); }
         if (out.length) note += `宿の近くではなくなったため、入浴の「${out.map(d => d.name).join('」「')}」を外しました。`;
       }
-      const pos = $('panel').scrollTop; showPlan(p, true); if (note) say(note); if (auto) $('panel').scrollTop = pos; else if (!window.PHONE) seePlan();
+      made = true; const pos = $('panel').scrollTop; showPlan(p, true); if (note) say(note); if (auto) $('panel').scrollTop = pos; else if (!window.PHONE) seePlan();
     } catch (err) { console.error(err); if (my === busy) say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
-    finally { if (my === busy) { $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
+    finally { if (my === busy) { if (!made) ways = hadWays; $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を作成'; } }
   }
 
   const clock = m => { m = Math.round(m / 5) * 5; const o = Math.floor(m / 1440); m %= 1440; return (o > 1 ? o + '日後 ' : o ? '翌' : '') + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
