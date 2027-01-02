@@ -1050,7 +1050,7 @@
   // 開いたままのときは、半日たってから画面に戻ったときに読み直す
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - festAt > 432e5) loadFests(); });
   // 開始と終了（分）。時間が1組だけ書かれているときに読む
-  const festHours = t => { const m = /^(\d{1,2}):(\d\d)\s*[〜～~]/.exec(t), z = /[〜～~]\s*(翌)?(\d{1,2}):(\d\d)/.exec(t.replace(/[（(].*/, '')), one = !/[／/・]/.test(t.replace(/[（(].*/, '')); return one ? { from: m ? m[1] * 60 + +m[2] : null, to: z ? z[2] * 60 + +z[3] + (z[1] ? 1440 : 0) : null } : { from: null, to: null }; };
+  const festHours = raw => { const t = raw.normalize('NFKC').replace(/(\d)\s*[-–—−ー]\s*(?=翌?\d)/g, '$1〜'), m = /^(\d{1,2}):(\d\d)\s*[〜～~]/.exec(t), z = /[〜～~]\s*(翌)?(\d{1,2}):(\d\d)/.exec(t.replace(/[（(].*/, '')), one = !/[／/・]/.test(t.replace(/[（(].*/, '')); return one ? { from: m ? m[1] * 60 + +m[2] : null, to: z ? z[2] * 60 + +z[3] + (z[1] ? 1440 : 0) : null } : { from: null, to: null }; };
   const sameVia = (d, s) => d.via && samePt(d, s) && (d.fest ? d.fest.id : '') === (s.ev ? s.id : s.fest ? s.fest.id : ''), roughTag = e => e.rough ? ' <i class="rough">場所はおおよそ</i>' : '';
   const festDates = e => { const l = e.dates.filter(d => d >= iso(new Date())); return (l.length ? l : e.dates).map(mdw).join('・'); };
   const festIcon = n => `<div class="fest">${n > 1 ? n : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 11h16"/></svg>'}</div>`;
@@ -1845,24 +1845,59 @@
     if (wet.length) out.push({ t: `${wet.slice(0, 3).join('、')}${wet.length > 3 ? 'など' : ''}は、雨の予報でございます。雨具をお持ちください。　${SKYBY}` });
     return out;
   }
-  // 寄り道の提案。旅の日のイベント、時間の余る日の名所、目的地の近くと途中の有名な所、宿の近くの入浴場所から選ぶ。休みの日や車で行けない所は出さない
-  const offers = new WeakMap();
+  /* 寄り道の提案。旅の日のイベント、目的地の近くと途中の名所、時間の余る日の名所、宿の近くの入浴場所を、同じ物差しの点数で比べ、よい順に話す。
+     着く時刻に開いていない所、あとの予定が間に合わなくなる所は出さない。雨の日は屋内、晴れの日は景色のよい所を先にする。時刻は直線距離からの見込み */
+  const offers = new WeakMap(), ROOFED = '美術館 博物館 水族館'.split(' '), VIEWS = '展望塔 岬 海岸 砂丘 湖 高原 景勝地 滝 峡谷 湿原 公園 橋 動物園 遊園地'.split(' '), BLOOM = [[/梅林|梅園|梅の里/, 205, 325], [/千本桜|桜(並木|堤|づつみ|の里)|さくらの里/, 320, 425], [/つつじ|ツツジ/, 415, 520], [/あじさい|アジサイ|紫陽花/, 601, 715], [/ラベンダー/, 620, 810], [/ひまわり/, 710, 831], [/コスモス/, 920, 1110], [/もみじ|紅葉/, 1020, 1210]], GATED = '寺 城 美術館 博物館 水族館 動物園 遊園地 展望塔'.split(' ');
+  const roofed = s => ROOFED.includes(s.kind) || /^(展覧会|展示)/.test(s.tag || '') || /館|ミュージアム|ホール|ドーム/.test(s.place || '');
+  const dayMood = (p, d) => { const v = skyDay(skySpot(d, p.req), isoDay(p.req.date, d.off)); if (!v) return ''; const k = skyText(v)[1]; return /雨|雷|雪/.test(k) && v.pop >= 50 ? 'wet' : k === '晴' || k === '半' ? 'fine' : ''; };
+  const needOf = s => s.kind === '遊園地' ? 150 : s.kind === '動物園' || s.kind === '水族館' ? 90 : 60; // 閉まる何分前までに着きたいか
+  // その日のどこに入れるのがよいか。h は開いている時間 [分, 分]（分からなければ null）。入れられなければ null
+  function slotFor(p, d, s, h, view) {
+    const k = (a, b) => P.km(a.lat, a.lon, b.lat, b.lon), day = isoDay(p.req.date, d.off), STAY = 60, evs = d.events.map((x, i) => ({ x, i })).filter(o => o.x.type === 'dest'), pts = [d.from, ...d.stops.filter(x => x.role !== 'meal' && x.role !== 'again')];
+    const leave = [p.req.departMin, ...evs.map(({ x, i }) => (d.events[i + 2] || {}).type === 'again' ? d.events[i + 2].clock + d.events[i + 2].stay : x.clock + x.stay + ((d.events[i + 1] || {}).type === 'lunch' ? d.events[i + 1].stay : 0))], n0 = p.days.slice(0, d.index).reduce((a, x) => a + x.stops.filter(q => q.role === 'dest').length, 0), set = sunsetOf(s, day); let best = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (pts[i].slept || leave[i] == null) continue; if (pts[i].bath) break;
+      const span = k(pts[i], pts[i + 1]), took = (evs[i] ? evs[i].x.clock : d.arriveClock - d.ship * 1440) - leave[i], pace = span > 8 && took > 0 ? Math.min(2.4, Math.max(1, took / span)) : 2.2, /* その区間を実際に走る速さ（直線1kmあたりの分） */ more = Math.max(0, k(pts[i], s) + k(s, pts[i + 1]) - span), at = leave[i] + 4 + k(pts[i], s) * pace, drive = more * 2.2, push = STAY + drive, wait = h && h[0] != null ? Math.max(0, h[0] - at) : 0, home = d.arriveClock - d.ship * 1440 + push + wait;
+      if (wait > 20 || (h && h[1] != null && h[1] - Math.max(at, h[0] || 0) < needOf(s) - 15) || (view && at + 40 > set) || d.min + drive > p.req.maxMin || home > (d.night ? 1140 : 1290)) continue;
+      // あとに回る所が、閉まったり暗くなったりするなら、ここには入れない
+      if (evs.slice(i).some(({ x }) => { if (x.stop.bath || x.stop.slept || x.stop.sleep || x.stop.shop != null) return false; const to = x.stop.fest ? festHours(x.stop.fest.time || '').to : (hoursOn(x.stop, day) || [])[1], dark = sunsetOf(x.stop, day); return to != null && to > 0 ? to - x.clock >= 30 && to - x.clock - push < 45 : !INDOOR.test(x.stop.name) && x.clock <= dark && x.clock + push > dark; })) continue;
+      const cost = more + wait / 10; if (!best || cost < best.cost - .01) best = { cost, more, wait, clock: Math.round((at + wait) / 5) * 5, at: n0 + i };
+    }
+    return best;
+  }
   function propose(p) {
-    const had = offers.get(p); if (p.approx || !sameDests()) return had ? had.l : []; if (had && had.f === fests) return had.l;
-    const out = [], used = new Set(), n = d => p.days.length > 1 ? `${d.off + 1}日目` : 'この日', q = s => `「${esc(s.name)}」`, far = k => k < 1 ? '1km以内' : `約${Math.round(k)}km`;
-    const open = (s, d) => { const day = isoDay(p.req.date, d.off), h = hoursOn(s, day), r = ruleOf(s); return !(h && h[0] < 0) && !(r && ruleNow(r, day).length); }, room = (d, late) => d.arriveClock - d.ship * 1440 < (d.night ? 1080 : 1200) + late && d.min + 30 <= p.req.maxMin;
-    const see = s => { map.setView([s.lat, s.lon], Math.max(map.getZoom(), 11), { animate: false }); openSight(s); }, add = (s, t, run) => { used.add(s.i); out.push({ t, at: s, run, show: () => see(s) }); };
-    festPicks().filter(o => o.go.cost <= 50 && !o.go.late && o.go.early <= 30 && room(o.go.d, 60)).slice(0, 2).forEach(({ e, go: { d }, ...o }) => out.push({ t: `${p.days.length > 1 ? n(d) + 'の' : ''}${mdw(isoDay(p.req.date, d.off))}に、${esc(e.tag)}のイベント${q(e)}がございます。${e.place ? `会場は${esc(e.place)}、` : ''}${o.near ? `${esc(o.near.s.name)}から${far(o.near.k)}` : `ルートから${far(o.off)}`}です。${e.time ? `時間は${esc(e.time)}です。` : '時間は紹介ページでご確認ください。'}`, at: e, run: () => toggleVia(festSpot(e), d.index, festSlot(d, e).at), show: () => openFest(e, true) }));
-    spares.forEach(o => { const d = p.days[o.day], x = o.list.find(x => open(x.spot, d)), b = bathSlot(o.day, p).cur; if (x) add(x.spot, `${n(d)}は、約${dur(Math.floor(o.free / 30) * 30)}の余裕がございます。${q(x.spot)}（${x.spot.kind}）にお寄りになってはいかがでしょう。移動は約${Math.max(5, Math.round(x.extra / 5) * 5)}分増えます。`, () => toggleVia(x.spot, o.day, b < 0 ? x.at : Math.min(x.at, b))); });
-    const dayAt = d => p.days.find(x => x.stops.some(s => s.role === 'dest' && samePt(s, d)) || (x.night && samePt(x.night.spot, d)));
-    const near = mainDests().flatMap(m => { const d = dayAt(m); return !d || !room(d, 0) ? [] : sights.map(s => ({ s, m, d, k: P.km(m.lat, m.lon, s.lat, s.lon) })).filter(x => x.k <= 6 && !used.has(x.s.i) && !isVia(x.s) && !P.overSea(x.s, p.req.dests) && !p.req.dests.some(y => isDest(x.s, y, P.km(y.lat, y.lon, x.s.lat, x.s.lon)))); }).sort((a, b) => Math.log(b.s.fame) * 10 - b.k * 2 - Math.log(a.s.fame) * 10 + a.k * 2).find(x => open(x.s, x.d));
-    if (near) add(near.s, `${esc(near.m.name)}から${far(near.k)}の所に、${q(near.s)}（${near.s.kind}）がございます。あわせてお寄りになってはいかがでしょう。`, () => toggleVia(near.s));
-    const g = sightGroup, m = sightMax; sightGroup = ''; sightMax = 15; let way = []; try { way = suggest().list; } finally { sightGroup = g; sightMax = m; }
-    const mid = way.filter(c => !used.has(c.spot.i)).sort((a, b) => b.score - a.score).map(c => ({ ...c, d: p.days.find(d => P.along(d.legs, [c.spot], p.req.detourKm).length) })).find(c => c.off <= 5 && c.d && room(c.d, 0) && open(c.spot, c.d));
-    if (mid) add(mid.spot, `${n(mid.d)}の道の途中、ルートから${far(mid.off)}の所に、${q(mid.spot)}（${mid.spot.kind}）がございます。休憩をかねていかがでしょう。`, () => toggleVia(mid.spot));
-    const nap = p.days.find(d => d.night && d.onsen.length && d.night.spot.kind !== 'hotel' && !d.stops.some(s => s.bath)), o = nap && nap.onsen[0];
-    if (o && o.d <= 8) out.push({ t: `${n(nap)}のお宿から約${Math.max(.1, o.d).toFixed(1)}kmに、${q(o.x)}がございます。お休みの前に、ひと風呂いかがでしょう。`, at: o.x, run: () => pickBath(nap.index, { name: o.x.name, lat: o.x.lat, lon: o.x.lon }), show: () => { map.setView([o.x.lat, o.x.lon], Math.max(map.getZoom(), 12), { animate: false }); openBath(o.x, nap.night.spot); } });
-    offers.set(p, { f: fests, l: out }); return out;
+    const had = offers.get(p); if (p.approx || !sameDests()) return had ? had.l : []; const moods = p.days.map(d => dayMood(p, d)), mark = moods.join(); if (had && had.f === fests && had.mark === mark) return had.l;
+    const pool = [], n = d => p.days.length > 1 ? `${d.off + 1}日目` : 'この日', q = s => `「${esc(s.name)}」`, far = k => k < 1 ? '1km以内' : `約${Math.round(k)}km`, hm2 = t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    const see = s => { map.setView([s.lat, s.lon], Math.max(map.getZoom(), 11), { animate: false }); openSight(s); };
+    const sky = (s, d) => { const m = moods[d.index], view = VIEWS.includes(s.kind); return m === 'wet' ? roofed(s) ? [14, '屋内ですので、雨の予報でも安心でございます。'] : view ? [-18, ''] : [-4, ''] : m === 'fine' && view ? [6, window.PHONE ? '' : '晴れの予報で、景色も楽しめそうです。'] : [0, '']; };
+    const when = (w, h, ask, s) => `${hm2(w.clock)}ごろに着く見込みです。${h && h[1] != null && h[1] < 1440 ? h[1] - w.clock < needOf(s) + 90 ? `${hm2(h[1])}に閉まりますので、${hm2(h[1] - needOf(s))}までにお着きください。` : '' : ask ? '開いている時間は、公式サイトでお確かめください。' : ''}`;
+    // イベント
+    festPicks().forEach(({ e, days, ...o }) => {
+      const h = festHours(e.time || ''), got = days.map(({ d }) => ({ d, w: slotFor(p, d, e, h.from == null && h.to == null ? null : [h.from, h.to], false) })).filter(x => x.w && !(e.tag === '夜' && !e.time && x.w.clock < 960)).sort((a, b) => a.w.cost - b.w.cost)[0]; if (!got) return; const { d, w } = got, [pt, say] = sky(e, d);
+      pool.push({ g: 'イベント', d, score: 24 + (e.dates.length === 1 ? 12 : e.dates.length === 2 ? 5 : 0) + (o.near ? 6 - o.near.k * .5 : 0) - w.more * .8 - w.wait / 5 - (e.rough ? 5 : 0) - (e.time ? 0 : 5) + pt, tip: { at: e, run: () => toggleVia(festSpot(e), d.index, w.at), show: () => openFest(e, true),
+        t: () => `${p.days.length > 1 ? n(d) + 'の' : ''}${mdw(isoDay(p.req.date, d.off))}に、${esc(e.tag)}のイベント${q(e)}がございます。${e.place ? `会場は${esc(e.place)}、` : ''}${o.near ? `${esc(o.near.s.name)}から${far(o.near.k)}` : `ルートから${far(o.off)}`}です。${e.time ? `時間は${esc(e.time)}、${when(w, null, false)}` : '時間は紹介ページでご確認ください。'}${say ? say + SKYBY : ''}` } });
+    });
+    // 名所。目的地の近く、道の途中、時間の余る日に足をのばせる所
+    const sets = new Map(), put = (s, d, x) => { if (d && !isVia(s)) { const l = sets.get(s.i) || sets.set(s.i, { s, l: [] }).get(s.i); l.l.push({ d, ...x }); } }, dayAt = d => p.days.find(x => x.stops.some(s => s.role === 'dest' && samePt(s, d)) || (x.night && samePt(x.night.spot, d)));
+    mainDests().forEach(m => { const d = dayAt(m); if (d) sights.forEach(s => { const k = P.km(m.lat, m.lon, s.lat, s.lon); if (k <= 6 && !P.overSea(s, p.req.dests) && !p.req.dests.some(y => isDest(s, y, P.km(y.lat, y.lon, s.lat, s.lon)))) put(s, d, { m, k }); }); });
+    const g = sightGroup, mx = sightMax; sightGroup = ''; sightMax = 40; let way = []; try { way = suggest().list; } finally { sightGroup = g; sightMax = mx; }
+    way.filter(c => c.off <= 5).forEach(c => p.days.forEach(d => { if (P.along(d.legs, [c.spot], 5).length) put(c.spot, d, { off: c.off }); }));
+    spares.forEach(o => o.list.forEach(x => put(x.spot, p.days[o.day], { free: o.free })));
+    sets.forEach(({ s, l }) => {
+      const got = l.map(x => { const day = isoDay(p.req.date, x.d.off), h = hoursOn(s, day), r = ruleOf(s); if ((h && h[0] < 0) || (r && ruleNow(r, day).length)) return null; const gate = !h && GATED.includes(s.kind), w = slotFor(p, x.d, s, h || (gate ? [540, 1005] : null), !h && !gate && !INDOOR.test(s.name)); return w && { ...x, h, w, gate }; }).filter(Boolean).sort((a, b) => a.w.cost - b.w.cost)[0]; if (!got) return;
+      const { d, w, h, gate } = got, spare = spares.find(o => o.day === d.index), [pt, say] = sky(s, d), where = got.m ? `${esc(got.m.name)}から${far(got.k)}の所に、` : got.off != null ? `${n(d)}の道の途中、ルートから${far(got.off)}の所に、` : '';
+      pool.push({ g: groupOf[s.kind] || '遊ぶ', d, score: Math.log(s.fame) * 10 - w.more * .8 - w.wait / 5 + (got.m ? 8 - got.k : 0) + (spare ? 8 : 0) + (gate ? -3 : 0) + (BLOOM.some(b => b[0].test(s.name) && !inSpan(mmdd(isoDay(p.req.date, d.off)), [b[1], b[2]])) ? -30 : 0) + pt, tip: { at: s, run: () => toggleVia(s, d.index, w.at), show: () => see(s),
+        t: said => `${where ? `${where}${q(s)}（${s.kind}）がございます。` : said.has(d) ? `${n(d)}は、${q(s)}（${s.kind}）まで足をのばすこともできます。` : said.add(d) && `${n(d)}は、約${dur(Math.floor(got.free / 30) * 30)}の余裕がございます。${q(s)}（${s.kind}）にお寄りになってはいかがでしょう。`}${when(w, h, gate, s)}${say ? say + SKYBY : ''}` } });
+    });
+    // 入浴
+    p.days.filter(d => d.night && d.onsen.length && d.night.spot.kind !== 'hotel' && !d.stops.some(s => s.bath) && d.onsen[0].d <= 8).slice(0, 1).forEach(d => { const o = d.onsen[0]; pool.push({ g: '入浴', d, score: 34 - o.d * 1.5, tip: { at: o.x, run: () => pickBath(d.index, { name: o.x.name, lat: o.x.lat, lon: o.x.lon }), show: () => { map.setView([o.x.lat, o.x.lon], Math.max(map.getZoom(), 12), { animate: false }); openBath(o.x, d.night.spot); },
+      t: () => `${n(d)}のお宿から約${Math.max(.1, o.d).toFixed(1)}kmに、${q(o.x)}がございます。お休みの前に、ひと風呂いかがでしょう。営業時間は、公式サイトでお確かめください。` } }); });
+    // よい順に選ぶ。同じ種類、同じ日、すぐ隣が続かないように、選ぶたびに点を引く
+    const out = [], left = pool.slice(); while (out.length < 6 && left.length) {
+      const pts = c => c.score - out.reduce((a, o) => a + (o.g === c.g ? 7 : 0) + (o.d === c.d ? 2 : 0) + (P.km(o.tip.at.lat, o.tip.at.lon, c.tip.at.lat, c.tip.at.lon) < 1 ? 6 : 0), 0), top = left.map(c => ({ c, v: pts(c) })).sort((a, b) => b.v - a.v)[0];
+      if (top.v < 12) break; left.splice(left.indexOf(top.c), 1); if (out.filter(o => o.g === 'イベント').length >= 2 && top.c.g === 'イベント') continue; out.push(top.c);
+    }
+    const said = new Set(), l = out.map(o => ({ ...o.tip, t: o.tip.t(said) })); offers.set(p, { f: fests, mark, l, out }); return l;
   }
   const tips = p => advise(p).concat(propose(p));
   // 提案に添える写真。Wikipediaの記事の代表写真（近くにあると分かる記事だけ）、なければ Commons で、近くで撮られて名前の合う1枚を選ぶ。位置だけで選ぶと関係のない建物が写るので、名前の合う物がなければ出さない。イベントは主催者の写真を使えないので、会場の写真にする
