@@ -114,6 +114,12 @@
       </form>
       <p class="note">キーは<a href="https://developers.google.com/maps/documentation/tile/get-api-key" target="_blank" rel="noopener">Googleの手順</a>で作れます。請求先の登録が必要で、地図画像は月10万枚まで無料、超えると有料です。キーの使い道は「Map Tiles API」「Maps JavaScript API」「Places UI Kit」の3つに制限してください。キーはこのブラウザの中だけに保存し、「使わない」にしても残ります。書き出しファイルには含めません。</p>
       <p class="note">クリックした場所のGoogleの評価（星の数）と、手元にURLがない場所の公式サイトは「Places UI Kit」で表示します。使うには、Google Cloudで「Maps JavaScript API」と「Places UI Kit」を有効にし、キーの使い道に加えてください。</p>
+      <h2>執事</h2>
+      <div id="butlerSet" role="radiogroup" aria-label="旅程に助言する執事">
+        <label><input type="radio" name="butler" value="a"><img src="icon/butler-a.webp" alt=""><span>短い髪の執事</span></label>
+        <label><input type="radio" name="butler" value="b"><img src="icon/butler-b.webp" alt=""><span>二つ結びの執事</span></label>
+        <label><input type="radio" name="butler" value="off"><span>出さない</span></label>
+      </div>
       <h2>写真</h2>
       <label class="check"><input type="checkbox" id="photoOn"> 場所を選んだら、地図の下に写真を出す</label>
       <h2>車と電池</h2>
