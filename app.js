@@ -1953,7 +1953,7 @@
   setInterval(() => {
     const box = $('butler'), t = box.querySelector('.btxt p'); if (!t || !plan || document.hidden || bt.shut || bt.gone || bt.calm || tipDone || $('go').disabled) return;
     if (box.querySelector('.bsay:hover, .bface:hover, :focus-visible') && !matchMedia('(hover: none)').matches || document.querySelector('dialog[open], #map .leaflet-popup') || tips(plan).length < 2) { bt.wait = 0; return; }
-    if (++bt.wait >= 5 + t.textContent.length / 12) { tipNo++; bt.auto = true; drawButler(); }
+    if (++bt.wait >= 10 + t.textContent.length / 6) { tipNo++; bt.auto = true; drawButler(); }
   }, 1000);
   ['pointerdown', 'wheel', 'touchmove'].forEach(k => $('butler').addEventListener(k, () => { bt.wait = 0; }, { passive: true })); // さわっている間は待つ
   // 瞬き。2〜7秒おきに不定期で、ときどき2回続ける
