@@ -42,7 +42,7 @@
           <div class="combo" id="destBox"><input id="destInput" form="planForm" autocomplete="off"><ul class="suggest" hidden></ul></div>
         </div>
         <div id="condBox">
-        <div class="swrow"><label class="sw usemore"><b>条件適用</b><span id="condNote"></span><input type="checkbox" role="switch" id="useMore" checked></label><label class="sw usemore"><b>執事</b><input type="checkbox" role="switch" id="butlerOn" checked></label></div>
+        <label class="sw usemore"><b>条件適用</b><span id="condNote"></span><input type="checkbox" role="switch" id="useMore" checked></label>
         <fieldset id="moreSet">
         <div class="whenbox"><div class="row when">
           <div class="field"><label for="nights">泊数</label><select id="nights" form="planForm"></select></div>
@@ -137,7 +137,7 @@
   </div>
   <div id="split" role="separator" aria-orientation="vertical" aria-label="左の画面の幅" aria-controls="panel" tabindex="0" title="ドラッグで幅を変更。左端まで動かすか、ダブルクリックで隠す"></div>
   <div id="mapWrap"><div id="map" aria-label="地図"></div>
-    <div id="butler" role="group" aria-label="執事の助言"></div>
+    <div id="butler" role="group" aria-label="執事の助言"></div><button type="button" id="bell" hidden aria-label="執事を呼ぶ" title="執事を呼ぶ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 19.5h17M5 16.5a7 7 0 0 1 14 0zM12 9.5V6.5M10 6h4"/></svg></button>
     <div id="find" role="search">
       <button type="button" id="findBtn" aria-label="スポットを検索" title="スポットを検索" aria-expanded="false" aria-controls="findPane"><svg class="lead" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
       <div id="findPane" hidden>

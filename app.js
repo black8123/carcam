@@ -2099,18 +2099,18 @@
   }
   // 執事は地図の右下に立つ。出るのは、旅程（日付・出発時間・行き先・宿）が前に見せたものから変わったときだけ
   // sig: いまの旅程、shut: 吹き出しを閉じた、gone: 歩いて去った（または変化がなく出なかった）、calm: 何もなく、去る前の一言
-  const bt = { sig: null, shut: false, gone: false, calm: false, timer: 0, wait: 0, auto: false }, BSEEN = 'carcam.butler'; let butlerSeen = null; try { butlerSeen = localStorage.getItem(BSEEN); } catch (e) { /* 控えなし */ }
+  const bt = { sig: null, shut: false, gone: false, calm: false, timer: 0, wait: 0, auto: false, called: false, ring: false, hello: false }, BSEEN = 'carcam.butler'; let butlerSeen = null; try { butlerSeen = localStorage.getItem(BSEEN); } catch (e) { /* 控えなし */ }
   const butlerSig = p => JSON.stringify([p.req.date, p.req.departMin, p.req.round].concat([p.days[0].from, ...p.days.flatMap(d => d.stops.filter(s => s.role === 'dest' || s.role === 'night'))].map(s => s.lat.toFixed(4) + ',' + s.lon.toFixed(4))));
   const butlerPic = (who, pose) => { const f = who === 'b' ? 'b' + pose : who; return `<img src="icon/butler-${f}.webp" alt="">`.repeat(who === 'b' ? 1 : 3) + `<i class="lid" style="background-image:url(icon/butler-${f}-e.webp)"></i>`; }; // lid は目を閉じた絵。瞬きのときだけ重ねる
   function drawButler() {
-    const box = $('butler'), who = store.butler; document.querySelectorAll('#butlerSet input').forEach(x => { x.checked = x.value === who; }); $('butlerOn').checked = store.butlerOn;
-    if (!store.butlerOn || !plan && !(idleOn && !waiting && talks().length)) { clearTimeout(bt.timer); Object.assign(bt, { sig: null, gone: false, calm: false }); box.innerHTML = ''; return; }
+    const box = $('butler'), who = store.butler; document.querySelectorAll('#butlerSet input').forEach(x => { x.checked = x.value === who; });
+    if (!store.butlerOn || !plan && !bt.called && !(idleOn && !waiting && talks().length)) { clearTimeout(bt.timer); Object.assign(bt, { sig: null, gone: false, calm: false }); box.innerHTML = ''; return; }
     if (tipDone && tipDone.plan !== plan) tipDone = null; const sig = plan ? butlerSig(plan) : 'idle';
-    if (sig !== bt.sig) { clearTimeout(bt.timer); Object.assign(bt, { sig, shut: !!window.PHONE, gone: sig === butlerSeen, calm: false }); tipNo = 0; if (bt.gone || box.querySelector('.walk')) box.innerHTML = ''; } // スマホは地図が狭いので、はじめは件数だけを出し、押すと話す
+    if (sig !== bt.sig) { clearTimeout(bt.timer); Object.assign(bt, { sig, shut: !!window.PHONE && !bt.ring, gone: sig === butlerSeen, calm: false, hello: bt.ring, ring: false }); tipNo = 0; if (bt.gone || box.querySelector('.walk')) box.innerHTML = ''; } // スマホは地図が狭いので、はじめは件数だけを出し、押すと話す
     if (bt.gone) return; if (plan && butlerSeen !== sig) { butlerSeen = sig; try { localStorage.setItem(BSEEN, sig); } catch (e) { /* 閉じるまで有効 */ } }
     const w = plan ? advise(plan) : [], l = talks(), warn = !!plan && !!$('planOut').querySelector('.warn'); tipNo = l.length ? tipNo % l.length : 0; const a = l[tipNo], done = tipDone, calm = !done && !a && !warn;
     if (calm && bt.calm) return; clearTimeout(bt.timer); bt.calm = calm; if (calm) bt.shut = false;
-    const text = done ? done.t : a ? a.t : warn ? 'わたくしからの助言はございません。旅程の中の注意書きを、ご出発の前にご確認ください。' : voice(plan)('calm', '気になる所は見当たりません。どうぞよい旅を。', '申し分のない旅程でございます。いってらっしゃいませ。', '準備は整っております。お気をつけてお出かけください。'), kind = tipNo < w.length ? '助言' : '提案';
+    const text = (bt.hello && !done ? 'お呼びでございますか。' : '') + (done ? done.t : a ? bt.hello ? a.t.replace(/^こんにちは。/, '') : a.t : !plan ? 'ただいまお伝えできることがございません。行き先をお決めになりましたら、旅程に沿ってご案内いたします。' : warn ? 'わたくしからの助言はございません。旅程の中の注意書きを、ご出発の前にご確認ください。' : voice(plan)('calm', '気になる所は見当たりません。どうぞよい旅を。', '申し分のない旅程でございます。いってらっしゃいませ。', '準備は整っております。お気をつけてお出かけください。')), kind = tipNo < w.length ? '助言' : '提案';
     // 「次へ」のボタンは置かず、吹き出しを押すと次の話へ進む（本人の希望）。隅の小さな文字は、いま何件目かの目安
     const more = t => `<span class="bnext" role="button" tabindex="0" aria-label="次のコメントへ（${t}）">${t}</span>`, btn = done ? (done.make ? '<button type="button" class="primary" data-butler="make">旅程を作成</button>' : '') + (done.note ? '' : '<button type="button" data-butler="undo">元に戻す</button>') + (l.length ? more(done.note ? '戻る' : 'ほかの提案') : '') : a ? (a.run ? '<button type="button" class="primary" data-butler="add">' + (!plan ? '目的地にする' : window.PHONE ? '追加' : '旅程に入れる') + '</button><button type="button" data-butler="show">' + (window.PHONE ? '地図' : '地図で見る') + '</button>' : a.act ? `<button type="button" class="primary" data-butler="act">${a.act.label}</button>` : a.fix ? `<button type="button" class="primary" data-butler="fix">${a.fix.label}</button>` : a.go ? '<button type="button" class="primary" data-butler="go">地図で見る</button>' : '') + (l.length > 1 ? more(`${tipNo + 1}/${l.length}`) : '') : '', page = done ? l.length > 0 : l.length > 1;
     const fresh = !box.firstChild, pose = bt.shut ? 1 : done ? 2 : a && (a.run || a.act) ? 3 : 1;
@@ -2121,7 +2121,7 @@
   setInterval(() => {
     const box = $('butler'), t = box.querySelector('.btxt p'); if (!t || document.hidden || bt.shut || bt.gone || bt.calm || tipDone || $('go').disabled) return;
     if (box.querySelector('.bsay:hover, .bface:hover, :focus-visible') && !matchMedia('(hover: none)').matches || document.querySelector('dialog[open], #map .leaflet-popup') || talks().length < 2) { bt.wait = 0; return; }
-    if (++bt.wait >= 10 + (t.textContent.length + (t.parentElement.querySelector('.about') || { textContent: '' }).textContent.length) / 6) { tipNo++; if (!plan && tipNo >= talks().length) { tipNo = 0; bt.shut = true; } /* 旅程がないときは、ひととおり話したら黙って控える */ bt.auto = true; drawButler(); }
+    if (++bt.wait >= 10 + (t.textContent.length + (t.parentElement.querySelector('.about') || { textContent: '' }).textContent.length) / 6) { tipNo++; if (!plan && tipNo >= talks().length) { tipNo = 0; bt.shut = true; } /* 旅程がないときは、ひととおり話したら黙って控える */ bt.auto = true; bt.hello = false; drawButler(); }
   }, 1000);
   ['pointerdown', 'wheel', 'touchmove'].forEach(k => $('butler').addEventListener(k, () => { bt.wait = 0; }, { passive: true })); // さわっている間は待つ
   // 瞬き。2〜7秒おきに不定期で、ときどき2回続ける
@@ -2133,20 +2133,22 @@
   })();
   // 吹き出しを消し、地図の右端の外へ歩いて消える
   function butlerLeave() {
-    const box = $('butler'), man = box.querySelector('.bman'); if (!man) return; clearTimeout(bt.timer); bt.gone = true; tipDone = null; const end = () => { box.innerHTML = ''; bt.timer = 0; };
+    const box = $('butler'), man = box.querySelector('.bman'); if (!man) return; clearTimeout(bt.timer); Object.assign(bt, { gone: true, called: false, hello: false }); tipDone = null; const back = man.contains(document.activeElement) && document.activeElement.matches(':focus-visible'), end = () => { box.innerHTML = ''; bt.timer = 0; if (back && document.activeElement === document.body) $('bell').focus({ preventScroll: true }); };
     if (man.contains(document.activeElement)) document.activeElement.blur();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { man.style.transition = 'opacity .6s'; man.style.opacity = 0; bt.timer = setTimeout(end, 700); return; }
     if (store.butler === 'b') man.querySelector('.bface').innerHTML = butlerPic('b', 2); const far = box.getBoundingClientRect().right - man.querySelector('.bface').getBoundingClientRect().left + 12, ms = Math.max(2400, far * 24); man.classList.remove('come'); man.classList.add('walk'); man.style.transition = `transform ${ms}ms linear .4s`; man.getBoundingClientRect(); man.style.transform = `translateX(${far}px)`; bt.timer = setTimeout(end, ms + 500);
   }
   // 地図の著作権の表示と縮尺を隠さない高さに立たせる
   function placeButler() {
-    const box = $('butler'), w = $('mapWrap').getBoundingClientRect(); if (!box.firstChild) return; const tops = ['.leaflet-control-attribution', '.leaflet-control-scale'].map(q => $('map').querySelector(q)).filter(Boolean).map(x => x.getBoundingClientRect()).filter(r => r.height).map(r => r.top);
+    const box = $('butler'), w = $('mapWrap').getBoundingClientRect(), tops = ['.leaflet-control-attribution', '.leaflet-control-scale'].map(q => $('map').querySelector(q)).filter(Boolean).map(x => x.getBoundingClientRect()).filter(r => r.height).map(r => r.top);
     const low = Math.min($('map').getBoundingClientRect().bottom, ...tops) - w.top - 4; box.style.height = Math.max(0, low) + 'px'; box.style.setProperty('--room', Math.max(90, low - (window.PHONE ? 16 : 90)) + 'px'); box.classList.toggle('tiny', low < 150);
+    // 呼び鈴は虫めがねと同じ大きさで、同じ右端にそろえる（本人の希望）。地図が低くて＋−に重なるときは、その左に置く
+    const bell = $('bell'), zoom = $('map').querySelector('.leaflet-control-zoom'), z = zoom && zoom.getBoundingClientRect(), size = parseFloat(getComputedStyle(bell).height) || 42, top = low - size - 6; bell.hidden = low < 150; bell.style.top = top + 'px'; bell.classList.toggle('aside', !!(z && z.height && z.right > w.right - 60 && z.bottom - w.top > top - 6));
   }
   new ResizeObserver(placeButler).observe($('map')); { const c = $('map').querySelector('.leaflet-control-attribution'); if (c) new ResizeObserver(placeButler).observe(c); }
   // 場所の吹き出しと重なるときは、閉じるまで隠れる
-  map.on('popupopen', e => setTimeout(() => { const p = e.popup.getElement(), m = $('butler').querySelector('.bman'); if (!p || !p.isConnected || !m) return; const a = p.getBoundingClientRect(), hit = [...m.children].some(x => { const r = x.getBoundingClientRect(); return r.width && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; }); $('butler').classList.toggle('duck', hit); }, 350));
-  map.on('popupclose', () => $('butler').classList.remove('duck'));
+  map.on('popupopen', e => setTimeout(() => { const p = e.popup.getElement(), m = $('butler').querySelector('.bman'); if (!p || !p.isConnected) return; const a = p.getBoundingClientRect(), hit = [...(m ? m.children : [$('bell')])].some(x => { const r = x.getBoundingClientRect(); return r.width && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; }); $('butler').classList.toggle('duck', hit); $('bell').classList.toggle('duck', hit); }, 350));
+  map.on('popupclose', () => ['butler', 'bell'].forEach(i => $(i).classList.remove('duck')));
   map.on('dragstart', () => { if (window.PHONE && !bt.shut && !bt.calm && !bt.gone && $('butler').firstChild) { bt.shut = true; drawButler(); } }); // スマホは地図が狭いので、地図を動かしたら吹き出しを閉じる
   // 直す前の状態を控えてから、目的地の順番・出発時間・泊数のどれかを変えて作り直す
   async function butlerFix(f) {
@@ -2169,14 +2171,20 @@
   }
   $('butler').addEventListener('click', e => {
     const b = e.target.closest('a, [data-butler]'); if (!b || b.matches('a') || bt.gone) return; const k = b.dataset.butler, a = talks()[tipNo]; if (k === 'next' && String(getSelection())) return; // 文字を選んだときは進めない
-    if (k === 'close' || (k === 'talk' && bt.calm)) return butlerLeave();
-    if (k === 'talk') { bt.shut = !bt.shut; drawButler(); } else if (k === 'next') { if (tipDone) tipDone = null; else tipNo++; drawButler(); } else if (k === 'undo' && tipDone) tipDone.back(); else if (k === 'make') { bt.shut = true; tipDone = null; drawButler(); return $('planForm').requestSubmit(); }
+    if (k === 'close') { store.butlerOn = false; save(); return butlerLeave(); } /* 下がらせたら、次に鈴を鳴らすまで出てこない（本人が選んだ形） */ if (k === 'talk' && bt.calm) return butlerLeave();
+    if (k === 'talk') { bt.shut = !bt.shut; drawButler(); } else if (k === 'next') { if (tipDone) tipDone = null; else tipNo++; bt.hello = false; drawButler(); } else if (k === 'undo' && tipDone) tipDone.back(); else if (k === 'make') { bt.shut = true; tipDone = null; drawButler(); return $('planForm').requestSubmit(); }
     else if (k === 'go' && a && a.go) { map.setView([a.go.lat, a.go.lon], Math.max(map.getZoom(), 12), { animate: false }); return openEv(a.go); } else if (k === 'act' && a && a.act) { if (a.act.stay) return a.act.f(); bt.shut = true; drawButler(); return a.act.f(); } else if (k === 'show' && a && a.show) return a.show(); else if (k === 'fix' && a && a.fix) return void butlerFix(a.fix); else if (k === 'add' && a && a.run) return void (plan ? butlerAdd(a) : idleAdd(a));
     const n = $('butler').querySelector(k === 'next' ? '.bnext' : `[data-butler="${k}"]`), m = n && n.offsetParent ? n : $('butler').querySelector('.bface'); if (m) m.focus({ preventScroll: true });
   });
   $('butler').addEventListener('keydown', e => { if (e.target.matches('.bnext') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); } });
   $('butlerSet').addEventListener('change', e => { store.butler = e.target.value; save(); drawButler(); });
-  $('butlerOn').addEventListener('change', e => { store.butlerOn = e.target.checked; if (store.butlerOn) butlerSeen = null; save(); drawButler(); if (store.butlerOn) idleReady(); }); // 入れた直後は、旅程が同じでも出てくる
+  // 呼び鈴。執事がいない間だけ、立つ場所に置く。鳴らすと、旅程が同じでも出てきて話す
+  $('bell').onclick = async () => {
+    const b = $('bell'), nap = ms => new Promise(r => setTimeout(r, ms)); if (b.classList.contains('ring')) return; const key = b.matches(':focus-visible'); b.classList.add('ring'); store.butlerOn = true; save(); butlerSeen = null;
+    await nap(450); Object.assign(bt, { sig: null, gone: false, calm: false, ring: true });
+    await Promise.race([idleReady().catch(() => {}), nap(3000)]); b.classList.remove('ring');
+    if (!$('butler').querySelector('.bman')) { bt.called = true; drawButler(); } else if (bt.shut) { bt.shut = false; bt.hello = true; drawButler(); } const f = $('butler').querySelector('.bface'); if (key && f) f.focus({ preventScroll: true });
+  };
   drawButler();
   // 復路のうち、往路と同じ道（約60m以内）を通る所を分ける。同じ道は往路の線の上に破線で重ね、両方の色が見えるようにする
   function splitBack(out, back) {
