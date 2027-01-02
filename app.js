@@ -197,10 +197,91 @@
   base.forEach(s => { s.nc = (s.kind === 'auto' || s.kind === 'camp') && !s.tel && !(s.id in SITES ? SITES[s.id] : s.url) && !GUIDES[s.id]; });
   const ncText = s => s.nc ? '<br><span class="ask">連絡先は未登録。予約の要否をGoogleマップなどで確認</span>' : '';
   const siteText = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + decodeURI(x.pathname + x.search).replace(/\/$/, ''); } catch (e) { return u; } };
-  // URLが手元にない場所は、Googleの施設情報（サイトの欄がある）を右側に出すボタンにする。Googleの情報は保存しない決まりなので、URLそのものは出せない。ask: 吹き出しに星の枠があるとき
+  // 店ごとのURLが無いチェーンの公式サイト（2027年1月に、つながることと名前を1つずつ確認）。3列目: 1=右側に出すことをサイトが断っている、2=買い出しのお店だけで使う（短い名前で、ほかの施設とまぎれるため）
+  const CHAINS = [
+    [/^イオンタウン/i, 'https://www.aeontown.co.jp/', 1],
+    [/^イオンモール/i, 'https://www.aeonmall.com/', 1],
+    [/^(イオン(?!シネマ|バイク)|マックスバリュ|ザ・ビッグ)/i, 'https://www.aeon.com/store/', 1],
+    [/^ファミリーマート/i, 'https://www.family.co.jp/'],
+    [/^セブン[-‐ー]?イレブン/i, 'https://www.sej.co.jp/'],
+    [/^ローソン/i, 'https://www.lawson.co.jp/'],
+    [/^ミニストップ/i, 'https://www.ministop.co.jp/', 1],
+    [/^デイリーヤマザキ/i, 'https://www.daily-yamazaki.jp/', 1],
+    [/^(Dr\.?Drive|セルフDr|EneJet|ENEOS|エネオス)/i, 'https://www.eneos-ss.com/', 1],
+    [/ルートイン/i, 'https://www.route-inn.co.jp/', 1],
+    [/^アパホテル/i, 'https://www.apahotel.com/', 1],
+    [/^東横(INN|イン)/i, 'https://www.toyoko-inn.com/', 1],
+    [/^(フレンドマート|アル・?プラザ|平和堂)/i, 'https://www.heiwado.jp/', 1],
+    [/^ヨークベニマル/i, 'https://yorkbenimaru.com/', 1],
+    [/^ヤマダデンキ/i, 'https://www.yamada-denki.jp/'],
+    [/^ケーズデンキ/i, 'https://www.ksdenki.co.jp/', 1],
+    [/^(ホームセンター)?コーナン/i, 'https://www.hc-kohnan.com/'],
+    [/^カインズ/i, 'https://www.cainz.com/', 1],
+    [/^ゆめ(タウン|マート)/i, 'https://www.izumi.jp/', 1],
+    [/^フジグラン/i, 'https://www.the-fuji.com/', 1],
+    [/^(MEGA)?ドン・?キホーテ/i, 'https://www.donki.com/', 1],
+    [/^(ビッグ・?エー|Big-?A)/i, 'https://www.biga.co.jp/'],
+    [/^ロイヤルホームセンター/i, 'https://www.royal-hc.co.jp/', 1],
+    [/^イエローハット/i, 'https://www.yellowhat.jp/'],
+    [/^オートバックス/i, 'https://www.autobacs.com/', 1],
+    [/^ジョイフル本田/i, 'https://www.joyfulhonda.com/', 1],
+    [/^ニトリ/i, 'https://www.nitori-net.jp/'],
+    [/^(三井ショッピングパーク)?\s*ららぽーと/i, 'https://mitsui-shopping-park.com/lalaport/', 1],
+    [/プレミアム・?アウトレット/i, 'https://www.premiumoutlets.co.jp/', 1],
+    [/^(タイムズ|Times)/i, 'https://times-info.net/', 1],
+    [/^パラカ/i, 'https://www.paraca.co.jp/'],
+    [/^(ウエルシア|ウェルシア)/i, 'https://www.welcia-yakkyoku.co.jp/', 1],
+    [/^ツルハ/i, 'https://www.tsuruha.co.jp/'],
+    [/^(マツモトキヨシ|ココカラファイン)/i, 'https://www.matsukiyococokara-online.com/store/', 1],
+    [/^まいばすけっと/i, 'https://www.mybasket.co.jp/', 1],
+    [/^業務スーパー/i, 'https://www.gyomusuper.jp/', 1],
+    [/^サンドラッグ/i, 'https://www.sundrug.co.jp/', 1],
+    [/^スギ(薬局|ドラッグ)/i, 'https://www.sugi-net.jp/', 1],
+    [/^クリエイト/i, 'https://www.create-sd.co.jp/', 3],
+    [/^クスリのアオキ/i, 'https://www.kusuri-aoki.co.jp/', 1],
+    [/^(ドラッグ)?セイムス/i, 'https://www.seims.co.jp/', 1],
+    [/^(ドラッグストア|ディスカウントドラッグ)?\s?コスモス(?!薬局|ミル)/i, 'https://www.cosmospc.co.jp/', 3],
+    [/^カワチ薬品/i, 'https://www.cawachi.co.jp/', 1],
+    [/トライアル/i, 'https://www.trial-net.co.jp/', 3],
+    [/^ライフ(?![ァ-ヶー])/i, 'https://www.lifecorp.jp/', 3],
+    [/^マルエツ/i, 'https://www.maruetsu.co.jp/'],
+    [/^(オーケー|OK)/i, 'https://www.ok-corporation.jp/', 2],
+    [/^キリン堂/i, 'https://www.kirindo.co.jp/'],
+    [/^サツドラ/i, 'https://satudora.co.jp/', 1],
+    [/^ダイコクドラッグ/i, 'https://daikokudrug.com/'],
+    [/^V・?(ドラッグ|drug)/i, 'https://www.vdrug.co.jp/'],
+    [/^西友/i, 'https://www.seiyu.co.jp/', 3],
+    [/^サンディ(?!ー)/i, 'https://www.sundi.co.jp/', 3],
+    [/^ゲンキー/i, 'https://genky.co.jp/', 3],
+    [/^ヤオコー/i, 'https://www.yaoko-net.com/', 1],
+    [/^薬王堂/i, 'https://www.yakuodo.co.jp/'],
+    [/^イトーヨーカドー/i, 'https://www.itoyokado.co.jp/'],
+    [/^カスミ/i, 'https://www.kasumi.co.jp/', 3],
+    [/^ザグザグ/i, 'https://www.zagzag.co.jp/', 2],
+    [/^成城石井/i, 'https://corporate.seijoishii.com/', 1],
+    [/^(スーパーマーケット)?バロー/i, 'https://valor.jp/', 3],
+    [/^いなげや/i, 'https://www.inageya.co.jp/', 3],
+    [/^東急ストア/i, 'https://www.tokyu-store.co.jp/', 1],
+    [/^サミット/i, 'https://www.summitstore.co.jp/', 2],
+    [/^ベイシア/i, 'https://www.beisia.co.jp/'],
+    [/^ベルク/i, 'https://www.belc.jp/', 3],
+    [/^ハローズ/i, 'https://www.halows.com/', 3],
+    [/^(スーパーセンター)?オークワ/i, 'https://www.okuwa.net/', 2],
+    [/^ユニバース/i, 'https://www.universe.co.jp/', 3],
+    [/^ダイエー/i, 'https://www.daiei.co.jp/', 1],
+    [/^関西スーパー/i, 'https://www.kansaisuper.co.jp/', 1],
+    [/^万代/i, 'https://www.mandai-net.co.jp/', 2],
+    [/^コープこうべ/i, 'https://www.kobe.coop.or.jp/'],
+    [/^トモズ/i, 'https://www.tomods.jp/', 3],
+    [/^ヤックス/i, 'https://yacs.jp/']
+  ];
+  const chainOf = p => { const n = String(p.name || '').normalize('NFKC'); return p.shop === 2 /* ランドリーは、店名に入っているスーパーとは別の会社 */ ? null : CHAINS.find(c => (!(c[2] & 2) || p.shop >= 0) && c[0].test(n)); };
+  // URLが手元にない場所の公式サイト。チェーンならその公式サイト、ほかはGoogle検索（埋め込みを断っているので別のウィンドウで開く）。Googleの施設情報にあるURLは、保存も読み出しもできない決まり
+  const findUrl = p => 'https://www.google.com/search?hl=ja&q=' + encodeURIComponent([p.name, p.pref || (Number.isFinite(p.lat) && (P.nearest(base, p, 15, 1)[0] || { x: {} }).x.pref) || '', '公式サイト'].filter(Boolean).join(' '));
   // 右側に出すことをサイトが断っている所は、ふつうのリンクにして別のタブで直接開く（Googleマップでは代用しない）
   const mixed = u => location.protocol === 'https:' && /^http:/i.test(u); // https で公開したアプリの中には、http のページを出せない
-  const siteHtml = (p, ask) => { const { u, guide } = siteOf(p), out = NOFRAME.has(u) || mixed(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a></p>` : ask && googleOn ? '<p class="site"><span>公式サイト:</span> <button type="button" class="link" data-act="gsite">Googleの施設情報で見る</button></p>' : ''; };
+  const siteHtml = (p, ask) => { const { u, guide } = siteOf(p), out = NOFRAME.has(u) || mixed(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a></p>` : ask ? siteFind(p) : ''; };
+  const siteFind = p => { const c = chainOf(p), u = c ? c[1] : findUrl(p); return `<p class="site"><span>公式サイト:</span> <a href="${esc(u)}" ${c && !(c[2] & 1) ? `data-web="${esc(p.name)}" ` : ''}target="_blank" rel="noopener" title="${esc(u)}">${c ? esc(siteText(u)) : 'Googleで検索'}</a></p>`; };
   // 充電器の公式サイト。充電器そのものに無ければ、同じ施設（道の駅・SA・名所など）のものを使う
   const evSite = e => { if (siteOf(e).u) return e; const n = norm(e.name), h = base.concat(places).find(b => b.name.length > 3 && P.km(b.lat, b.lon, e.lat, e.lon) < .6 && n.includes(norm(b.name)) && siteOf(b).u); return h || e; };
   const gbox = (p, q) => googleOn && q ? `<div class="grate" data-q="${esc(q)}" data-lat="${p.lat}" data-lon="${p.lon}"></div>` : '';
@@ -2009,7 +2090,6 @@
     asNap = b.dataset.nap === '1';
     if (a === 'bath') openBath({ name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo }, s || (b.closest('.leaflet-popup') && openPop ? openPop.back : null));
     if (a === 'bathBack' && bathFrom) { const f = bathFrom; map.setView([f.lat, f.lon], map.getZoom(), { animate: false }); f.again(); }
-    if (a === 'gsite') { const l = b.closest('.leaflet-popup').querySelector('a[data-embed]'); if (l) l.click(); }
     if (a === 'soak' && openPop && openPop.geo) setBath({ name: openPop.geo.name, lat: openPop.geo.lat, lon: openPop.geo.lon });
     if (a === 'unsoak' && dests[+b.dataset.b]) setBath(dests[+b.dataset.b]);
     if (a === 'bathPick') pickBath(+b.dataset.d, b.dataset.la ? { name: b.dataset.n, lat: +b.dataset.la, lon: +b.dataset.lo } : null);
