@@ -402,12 +402,21 @@
      走行中なら正午に取る。14時を過ぎる長い滞在では、その途中の正午に取り、滞在をその分延ばす。
      正午より前に着いて終わる日、正午以降に出発する日、13時までに帰り着く日、船の中で昼を過ごす日には入れない */
   const LUNCH = 60, NOON = 720, HOP = 20; // HOP: 見学する所と昼食の場所の間の移動（分）。走りながら途中でとる昼食には足さない
+  const seeable = s => s.role === 'dest' && !s.slept && !s.bath && s.shop == null;
+  /* 本人がドラッグで決めた昼食の位置（pin）。m は back 見学の前、to 見学のあと、both 見学の途中、drive 走っている途中。
+     k は見学地の位置か、走る区間の出発点（その日の出発地は from）。f は区間のどのあたりか（0〜1）。見つからないときは null を返し、自動で決める */
+  function lunchPin(pin, ev, depart, day) {
+    const on = (t, o, at) => ({ t, o, type: 'lunch', eat: LUNCH, hopMin: HOP, pin, stay: LUNCH + (at.hop ? HOP * (at.hop === 'both' ? 2 : 1) : 0), ...at });
+    if (pin.m === 'drive') { let t = 0; for (let i = 0; i < day.legs.length; i++) { const s = day.stops[i - 1]; if ((i ? s.lat + ',' + s.lon : 'from') === pin.k && day.legs[i].min >= 5) return on(t + day.legs[i].min * pin.f, i * 2 + .2, {}); t += day.legs[i].min; } return null; }
+    let add = 0; for (const x of ev) { if (x.type === 'dest' && seeable(x.stop) && x.stop.lat + ',' + x.stop.lon === pin.k) return on(x.t, x.o + (pin.m === 'back' ? -.3 : .3), { place: x.name, see: x.stop, hop: pin.m, ...(pin.m === 'both' ? { rest: x.stay, at: Math.round((depart + x.t + add + x.stay / 2) / 5) * 5 + HOP } : {}) }); add += x.stay; }
+    return null;
+  }
   function lunchAt(ev, depart, min, home, late) { // late: 当日の組み直しで、まだ昼食をとっていない
     if (depart >= (late ? 840 : NOON)) return null; let add = 0, t0 = 0, end = depart, o0 = 0;
     // hop: 昼食の場所への移動。to 見学のあと、back 昼食のあと見学へ、both 見学の途中（行きと戻り）
     const on = (t, o, at) => ({ t, o, type: 'lunch', eat: LUNCH, hopMin: HOP, stay: LUNCH + (at && at.hop ? HOP * (at.hop === 'both' ? 2 : 1) : 0), ...at }), drive = () => on(t0 + Math.max(0, NOON - end), o0 + .2);
     for (const x of ev) {
-      const a = depart + x.t + add, b = a + x.stay, o = x.o || 0, see = x.type === 'dest' && !x.stop.slept && !x.stop.bath && x.stop.shop == null;
+      const a = depart + x.t + add, b = a + x.stay, o = x.o || 0, see = x.type === 'dest' && seeable(x.stop);
       if (see && a >= 690 && a <= 780) return on(x.t, o - .3, { place: x.name, see: x.stop, hop: 'back' });
       if (a > NOON) return drive();
       if (x.type === 'ferry' && b > 840) return null;
@@ -479,16 +488,16 @@
       day.km = day.legs.reduce((a, l) => a + l.km, 0); day.min = day.legs.reduce((a, l) => a + l.min, 0); day.toll = day.legs.flatMap(l => l.toll); day.yen = day.toll.reduce((a, x) => a + x.yen, 0);
       const ev = [], destT = []; let t = 0; day.shipMin = 0;
       day.legs.forEach((l, i) => { l.sea.forEach(x => { destT.push(t + x.t); day.shipMin += x.min; ev.push({ t: t + x.t, o: i * 2, type: 'ferry', stay: x.min, ship: x }); }); l.toll.forEach(x => ev.push({ t: t + x.t, o: i * 2, type: 'toll', stay: 0, toll: x })); t += l.min; if (day.stops[i].role === 'dest') { destT.push(t); ev.push({ t, o: i * 2 + 1, type: 'dest', name: day.stops[i].name, stop: day.stops[i], stay: day.stops[i].slept || day.stops[i].bath ? 0 : day.stops[i].stay || req.stayMin, full: day.stops[i].full }); } const s = day.stops[i]; if (s.role === 'meal' || s.role === 'again') { destT.push(t); ev.push({ t, o: i * 2 + 1, stay: s.role === 'meal' ? LUNCH : s.stay, ...(s.role === 'meal' ? { type: 'lunch', eat: LUNCH, place: s.place, key: s.key, near: s.near, stop: s } : { type: 'again', name: s.name, stop: s }) }); } }); const eaten = day.stops.some(s => s.role === 'meal');
-      const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; let lunch = eaten || ate ? null : lunchAt(order(ev.slice()), dep, day.min, home, late);
+      const order = l => l.sort((a, b) => a.t - b.t || (a.o || 0) - (b.o || 0)), home = last.role === 'goal'; const pin = data.lunch && data.lunch(from), eatOn = l => eaten || ate ? null : (pin && lunchPin(pin, l, dep, day)) || lunchAt(l, dep, day.min, home, late); let lunch = eatOn(order(ev.slice()));
       const nightOff = from + (day.shipMin ? shipNights(dep + day.min + ev.reduce((a, x) => a + x.stay, 0)) : 0), hotel = !!night && night.spot.kind === 'hotel';
       const warm = night && !hotel && req.car.wx !== false && data.skyNight ? data.skyNight(night.spot, req.date, nightOff, req.car.acHours) : null, acKw = warm == null ? req.car.acKw : req.car.acKw * acRate(warm);
       day.air = warm == null ? null : { t: warm, kwh: acKw * req.car.acHours };
       const run = meal => { const stops = lunch && !meal ? [...ev, lunch] : ev.slice(); return simulateDay(day.legs, soc, !!night, { ...req.car, acKw, ...(hotel ? { acHours: 0 } : {}) }, evs, maybe, t => dep + t + stops.reduce((a, x) => a + (x.t <= t ? x.stay : 0), 0), pcts.slice(di + 1).reduce((a, x) => a + x, 0), meal); }; let e = run();
       // 充電の分だけ時刻がずれるので、昼食の所を選び直す。変わったら、充電器の開いている時間も確かめ直す
-      const again = eaten || ate ? null : lunchAt(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.stay }))]), dep, day.min, home, late);
+      const again = eatOn(order([...ev, ...e.charges.map(c => ({ t: c.t, type: 'charge', stay: c.stay }))]));
       if ((again && again.t) !== (lunch && lunch.t) || (again && again.stay !== lunch.stay)) { lunch = again; e = run(); } else lunch = again;
-      // 充電の間に昼食をとれるなら、まとめる。本人がお店を選んだ昼食と、分けると決めた日（data.apart）はそのまま
-      if (lunch && data.eatAt && !(data.apart && data.apart(from)) && !(data.meals && data.meals()[lunch.see ? lunch.see.lat + ',' + lunch.see.lon : 'day' + from])) { const x = run(data.eatAt), sum = q => q.charges.reduce((a, c) => a + c.stay, 0); if (x.charges.some(c => c.eat) && x.charges.length <= e.charges.length && sum(x) < sum(e) + lunch.stay) { e = x; lunch = null; } }
+      // 充電の間に昼食をとれるなら、まとめる。本人がお店や位置を選んだ昼食と、分けると決めた日（data.apart）はそのまま
+      if (lunch && !lunch.pin && data.eatAt && !(data.apart && data.apart(from)) && !(data.meals && data.meals()[lunch.see ? lunch.see.lat + ',' + lunch.see.lon : 'day' + from])) { const x = run(data.eatAt), sum = q => q.charges.reduce((a, c) => a + c.stay, 0); if (x.charges.some(c => c.eat) && x.charges.length <= e.charges.length && sum(x) < sum(e) + lunch.stay) { e = x; lunch = null; } }
       if (lunch) { ev.push(lunch); destT.push(lunch.t); }
       day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning; day.hill = { pct: e.hill, up: day.legs.reduce((a, l) => a + (l.hill ? l.hill.up : 0), 0), down: day.legs.reduce((a, l) => a + (l.hill ? l.hill.down : 0), 0) };
       if (night) soc = e.morning;
@@ -496,7 +505,7 @@
       rests(day.legs, data.restSpots, [...destT, ...e.charges.map(c => c.t)]).forEach(c => ev.push({ t: c.t, type: 'rest', stay: 15, spot: c.spot }));
       order(ev);
       let add = 0; const base = dep;
-      ev.forEach(x => { x.clock = x.at || base + x.t + add; add += x.stay; });
+      ev.forEach(x => { if (x.rest) x.at = Math.round((base + x.t + add - x.rest / 2) / 5) * 5 + HOP; /* 休憩が入ったあとの時刻で、滞在を半分に分け直す */ x.clock = x.at || base + x.t + add; add += x.stay; });
       day.events = ev; day.arriveClock = base + day.min + add; day.night = night; day.last = last; day.index = di;
       day.off = from; day.ship = day.shipMin ? shipNights(day.arriveClock) : 0; from += day.ship + 1; // off: 出発日から何日目に始まるか。ship: 船で越す夜の数
       if (night) day.onsen = nearest(data.onsen, night.spot, bathKm(night.spot, data), 5);

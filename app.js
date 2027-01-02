@@ -695,7 +695,7 @@
   function retime() {
     if (!plan || busyPlan() || plan.req.dests.length !== dests.length || !plan.req.dests.every((d, i) => samePt(d, dests[i]) && !!d.sleep === !!dests[i].sleep) || !samePt(plan.req.start, start)) return false;
     const my = ++busy; timing++; $('planOut').classList.add('timing'); // 計算の間は旅程をうすくする
-    P.revise(plan, { ...plan.req, car: { ...carFor(plan.req.date), ...(Number.isFinite(plan.req.soc0) ? { startSoc: plan.req.soc0 } : {}) }, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); const was = document.activeElement, key = was.dataset.pstay, top = was.getBoundingClientRect().top, now = $('panel').scrollTop; showPlan(p, false); $('panel').scrollTop = now; const s = key && document.querySelector(`[data-pstay="${key}"]`); if (s) { s.focus({ preventScroll: true }); $('panel').scrollTop += s.getBoundingClientRect().top - top; } }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); }).finally(() => { $('planOut').classList.toggle('timing', --timing > 0); });
+    P.revise(plan, { ...plan.req, car: { ...carFor(plan.req.date), ...(Number.isFinite(plan.req.soc0) ? { startSoc: plan.req.soc0 } : {}) }, dests: dests.slice(), stayMin: cond().stayMin }, data, plan.chosen.map(c => c.leg)).then(p => { if (my !== busy) return; if (p.error) return say(p.error); const was = document.activeElement, key = was.dataset.pstay ? `[data-pstay="${was.dataset.pstay}"]` : was.dataset.eat ? `[data-eat="${was.dataset.eat}"]` : '', top = was.getBoundingClientRect().top, now = $('panel').scrollTop; showPlan(p, false); $('panel').scrollTop = now; const s = key && document.querySelector(key); if (s) { s.focus({ preventScroll: true }); $('panel').scrollTop += s.getBoundingClientRect().top - top; } }).catch(e => { console.error(e); if (my === busy) say('時刻を直せませんでした。「旅程を作成」を押すと作り直せます。'); }).finally(() => { $('planOut').classList.toggle('timing', --timing > 0); });
     return true;
   }
   const busyPlan = () => $('go').disabled;
@@ -1071,7 +1071,7 @@
   async function makePlan(auto) {
     if ($('date').value && $('date').value < iso(new Date())) { say('出発日が過ぎています。今日以降の日付にしてください。'); $('useMore').checked = true; drawMore(); $('date').focus(); return; }
     if (!$('depart').value) $('depart').value = '09:00';
-    if (!plan || tripKey(plan.req.dests) !== tripKey(dests)) apart.clear(); // 昼食を充電と分ける設定は、別の旅に持ち越さない
+    if (!plan || tripKey(plan.req.dests) !== tripKey(dests)) { apart.clear(); eats.clear(); } // 昼食を充電と分ける設定と、動かした昼食の位置は、別の旅に持ち越さない
     const my = ++busy; $('go').disabled = true; $('go').textContent = auto ? '旅程を直しています' : '道のりを調べています'; say(''); if (auto) $('planOut').setAttribute('aria-busy', 'true');
     try {
       const st = $('startInput').value.trim();
@@ -1199,30 +1199,31 @@
     const circ = m => `<span class="circ">${m ? dur(m).replace(/時間(?=\d)/, '時間<br>') : '5分<br>以内'}</span>`;
     // 左の列は、着・〇・発を縦線でつなぎ、出発から宿までひと続きにする
     const bar = '<span class="v"></span>', end = '<span class="v none"></span>';
-    const flush = last => { if (!row) return; const { from, to, stay, bare, mute, cls, mark, html, sub, nest, back } = row, first = !h, ship = cls === 'ship'; row = null;
+    const flush = last => { if (!row) return; const { from, to, stay, bare, mute, cls, mark, html, sub, nest, back, see, eat } = row, first = !h, ship = cls === 'ship'; row = null;
       const time = mute ? '' : stay == null ? `<b>${clock(from)}${bare ? '' : first ? '発' : '着'}</b>` : `<b>${clock(from)}${ship ? '発' : '着'}</b>${bar}${circ(stay)}${bar}<b>${clock(to)}${ship ? '着' : '発'}</b>`;
-      h += `<li class="stop"${dcOf(back)}><time class="tm">${first ? end : bar}${time}${last ? end : bar}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}${nest || ''}</div></li>`; };
+      h += `<li class="stop"${see ? ` data-see="${see}"` : ''}${eat ? ' data-lunch="1"' : ''}${dcOf(back)}><time class="tm">${first ? end : bar}${time}${last ? end : bar}</time><span class="ln"><i class="${cls}">${mark}</i></span><div><p class="big">${html}</p>${sub ? `<p class="meta">${sub}</p>` : ''}${nest || ''}</div></li>`; };
     const hop = (t, m, text) => { flush(); h += `<li class="go"${dcOf(!!turn && t > turn.t + .5)}><time class="tm">${bar}${circ(m)}${bar}</time><span class="ln"></span><div><p>${text}</p><p class="meta">移動の目安</p></div></li>`; };
-    const drive = (t, arr) => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(); const back = !!turn && at > turn.t - .5, name = turn ? back ? '復路' : '往路' : '', tag = name && name !== way ? `<span class="leg">${name}</span> ` : ''; way = name; at = t;
-      h += `<li class="go"${dcOf(back)}><time class="tm">${bar}${circ(gap(arr - m, arr))}${bar}</time><span class="ln"></span><div><p>${tag}車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
+    const drive = (t, arr) => { const m = t - at; if (m < 1) return false; const km = segKm(t) - segKm(at); let left = km; flush(); const back = !!turn && at > turn.t - .5, t0 = at, name = turn ? back ? '復路' : '往路' : '', tag = name && name !== way ? `<span class="leg">${name}</span> ` : ''; way = name; at = t;
+      h += `<li class="go" data-a="${t0}" data-b="${t}"${dcOf(back)}><time class="tm">${bar}${circ(gap(arr - m, arr))}${bar}</time><span class="ln"></span><div><p>${tag}車で約${km < 1 ? '1km以内' : Math.round(km) + 'km'}</p>${tolls.map(x => { left -= x.km; return x.html(left < -2); }).join('')}</div></li>`; tolls = []; return true; };
     const stop = (t, arr, r) => { drive(t, arr); flush(); row = { ...r, back: !!turn && t > turn.t + .5 }; };
     row = { from: d.depart, cls: '', mark: '発', html: goBtn(d, 'from', esc(d.from.name)), sub: '' };
+    const eatGrab = `<button type="button" class="grab" data-eat="${d.index}" aria-label="${d.off + 1}日目の昼食を動かす。ドラッグか上下の矢印キーで動かせます" title="ドラッグで、昼食をとる所を変更"></button>`, seeKey = s => s.bath || s.shop != null ? '' : s.lat + ',' + s.lon;
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { ...span, stay: gap(e.clock, e.clock + e.stay) };
       const eat = next && next.type === 'lunch' && next.at ? next : null; // 滞在の途中で昼食をとるときは、滞在を昼食の前と後に分けて出す
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via && e.stop.shop == null ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : ((eat && eat.hop === 'both') || e.full ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) + (e.stop.bath ? '' : openNote(e, d)) });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), see: seeKey(e.stop), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via && e.stop.shop == null ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : ((eat && eat.hop === 'both') || e.full ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) + (e.stop.bath ? '' : openNote(e, d)) });
       if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${Math.round(e.ship.km)}km。所要時間は見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
       if (e.type === 'lunch') {
         const on = e.at || e.clock + (e.hop === 'to' ? e.hopMin : 0), off = on + e.eat, was = d.events[k - 1];
         if (e.hop === 'to' || e.hop === 'both') hop(e.t, e.hopMin, '昼食場所へ移動');
-        stop(e.t, on, { from: on, to: off, stay: gap(on, off), cls: 'eat', mark: '食', html: `<span class="mealttl" data-k="${d.index}-${k}">昼食</span>`, sub: e.place ? `${esc(e.place)}の周辺で` : '', nest: mealHtml(d, k, e) + (apart.has(d.off) && d.charges.length ? `<div class="mealbtns"><button type="button" data-apart="${d.off}">充電と一緒にとる</button></div>` : '') });
+        stop(e.t, on, { from: on, to: off, stay: gap(on, off), eat: true, cls: 'eat', mark: '食', html: `<span class="eatrow">${eatGrab}<span class="mealttl" data-k="${d.index}-${k}">昼食</span></span>`, sub: e.place ? `${esc(e.place)}の周辺で` : '', nest: mealHtml(d, k, e) + (eats.has(d.off) ? `<div class="mealbtns"><button type="button" data-eatauto="${d.off}">昼食を自動の位置に戻す</button></div>` : apart.has(d.off) && d.charges.length ? `<div class="mealbtns"><button type="button" data-apart="${d.off}">充電と一緒にとる</button></div>` : '') });
         if (e.hop === 'back' || e.hop === 'both') hop(e.t, e.hopMin, `${esc(e.place)}へ移動`);
-        if (e.hop === 'both') { const from = off + e.hopMin, to = was.clock + was.stay + e.stay; stop(e.t, from, { from, to, stay: gap(from, to), cls: 'o', mark: '', html: named(was.stop, goBtn(d, k - 1, esc(was.name))), sub: '滞在の続き' }); }
+        if (e.hop === 'both') { const from = off + e.hopMin, to = was.clock + was.stay + e.stay; stop(e.t, from, { from, to, stay: gap(from, to), see: seeKey(was.stop), cls: 'o', mark: '', html: named(was.stop, goBtn(d, k - 1, esc(was.name))), sub: '滞在の続き' }); }
       }
-      if (e.type === 'again') stop(e.t, e.clock, { ...range, cls: 'o', mark: '', html: named(e.stop, goBtn(d, k, esc(e.name))), sub: '滞在の続き' });
+      if (e.type === 'again') stop(e.t, e.clock, { ...range, see: seeKey(e.stop), cls: 'o', mark: '', html: named(e.stop, goBtn(d, k, esc(e.name))), sub: '滞在の続き' });
       if (e.type === 'rest') stop(e.t, e.clock, { ...range, cls: 'rest', mark: '休', html: named(e.spot, spotBtn(e.spot)), sub: `${KINDS[e.spot.kind].n}で休憩` });
-      if (e.type === 'charge' && e.charge.eat) { const x = e.charge; stop(e.t, e.clock, { ...range, cls: 'plug', mark: '電', html: `<small>充電と昼食</small> ${goBtn(d, k, esc(x.station.name))}`, sub: `${evLabel(x.station)}${x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : ''} ${pct(x.from)} → ${pct(x.to)}（約${dur(x.min)}）${x.exit ? '<br>高速を降りて寄ります' : ''}`, nest: `<div class="mealbtns"><button type="button" data-apart="${d.off}">昼食を別の所でとる</button></div>` }); }
+      if (e.type === 'charge' && e.charge.eat) { const x = e.charge; stop(e.t, e.clock, { ...range, eat: true, cls: 'plug', mark: '電', html: `<span class="eatrow">${eatGrab}<span><small>充電と昼食</small> ${goBtn(d, k, esc(x.station.name))}</span></span>`, sub: `${evLabel(x.station)}${x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : ''} ${pct(x.from)} → ${pct(x.to)}（約${dur(x.min)}）${x.exit ? '<br>高速を降りて寄ります' : ''}`, nest: `<div class="mealbtns"><button type="button" data-apart="${d.off}">昼食を別の所でとる</button></div>` }); }
       else if (e.type === 'charge') { const x = e.charge; stop(e.t, e.clock, x.station ? { ...range, cls: 'plug', mark: '電', html: goBtn(d, k, esc(x.station.name)), sub: `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}${x.exit ? '<br>高速を降りて寄ります。この付近のSA・PAには、使える充電器の登録がありません' : ''}` } : { from: e.clock, bare: true, cls: 'plug', mark: '電', html: goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), sub: `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>` }); }
     });
     if (n) {
@@ -1368,6 +1369,62 @@
   data.eatAt = s => !s.dl && !s.sb && /SA|PA|ＳＡ|ＰＡ|サービスエリア|パーキングエリア|オアシス|道の駅|イオン|モール|ショッピング|アウトレット|ららぽーと|ゆめタウン/.test(s.name);
   let apart = new Set(); data.apart = off => apart.has(off); // 本人が、充電と昼食を分けると決めた日
   $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-apart]'); if (!b || !plan) return; const off = +b.dataset.apart, had = apart.has(off); had ? apart.delete(off) : apart.add(off); if (!retime()) { had ? apart.add(off) : apart.delete(off); say('目的地が変わっています。先に「旅程を作成」を押してください。'); } });
+  /* ---- 昼食の位置 ---- 旅程の昼食をドラッグして、見学の前・途中・あとや、走っている途中に移す。位置は出発からの日ごとに覚える（planner.js の lunchPin） */
+  let eats = new Map(); data.lunch = off => eats.get(off);
+  const pinOk = p => p && typeof p.k === 'string' && p.k.length < 60 && (/^(back|to|both)$/.test(p.m) ? { m: p.m, k: p.k } : p.m === 'drive' && p.f > 0 && p.f < 1 ? { m: 'drive', k: p.k, f: p.f } : null);
+  const holdMeals = () => { const was = [meals, apart, eats]; return () => { [meals, apart, eats] = was; }; }; // 旅を開けなかったときに戻す
+  function setEat(off, pin) {
+    const had = eats.get(off), key = 'day' + off, shop = meals[key]; pin ? eats.set(off, pin) : eats.delete(off);
+    if (pin && pin.m === 'drive') { delete meals[key]; mealAim.delete(key); } // 走る途中で選んだお店は、別の所へ移すと合わなくなる
+    if (!$('web').hidden && $('webBody').querySelector('.mealpane')) closeWeb();
+    if (retime()) return; had ? eats.set(off, had) : eats.delete(off); if (shop) meals[key] = shop; say('目的地が変わっています。先に「旅程を作成」を押してください。'); showAt($('planMsg'));
+  }
+  // その日に昼食を入れられる所。時刻は、昼食を除いて数えた目安
+  function eatSlots(d) {
+    const out = [], evs = d.events.filter(x => x.type !== 'lunch' && x.type !== 'again'), len = x => x.type === 'charge' ? x.charge.min : x.full || x.stay, sum = l => l.reduce((a, x) => a + len(x), 0);
+    const cur = d.events.findIndex(x => x.type === 'lunch'), e = d.events[cur], on = e && e.place ? mealKey(d, e) : '', di = on ? d.events.findIndex(x => x.type === 'dest' && x.stop.lat + ',' + x.stop.lon === on) : -1, how = !on ? '' : e.hop || (d.events[cur + 1] && d.events[cur + 1].type === 'again' ? 'both' : di < cur ? 'to' : 'back');
+    const mine = eats.get(d.off) || {}; let t = 0, a = 0, k = 'from', name = d.from.name;
+    d.stops.forEach((s, i) => {
+      t += d.legs[i].min; if (s.role === 'again') a = t; if (s.role === 'meal' || s.role === 'again') return;
+      const m = t - a, n = m < 20 ? 0 : Math.max(1, Math.min(3, Math.floor(m / 40)));
+      for (let j = 1; j <= n; j++) { const at = a + m * j / (n + 1), f = +(j / (n + 1)).toFixed(3); if (mine.m === 'drive' && mine.k === k && Math.abs(mine.f - f) < .01) continue; out.push({ pin: { m: 'drive', k, f }, t: at, clock: d.depart + at + sum(evs.filter(x => x.t <= at)), text: `${name}から${s.name}へ走る途中` }); }
+      const x = evs.findIndex(y => y.type === 'dest' && y.stop === s);
+      if (x >= 0 && !s.slept && !s.bath && s.shop == null) { const c = d.depart + t + sum(evs.slice(0, x)), stay = len(evs[x]), key = s.lat + ',' + s.lon, put = (m, clock, text) => { if (key !== on || m !== how) out.push({ pin: { m, k: key }, clock, text: s.name + text }); }; put('back', c, 'の見学の前'); if (stay >= 120) put('both', c + stay / 2 + 20, 'の見学の途中'); put('to', c + stay + 20, 'の見学のあと'); }
+      a = t; k = s.lat + ',' + s.lon; name = s.name;
+    });
+    return out;
+  }
+  // 入れられる所の、画面での高さ（.tl の上端から）。見学の前は行の上端、あとは下端、途中は真ん中、走る途中は走る行の中
+  function eatMarks(d, ol) {
+    const top = ol.getBoundingClientRect().top, box = li => { const b = li.getBoundingClientRect(); return { a: b.top - top, b: b.bottom - top }; }, lis = [...ol.children], now = box(lis.find(l => l.dataset.lunch)), marks = [];
+    eatSlots(d).forEach(s => {
+      if (s.pin.m === 'drive') { const li = lis.find(l => l.dataset.a != null && s.t >= +l.dataset.a - .01 && s.t <= +l.dataset.b + .01); if (!li) return; const b = box(li), f = (s.t - li.dataset.a) / (li.dataset.b - li.dataset.a); marks.push({ ...s, y: b.a + (b.b - b.a) * Math.min(.85, Math.max(.15, f)) }); return; }
+      const l = lis.filter(x => x.dataset.see === s.pin.k).map(box); if (!l.length) return; marks.push({ ...s, y: s.pin.m === 'back' ? l[0].a : s.pin.m === 'to' ? l[l.length - 1].b : l.length > 1 ? (now.a + now.b) / 2 : (l[0].a + l[0].b) / 2 });
+    });
+    return { now, marks: marks.sort((p, q) => p.y - q.y) };
+  }
+  const eatDay = li => { const g = li && li.querySelector('[data-eat]'); return g && plan && !$('planOut').classList.contains('timing') && !busyPlan() ? plan.days[+g.dataset.eat] : null; };
+  $('planOut').addEventListener('pointerdown', e => {
+    const li = e.target.closest('.tl li[data-lunch]'), grab = e.target.closest('.grab'); if (!li || e.button || !(grab || (e.pointerType === 'mouse' && !e.target.closest('button, select, a, input, .mealcard, .mealpane')))) return;
+    const d = eatDay(li); if (!d) return; e.preventDefault(); const ol = li.parentElement, panel = $('panel'), top0 = ol.getBoundingClientRect().top, { now, marks } = eatMarks(d, ol), line = document.createElement('div'); let y = e.clientY, on = false, tick = 0, to = null; line.className = 'eatline';
+    const view = () => { const b = panel.getBoundingClientRect(), r = $('route'); return { head: getComputedStyle(r).position === 'sticky' ? Math.max(b.top, r.getBoundingClientRect().bottom) : b.top, foot: b.bottom }; };
+    const draw = () => {
+      const top = ol.getBoundingClientRect().top, at = y - top; li.style.transform = `translateY(${y - e.clientY - (top - top0)}px)`;
+      to = at > now.a && at < now.b && !marks.some(m => m.y > now.a && m.y < now.b && Math.abs(m.y - at) < 14) ? null : marks.reduce((a, m) => !a || Math.abs(m.y - at) < Math.abs(a.y - at) ? m : a, null);
+      line.style.top = (to ? to.y : (now.a + now.b) / 2) + 'px'; line.classList.toggle('stay', !to); line.innerHTML = to ? `<span><b>${clock(Math.round(to.clock / 5) * 5)}ごろ</b> ${esc(to.text)}</span>` : '<span>今の位置のまま</span>';
+      const { head, foot } = view(), ly = top + parseFloat(line.style.top); line.firstChild.style.marginTop = Math.min(foot - 22, Math.max(head + 22, ly)) - ly + 'px'; // 移す先が画面の外でも、案内は見える所に出す
+    };
+    const roll = () => { const { head, foot } = view(), v = y < head + 40 ? -7 : y > foot - 40 ? 7 : 0; if (v) { panel.scrollTop += v; draw(); } tick = requestAnimationFrame(roll); };
+    const move = ev => { if (ev.pointerId !== e.pointerId) return; if (!li.isConnected) return end(false); y = ev.clientY; if (!on && Math.abs(y - e.clientY) > 4) { on = true; peek(null); li.classList.add('held'); ol.classList.add('sorting'); ol.append(line); tick = requestAnimationFrame(roll); } if (on) draw(); };
+    const end = ok => { cancelAnimationFrame(tick); ['pointermove', 'pointerup', 'pointercancel'].forEach(k => window.removeEventListener(k, k === 'pointermove' ? move : up)); document.removeEventListener('keydown', esc1, true); ol.classList.remove('sorting'); li.classList.remove('held'); li.style.transform = ''; line.remove(); if (ok && on && to && li.isConnected) setEat(d.off, to.pin); };
+    const up = ev => { if (ev.pointerId === e.pointerId) end(ev.type === 'pointerup'); }, esc1 = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); end(false); } };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); document.addEventListener('keydown', esc1, true);
+  });
+  $('planOut').addEventListener('keydown', e => {
+    const g = e.target.closest('[data-eat]'), up = e.key === 'ArrowUp'; if (!g || !(up || e.key === 'ArrowDown')) return; e.preventDefault(); const li = g.closest('li'), d = eatDay(li); if (!d) return;
+    const { now, marks } = eatMarks(d, li.parentElement), c = (now.a + now.b) / 2, m = up ? marks.filter(m => m.y < c).pop() : marks.find(m => m.y > c); if (m) setEat(d.off, m.pin);
+  });
+  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-eatauto]'); if (b && plan) setEat(+b.dataset.eatauto, null); });
   data.meals = () => meals; // 旅程の計算（planner.js）が、お店に寄る道筋を作るのに使う
   const mealKey = (d, e) => { if (e.key) return e.key; const s = mealAt(d, e); return e.place && s ? s.lat + ',' + s.lon : 'day' + d.off; };
   function mealAt(d, e) { // 昼食をとる付近。見学地の周辺か、そのころ走っている所
@@ -1377,7 +1434,7 @@
   }
   const mealSpot = m => Number.isFinite(m.lat) && Number.isFinite(m.lon) ? { lat: m.lat, lon: m.lon, ...(typeof m.label === 'string' && m.label ? { label: m.label.slice(0, 60) } : {}) } : {};
   const mealOk = m => m && (typeof m.id === 'string' && /^[\w-]{10,400}$/.test(m.id) ? { id: m.id, ...mealSpot(m) } : typeof m.name === 'string' && m.name.trim() ? { name: m.name.trim().slice(0, 60), ...mealSpot(m) } : null);
-  const takeMeals = p => { meals = {}; apart = new Set(p && Array.isArray(p.apart) ? p.apart.filter(Number.isInteger) : []); if (p && p.meals && typeof p.meals === 'object') Object.entries(p.meals).forEach(([k, m]) => { const o = mealOk(m); if (o) meals[k] = o; }); };
+  const takeMeals = p => { meals = {}; eats = new Map(p && p.eats && typeof p.eats === 'object' ? Object.entries(p.eats).map(([k, v]) => [+k, pinOk(v)]).filter(x => Number.isInteger(x[0]) && x[1]) : []); apart = new Set(p && Array.isArray(p.apart) ? p.apart.filter(Number.isInteger) : []); if (p && p.meals && typeof p.meals === 'object') Object.entries(p.meals).forEach(([k, m]) => { const o = mealOk(m); if (o) meals[k] = o; }); };
   const packMeals = () => Object.fromEntries(plan.days.flatMap(d => d.events.filter(e => e.type === 'lunch').map(e => mealKey(d, e))).filter(k => meals[k]).map(k => [k, meals[k]]));
   const mealUrl = m => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('飲食店') + '&query_place_id=' + encodeURIComponent(m.id);
   const nearUrl = (p, q) => `https://www.google.com/maps/search/${encodeURIComponent(q || '飲食店')}/@${p.lat.toFixed(4)},${p.lon.toFixed(4)},14z`;
@@ -1820,11 +1877,11 @@
   }
   function packPlan() {
     const r = plan.req, cut = c => ({ leg: c.leg, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) });
-    const own = ownName(plan); return { title: destNames(r.dests) + ' ' + (plan.nights ? plan.nights + '泊' : '日帰り'), name: own || tripOf(plan).name, named: !!own, meals: packMeals(), ...(apart.size ? { apart: [...apart] } : {}), req: { ...r, kinds: [...r.kinds], favs: [], car: undefined }, spots: plan.chosen.map(c => ({ id: c.spot.id, name: c.spot.name, spot: c.spot, ...cut(c) })) };
+    const own = ownName(plan); return { title: destNames(r.dests) + ' ' + (plan.nights ? plan.nights + '泊' : '日帰り'), name: own || tripOf(plan).name, named: !!own, meals: packMeals(), ...(apart.size ? { apart: [...apart] } : {}), ...(eats.size ? { eats: Object.fromEntries(eats) } : {}), req: { ...r, kinds: [...r.kinds], favs: [], car: undefined }, spots: plan.chosen.map(c => ({ id: c.spot.id, name: c.spot.name, spot: c.spot, ...cut(c) })) };
   }
   // 同じ旅を二重に保存しない。openId は、開いている（または直前に保存した）旅。行き先が1つも重ならない旅になったら、別の旅とみなす
   let openId = null;
-  const sigOf = p => JSON.stringify([p.req.start, ...p.req.dests].map(d => [d.name, d.lat, d.lon, d.stay || 0, !!d.sleep]).concat([[p.req.date, p.req.departMin, p.req.round, !!p.req.noToll, p.req.stayMin], p.spots.map(s => s.id)], p.named ? p.name : '', p.meals && Object.keys(p.meals).length ? p.meals : ''));
+  const sigOf = p => JSON.stringify([p.req.start, ...p.req.dests].map(d => [d.name, d.lat, d.lon, d.stay || 0, !!d.sleep]).concat([[p.req.date, p.req.departMin, p.req.round, !!p.req.noToll, p.req.stayMin], p.spots.map(s => s.id)], p.named ? p.name : '', p.meals && Object.keys(p.meals).length ? p.meals : '', ...(p.eats && Object.keys(p.eats).length ? [p.eats] : [])));
   const openOne = () => store.plans.find(p => p.id === openId && p.req.dests.some(a => !a.via && plan.req.dests.some(b => samePt(a, b))));
   function saveHtml(done) {
     const g = sigOf(packPlan());
@@ -1851,8 +1908,8 @@
   async function loadPlan(p, btn) {
     btn.disabled = true; btn.textContent = '読み込んでいます'; const my = ++busy;
     try {
-      const had = meals; takeMeals(p); const q = await rebuild(p, my).catch(e => { meals = had; throw e; }); if (!q) { meals = had; return; }
-      if (q.error) { meals = had; alert(q.error); return; }
+      const back = holdMeals(); takeMeals(p); const q = await rebuild(p, my).catch(e => { back(); throw e; }); if (!q) { back(); return; }
+      if (q.error) { back(); alert(q.error); return; }
       const req = q.req;
       start = req.start; redo = req.goal ? { goal: req.goal, first: req.first, ate: req.ate, soc0: req.soc0, badEv: req.badEv } : null; drawStart(); dests = req.dests.slice(); drawDests();
       $('nights').value = String(p.spots.length || -1); $('date').value = req.date; $('round').checked = req.round; $('useMore').checked = req.more !== false; if (req.more !== false) { $('maxH').value = req.maxMin / 60; $('stay').value = req.stayMin; $('detour').value = req.detourKm; $('onsen').checked = req.onsen; $('noToll').checked = !!req.noToll; } drawMore(); drawDests();
@@ -2124,7 +2181,7 @@
   async function shareUrl() {
     const p = packPlan(), q = p.req, pt = o => [o.name, o.lat, o.lon], yen = costOf(plan).asks.filter(o => store.cost.yen[o.k] != null).map(o => [o.k, store.cost.yen[o.k]]);
     const o = { v: 1, n: p.name, m: p.named ? 1 : 0, s: pt(q.start), ...(q.goal ? { g: pt(q.goal) } : {}), d: q.dests.map(d => [...pt(d), (d.via ? 1 : 0) + (d.bath ? 2 : 0) + (d.sleep ? 4 : 0) + (d.point ? 8 : 0), d.stay || 0, d.shop >= 0 ? d.shop : -1, d.fest ? d.fest.id : '']),
-      r: [q.date, q.departMin, +!!q.round, +!!q.more, q.maxMin, q.stayMin, q.detourKm, +!!q.onsen, +!!q.noToll, +!!q.rvev, q.kinds.join(' ')], p: p.spots.map(x => [x.id, x.name, x.spot.kind, x.spot.lat, x.spot.lon, x.spot.pref || '', x.leg, r2(x.t), r2(x.off), +!!x.fixed]), ...(Object.keys(p.meals).length ? { e: p.meals } : {}), ...(p.apart ? { a: p.apart } : {}) };
+      r: [q.date, q.departMin, +!!q.round, +!!q.more, q.maxMin, q.stayMin, q.detourKm, +!!q.onsen, +!!q.noToll, +!!q.rvev, q.kinds.join(' ')], p: p.spots.map(x => [x.id, x.name, x.spot.kind, x.spot.lat, x.spot.lon, x.spot.pref || '', x.leg, r2(x.t), r2(x.off), +!!x.fixed]), ...(Object.keys(p.meals).length ? { e: p.meals } : {}), ...(p.apart ? { a: p.apart } : {}), ...(p.eats ? { l: p.eats } : {}) };
     let t = await shrink(JSON.stringify({ ...o, y: yen })); if (t.length > 1300) t = await shrink(JSON.stringify(o)); return APPURL + '#t=' + t;
   }
   // 受け取った中身は、決まった形のものだけを拾って組み直す
@@ -2133,7 +2190,7 @@
     if (!o || o.v !== 1 || !Array.isArray(o.d) || !Array.isArray(o.r) || !Array.isArray(o.p) || !o.d.length || o.d.length > 40 || o.p.length > 20 || !/^\d{4}-\d\d-\d\d$/.test(o.r[0])) throw new Error('旅の形が違う'); const r = o.r;
     const dests = o.d.map(a => { const f = festById.get(a[6]), b = num(a[3], 0, 15, 0); return { ...pt(a), ...(b & 1 ? { via: true } : {}), ...(b & 2 ? { bath: true } : {}), ...(b & 4 ? { sleep: true } : {}), ...(b & 8 ? { point: true } : {}), ...(num(a[4], 5, 1440, 0) ? { stay: a[4] } : {}), ...(SHOPK[a[5]] ? { shop: a[5] } : {}), ...(f ? { fest: festSpot(f).fest } : {}) }; });
     const spots = o.p.map(a => { const q = pt([a[1], a[3], a[4]]), id = str(a[0], 200), dest = a[2] === 'dest'; if (!id || (!dest && !KINDS[newKind({ id, kind: a[2] }).kind])) throw new Error('宿の形が違う'); return { id, name: q.name, leg: num(a[6], 0, 40, 0) | 0, t: num(a[7], 0, 1e5, 0), off: num(a[8], 0, 200, 0), ...(a[9] ? { fixed: true } : {}), spot: { id, kind: a[2], ...(dest ? { dest: true } : {}), ...q, pref: str(a[5], 10), f: '', cap: '' } }; });
-    const p = { id: 'p' + Date.now(), name: str(o.n, 40), named: o.m === 1, title: '', meals: o.e && typeof o.e === 'object' ? o.e : {}, apart: Array.isArray(o.a) ? o.a.filter(Number.isInteger) : [], spots, req: { start: pt(o.s), ...(o.g ? { goal: pt(o.g) } : {}), dests, date: r[0], departMin: num(r[1], 0, 1439, 540), round: !!r[2], more: !!r[3], maxMin: num(r[4], 60, 900, 300), stayMin: num(r[5], 5, 1440, 120), detourKm: num(r[6], 1, 100, 15), onsen: !!r[7], noToll: !!r[8], rvev: !!r[9], kinds: str(r[10], 200).split(' ').filter(k => KINDS[k]), favs: [], nights: spots.length || -1 } };
+    const p = { id: 'p' + Date.now(), name: str(o.n, 40), named: o.m === 1, title: '', meals: o.e && typeof o.e === 'object' ? o.e : {}, apart: Array.isArray(o.a) ? o.a.filter(Number.isInteger) : [], ...(o.l && typeof o.l === 'object' ? { eats: o.l } : {}), spots, req: { start: pt(o.s), ...(o.g ? { goal: pt(o.g) } : {}), dests, date: r[0], departMin: num(r[1], 0, 1439, 540), round: !!r[2], more: !!r[3], maxMin: num(r[4], 60, 900, 300), stayMin: num(r[5], 5, 1440, 120), detourKm: num(r[6], 1, 100, 15), onsen: !!r[7], noToll: !!r[8], rvev: !!r[9], kinds: str(r[10], 200).split(' ').filter(k => KINDS[k]), favs: [], nights: spots.length || -1 } };
     p.title = destNames(dests) + ' ' + (spots.length ? spots.length + '泊' : '日帰り');
     return { p: clean({ plans: [p] }).plans[0], yen: (Array.isArray(o.y) ? o.y : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && num(x[1], 0, 1e7, null) !== null).slice(0, 40) };
   }
@@ -2236,7 +2293,7 @@
     plan.days.slice(td.day).forEach((y, i) => { y.stops.filter(s => i ? s.role === 'dest' : keep(s)).forEach(s => dests1.push(copy({ ...s, stay: s.full || s.stay }))); if (y.night) { const c0 = plan.chosen[y.last.night], c = inn && !i ? { spot: inn, t: c0.t, off: 0 } : c0; spots.push({ id: c.spot.id, name: c.spot.name, spot: c.spot, leg: dests1.length, t: c.t, off: c.off, ...(c.fixed ? { fixed: true } : {}) }); } });
     if (!dests1.length && !plan.req.round && !spots.length) return drawToday('残りの行き先がないため、組み直せません。');
     const shift = k => { const m = /^day(\d+)$/.exec(k); return m ? 'day' + (m[1] - d.off) : k; }, before = packPlan(), orig = td.orig || { ...before, id: openId || 'p0' }, old = plan, name = ownName(plan) || tripOf(plan).name;
-    const p = { ...before, id: openId, name, named: true, meals: Object.fromEntries(Object.entries(before.meals).map(([k, m]) => [shift(k), m])), apart: [...apart].map(n => n - d.off).filter(n => n >= 0), spots, req: { ...before.req, start: { name: '現在地', ...here, point: true, here: true }, goal: copy(plan.req.goal || plan.req.start), dests: dests1, date: isoDay(plan.req.date, d.off), first: Math.ceil(dayNow(d) / 5) * 5, ate: !left.some(y => y.kind === 'lunch' || y.eat), soc0, badEv: bad } };
+    const p = { ...before, id: openId, name, named: true, meals: Object.fromEntries(Object.entries(before.meals).map(([k, m]) => [shift(k), m])), apart: [...apart].map(n => n - d.off).filter(n => n >= 0), eats: Object.fromEntries([...eats].filter(([n, v]) => n > d.off || (n === d.off && v.m !== 'drive')).map(([n, v]) => [n - d.off, v])), spots, req: { ...before.req, start: { name: '現在地', ...here, point: true, here: true }, goal: copy(plan.req.goal || plan.req.start), dests: dests1, date: isoDay(plan.req.date, d.off), first: Math.ceil(dayNow(d) / 5) * 5, ate: !left.some(y => y.kind === 'lunch' || y.eat), soc0, badEv: bad } };
     await loadPlan(p, btn); if (plan === old) return drawToday('組み直せませんでした。通信状態を確かめてください。');
     td = { sig: daySig(), day: 0, at: 0, delay: 0, orig, bad: (td.bad || []).concat(inn ? d.night.spot.id : []) }; keepToday(); keepLast(); drawToday((inn ? `今夜の宿を「${inn.name}」に変えました。` : 'いまの場所と時刻で組み直しました。') + (plan.approx ? '電波がないため、道のりは直線距離からの目安です。電波のある所でもう一度組み直してください。' : '')); todayBox.scrollTop = 0;
   }
