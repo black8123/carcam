@@ -164,7 +164,7 @@
     return { approx: false, ferry: legs.some(l => l.sea.length), snap: stops.map((s, i) => { const p = i ? ends[i - 1][1] : ends[0][0]; return km(s.lat, s.lon, p[0], p[1]); }), legs };
   }
   function legOf(l, c, mode) {
-    const z = makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) }))); z.hill = z.sea.length ? null : hillOf(l.elevation); return z; // 船に乗る区間は、標高の並びと走る距離が合わないので数えない
+    const z = makeLeg(l.maneuvers.filter(m => m.length > 0).map(m => ({ mode: m.travel_mode === 'drive' && m.ferry ? 'ferry' : 'driving', fast: !!m.highway, c: c.slice(m.begin_shape_index, m.end_shape_index + 1), distance: m.length * 1000, duration: m.time * (m.ferry || m.highway ? 1 : BUSY), ...roadName(m.street_names || [], mode) }))); z.hill = z.sea.length ? null : hillOf(l.elevation); z.el = z.sea.length ? null : l.elevation; return z; // 船に乗る区間は、標高の並びと走る距離が合わないので数えない
   }
 
   /* ほかのルート（旅程の「ほかのルート」）。2地点の間だけ、Valhalla の alternates で最大3つまで調べる。
@@ -268,6 +268,7 @@
   function baseCost(c, o) {
     return KIND_COST[c.spot.kind] + c.off * 1.6 - (c.spot.url ? 3 : 0) - (o.favs.has(c.spot.id) ? 18 : 0)
       - (o.onsen && c.onsen ? 9 : 0) + (c.beforeDest ? 5 : 0)
+      + (o.cold && c.spot.kind !== 'hotel' ? (h => Math.min(h, 400) * .25 + Math.max(0, h - 400) * .05)(Math.max(0, (c.high || 0) - 200)) : 0) // 冷え込みを避ける: 標高200mを超えた分だけ、高い所ほど後にする
       + (c.spot.nc && !o.favs.has(c.spot.id) ? 45 : 0) // 公式サイトも電話も分からないキャンプ場は、予約できる所より後にする
       + (c.ask ? (SNOW.has(c.spot.pref) ? 70 : 25) : 0) // 冬の営業が分からない所は後回し。雪の多い県ではさらに
       + (/自然の家|少年|野外活動|学校|教育/.test(c.spot.name) ? 18 : 0); // 団体・研修向けが多い
@@ -297,16 +298,18 @@
     // 目的地に、開いている時間に着いて見学を終えられるか。n: 何日目か。sees: 時間の決まっている目的地
     const open = (p, c, n) => { let v = 0; for (const x of o.sees || []) { if (x.i < (p ? p.leg : 0) || x.i >= (c ? c.leg : 1e9)) continue; const w = x.on(n + (p ? p.ship || 0 : 0)); if (!w) continue; if (w[0] < 0) { v += 60; continue; } const k = at(x.t - (p ? p.t : 0), x.stay - (p ? p.stay : 0)); v += Math.min(150, Math.max(0, k + x.len - w[1])) + (k > w[1] - 30 ? 90 : 0) + Math.min(60, Math.max(0, w[0] - k)) * .3; } return v; };
     const time = (c, p, n) => { const t = p ? p.t : 0, s = p ? p.stay : 0; if (c.sea !== (p ? p.sea : 0)) return 0; const k = at(c.t - t, c.stay - s); return (c.fixed ? 0 : Math.max(0, 870 - k) * .5) + Math.max(0, k - 1110) * .5 + Math.max(0, k - 1170) * 1.5 + open(p, c, n); };
+    // 本人が決めた「宿に着く時刻」。late: 組んでみて遅れた分だけ、見込みを早める
+    const by = o.arrive ? o.arrive - (o.late || 0) : 0, due = (c, p) => !by || c.fixed || c.sea !== (p ? p.sea : 0) ? 0 : Math.max(0, at(c.t - (p ? p.t : 0), c.stay - (p ? p.stay : 0)) - by) * 2.5;
     const home = p => p.sea !== o.end.sea ? 0 : Math.max(0, at(total - p.t, o.end.stay - p.stay) - 1260) * .3 + open(p, null, nights); // 最後の日は21時を過ぎる分だけ
     const used = (n, id) => { for (; n; n = n.prev) if (n.c.spot.id === id) return true; return false; };
     const off = (c, n) => o.date && shut(c.spot, o.date, n + (c.ship || 0)) ? 300 : 0; // 定休日に当たる宿は、ほかにないときだけ
-    let row = pool.map(c => ({ c, prev: null, cost: c.cost + part(c) + time(c, null, 0) + off(c, 0) }));
+    let row = pool.map(c => ({ c, prev: null, cost: c.cost + part(c) + time(c, null, 0) + due(c, null) + off(c, 0) }));
     for (let n = 1; n < nights; n++) {
       row = pool.map((c, i) => {
         let best = null;
         for (let j = 0; j < i; j++) {
           const p = row[j]; if (!p) continue;
-          const v = p.cost + c.cost + part(c, p.c) + time(c, p.c, n) + off(c, n);
+          const v = p.cost + c.cost + part(c, p.c) + time(c, p.c, n) + due(c, p.c) + off(c, n);
           if ((!best || v < best.cost) && (c.fixed || !used(p, c.spot.id))) best = { c, prev: p, cost: v };
         }
         return best;
@@ -409,11 +412,19 @@
   const pointAt = (legs, d) => { const p = seek(legs, d).p; return { lat: p.lat, lon: p.lon }; };
 
   // 2時間前後ごとに、ルート沿いの道の駅・SA/PAで休憩を入れる
-  function rests(legs, spots, busy) {
+  // every: 本人が決めた間隔（分）。その時間を走る前に休めるよう、間隔の中で場所を選ぶ。なければ、その次に通る所
+  function rests(legs, spots, busy, every) {
     const total = legs.reduce((a, l) => a + l.min, 0), near = along(legs, spots, 1.2), out = [];
     const marks = [0, ...busy, total].sort((a, b) => a - b);
     for (let i = 1; i < marks.length; i++) {
       let from = marks[i - 1];
+      while (every && marks[i] - from > every + 15) {
+        const step = (marks[i] - from) / Math.ceil((marks[i] - from - 15) / every); // 次に止まる所までを等分する。充電や昼食のすぐ前に休憩を入れない
+        const ok = near.filter(n => n.t > from + every * .4 && n.t < marks[i] - 15), far = n => Math.abs(n.t - from - step) + n.off * 25 + (n.spot.kind === 'sapa' ? 12 : 0);
+        const c = ok.filter(n => n.t <= from + every + 15).sort((a, b) => far(a) - far(b))[0] || ok.sort((a, b) => a.t - b.t)[0]; if (!c) break;
+        out.push(c); from = c.t;
+      }
+      if (every) continue;
       while (marks[i] - from > 150) {
         const c = near.filter(n => n.t > from + 70 && n.t < from + 140)
           .sort((a, b) => (Math.abs(a.t - from - 110) + a.off * 25 + (a.spot.kind === 'sapa' ? 12 : 0)) - (Math.abs(b.t - from - 110) + b.off * 25 + (b.spot.kind === 'sapa' ? 12 : 0)))[0];
@@ -543,7 +554,8 @@
       day.socStart = soc; day.socEnd = e.arrive; day.charges = e.charges; day.acPct = e.acPct; day.morning = e.morning; day.hill = { pct: e.hill, up: day.legs.reduce((a, l) => a + (l.hill ? l.hill.up : 0), 0), down: day.legs.reduce((a, l) => a + (l.hill ? l.hill.down : 0), 0) };
       if (night) soc = e.morning;
       e.charges.forEach(c => ev.push({ t: c.t, type: 'charge', stay: c.stay, charge: c }));
-      rests(day.legs, data.restSpots, [...destT, ...e.charges.map(c => c.t)]).forEach(c => ev.push({ t: c.t, type: 'rest', stay: 15, spot: c.spot }));
+      const busy = [...destT, ...e.charges.map(c => c.t)], rest = rests(day.legs, data.restSpots, busy, req.restMin); rest.forEach(c => ev.push({ t: c.t, type: 'rest', stay: 15, spot: c.spot }));
+      day.restGap = [0, ...busy, ...rest.map(c => c.t), day.min].sort((a, b) => a - b).reduce((m, x, i, l) => Math.max(m, i ? x - l[i - 1] : 0), 0); // 休まずに走る、いちばん長い時間
       order(ev);
       let add = 0; const base = dep;
       ev.forEach(x => { if (x.rest) x.at = Math.round((base + x.t + add - x.rest / 2) / 5) * 5 + HOP; /* 休憩が入ったあとの時刻で、滞在を半分に分け直す */ x.clock = x.at || base + x.t + add; add += x.stay; });
@@ -581,14 +593,15 @@
     const sees = req.dests.map((d, i) => ({ d, i, t: ends[i], stay: stayTo(i), len: Math.min(60, d.stay || req.stayMin) })).filter(x => data.hoursOf && !x.d.bath && !own.some(y => y.d === x.d) && data.hoursOf(x.d, req.date, 0)); sees.forEach(x => { const m = new Map(); x.on = n => { if (!m.has(n)) m.set(n, data.hoursOf(x.d, req.date, n)); return m.get(n); }; });
     const months = nightMonths(req.date, most + ships.reduce((a, x) => a + x.n, 0)), onsen = new Map();
     // kinds の種類から宿を選ぶ。1日の運転が長くなりすぎるときは、探す幅を広げ、おまかせなら泊数も増やして、いちばん無理のないものを返す
+    let late = 0; const highOf = c => { const e = (window.ELEV || {})[c.spot.id]; if (Number.isFinite(e)) return e; const el = r.legs[c.leg].el; if (!el || !el.length) return 0; const a = c.leg ? ends[c.leg - 1] : 0; return el[Math.round(Math.max(0, Math.min(1, (c.t - a) / (r.legs[c.leg].min || 1))) * (el.length - 1))] || 0; }; // 標高。登録がない所は、道の高さで見る
     const search = (kinds, sure) => {
       const pool = data.spots.filter(s => kinds.has(s.kind) && (!req.rvev || s.chg || !/^(rv|conv)/.test(s.kind)) && !banned.has(s.id) && !fixed.some(c => c.spot.id === s.id) && months.every(m => { const v = season(s, m); return v !== 'closed' && !(sure && v === 'ask'); })), wide = []; let best = null; // 閉まっている月の所は勧めない
       for (let n = from; n <= most; n++) for (let reach = req.detourKm, k = 0; ; reach *= 2, k++) {
         const cands = wide[k] = wide[k] || along(r.legs, pool, reach).map(c => {
           const s = c.spot; if (!onsen.has(s.id)) onsen.set(s.id, data.onsen.some(o => Math.abs(o.lat - s.lat) < 0.08 && km(o.lat, o.lon, s.lat, s.lon) < 8));
-          return { ...c, ship: shipTo(c), stay: stayTo(c.leg), sea: seaTo(c), onsen: onsen.get(s.id), beforeDest: c.leg < req.dests.length && ends[c.leg] - c.t < 25, ask: months.some(m => season(s, m) === 'ask') };
+          return { ...c, ship: shipTo(c), stay: stayTo(c.leg), sea: seaTo(c), onsen: onsen.get(s.id), high: req.cold ? highOf(c) : 0, beforeDest: c.leg < req.dests.length && ends[c.leg] - c.t < 25, ask: months.some(m => season(s, m) === 'ask') };
         });
-        const chosen = chooseNights(fixed.concat(cands), total, n, { favs: req.favs, onsen: req.onsen, maxMin: req.maxMin, date: req.date, departMin: req.departMin, sees, end: { stay: stayTo(req.dests.length), sea: ships.length } });
+        const chosen = chooseNights(fixed.concat(cands), total, n, { favs: req.favs, onsen: req.onsen, cold: req.cold, arrive: req.arrive, late, maxMin: req.maxMin, date: req.date, departMin: req.departMin, sees, end: { stay: stayTo(req.dests.length), sea: ships.length } });
         if (chosen) {
           const marks = [0, ...chosen.map(c => c.t), total], gap = Math.max(...marks.slice(1).map((t, x) => t - marks[x])), lack = gap > Math.max(req.maxMin, total / (n + 1)) * 1.15;
           if (!best || gap < best.gap - 5) best = { chosen, cands, reach, gap, lack };
@@ -615,12 +628,22 @@
     }
     // 泊数がおまかせのとき: 運転が上限を超える日や、20時を過ぎて着く日が残るなら、泊数を増やして組み直し、楽になるときだけ採る
     if (!req.nights && !p.approx && !p.shipMin) {
-      const hard = q => q.days.reduce((a, d) => a + Math.max(0, d.min - req.maxMin * 1.08) + (d.night ? Math.max(0, d.arriveClock - 1200) * .7 : 0), 0); let h = hard(p), n0 = got.chosen.length; const idle = q => q.days.reduce((a, d) => a + (d.night ? Math.max(0, 780 - d.arriveClock) : 0), 0); // 昼前に着いてしまう日の無駄
+      const hard = q => q.days.reduce((a, d) => a + Math.max(0, d.min - req.maxMin * 1.08) + (d.night ? Math.max(0, d.arriveClock - (req.arrive || 1200)) * .7 : 0), 0); let h = hard(p), n0 = got.chosen.length; const idle = q => q.days.reduce((a, d) => a + (d.night ? Math.max(0, 780 - d.arriveClock) : 0), 0); // 昼前に着いてしまう日の無駄
       for (let n = got.chosen.length + 1, i = 0; h > 10 && i < 3 && n <= 14; i++, n++) { from = most = n; const g = pick(req.kinds); if (!g || g.chosen.length !== n) continue; const q = await finalize(req, g.chosen, data), k = hard(q); if (q.approx || q.shipMin) break; if (h - k - idle(q) * .5 > 40 * (n - n0) || (k <= 10 && n === n0 + 1 && idle(q) < 60)) { p = q; got = g; h = k; n0 = n; } }
       if (h <= 10) fix = [];
     }
+    // 決めた時刻より遅く着く日があれば、その分だけ手前の宿で組み直し、遅れが減るときだけ採る
+    if (req.arrive && !p.approx) {
+      const slow = q => lateDays(q).filter(d => !d.night.fixed), sum = q => lateDays(q).reduce((a, d) => a + d.arriveClock - req.arrive, 0), over = q => q.days.reduce((a, d) => a + Math.max(0, d.min - req.maxMin), 0); from = most = got.chosen.length;
+      for (let i = 0, by = p; i < 3 && slow(p).length; i++) {
+        late += Math.max(...slow(by).map(d => d.arriveClock - req.arrive), 10) + 5; const g = pick(req.kinds); if (!g || g.chosen.length !== from) break; if (g.chosen.every((c, k) => c.spot.id === by.chosen[k].spot.id)) continue;
+        const q = await finalize(req, g.chosen, data); if (q.approx || q.shipMin > p.shipMin + 1) break; by = q; if (sum(q) < sum(p) - 5 && over(q) <= over(p) + 20) { p = q; got = g; } if (!slow(q).length) break;
+      }
+    }
     return Object.assign(p, more, { cands: got.cands, dayOk, widened: got.reach > req.detourKm ? got.reach : 0, suggestNights: Math.max(own.length, nightsFor(total, req.maxMin), req.nights ? 0 : got.chosen.length), lack: got.lack, fix });
   }
+  // 「宿に着く時刻」より遅く宿に着く日。船で夜を越す日は数えない
+  const lateDays = p => p.req.arrive ? p.days.filter(d => d.night && !d.ship && d.arriveClock > p.req.arrive + 5) : [];
   // 宿を変えたあとも引き継ぐもの
   const rest = p => ({ far: p.far, cands: p.cands, total: p.total, widened: p.widened, baseLegs: p.baseLegs, baseRoutes: p.baseRoutes, suggestNights: p.suggestNights, dayOk: p.dayOk, lack: p.lack, fix: p.fix });
 
@@ -689,5 +712,5 @@
     return out.filter(o => o.list.length);
   }
 
-  window.Planner = { keep, drop, kept, bathKm, lodge, sleeps, shut, overSea, spare, season, SNOW, km, plan, swap, revise, alternatives, nearest, route, altRoutes, wayKey, wayAt, hillAt, along, simulateDay, openAt };
+  window.Planner = { lateDays, keep, drop, kept, bathKm, lodge, sleeps, shut, overSea, spare, season, SNOW, km, plan, swap, revise, alternatives, nearest, route, altRoutes, wayKey, wayAt, hillAt, along, simulateDay, openAt };
 })();

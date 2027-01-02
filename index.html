@@ -55,8 +55,9 @@
             <div class="field"><label for="stay">目的地での滞在</label><select id="stay"><option value="60">1時間</option><option value="120" selected>2時間</option><option value="180">3時間</option><option value="300">5時間</option></select></div>
             <div class="field"><label for="detour">寄り道の範囲</label><select id="detour"><option value="8">8km</option><option value="15" selected>15km</option><option value="30">30km</option></select></div>
           </div>
-          <label class="check"><input type="checkbox" id="onsen" checked> 近くに温泉・銭湯がある場所を優先</label>
-            <label class="check"><input type="checkbox" id="noToll">有料道路を使わない</label>
+          <div class="field segf"><span class="segt" id="arriveT">宿に着く時刻</span><div class="optseg" role="radiogroup" aria-labelledby="arriveT"><label><input type="radio" name="arrivePick" value="0" checked><span>気にしない</span></label><label><input type="radio" name="arrivePick" value="1020"><span>17時</span></label><label><input type="radio" name="arrivePick" value="1080"><span>18時</span></label><label><input type="radio" name="arrivePick" value="1140"><span>19時</span></label></div><input type="hidden" id="arrive" value="0"></div>
+          <div class="field segf"><span class="segt" id="restEveryT">休憩の間隔</span><div class="optseg" role="radiogroup" aria-labelledby="restEveryT"><label><input type="radio" name="restEveryPick" value="0" checked><span>おまかせ</span></label><label><input type="radio" name="restEveryPick" value="90"><span>1時間半</span></label><label><input type="radio" name="restEveryPick" value="120"><span>2時間</span></label></div><input type="hidden" id="restEvery" value="0"></div>
+          <div class="optgrid"><label title="近くに温泉・銭湯がある場所を優先する"><input type="checkbox" id="onsen" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 5.5 0 0 0 16 0M8 10c-1.5-2 1.5-3 0-5M12 10c-1.5-2 1.5-3 0-5M16 10c-1.5-2 1.5-3 0-5"/></svg>温泉の近く</span></label><label title="標高の高い宿を後に回し、低い所の宿を優先する"><input type="checkbox" id="cold"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></svg>冷え込みを避ける</span></label><label><input type="checkbox" id="noToll"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3"/></svg>有料道路を使わない</span></label></div>
         </fieldset>
         </div>
         <div class="gorow"><button class="primary" id="go" form="planForm">旅程を作成</button><span id="saveBox"></span></div>
@@ -179,7 +180,7 @@
 <script src="data/rvev.js"></script>
 <script src="data/other.js"></script>
 <script src="data/hotels.js"></script>
-<script src="data/camps.js"></script>
+<script src="data/camps.js"></script><script src="data/elev.js"></script>
 <script src="data/sights.js"></script>
 <script src="data/rules.js"></script><script src="data/hours.js"></script><script src="data/yomi.js"></script>
 <script src="data/sites.js"></script><script src="data/guides.js"></script><script src="data/wiki.js"></script>

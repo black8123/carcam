@@ -86,7 +86,7 @@
   const shutWeb = k => { if (k) prev = k; $('webClose').click(); syncWeb(); };
   new MutationObserver(syncWeb).observe(web, { attributes: true, attributeFilter: ['hidden'] });
   // 文字を入れる間だけ広げて、終わったら元の高さに戻す
-  const typing = e => e && e.matches('input:not([type=checkbox]):not([type=range]):not([type=date]):not([type=time])');
+  const typing = e => e && e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=date]):not([type=time])');
   let inRoute = true; // 目的地などの欄で入力したか。スポット検索の欄なら、位置を保つ
   const settle = () => { if (!raised) return; const k = raised; raised = null; setSheet(k); if (k === 'base' && inRoute) panel.scrollTop = 0; };
   panel.addEventListener('focusin', e => { inRoute = route.contains(e.target); if (typing(e.target) && !raised && size !== 'high') { raised = size === 'low' ? last : size; setSheet('high'); } });
