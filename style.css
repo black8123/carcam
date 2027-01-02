@@ -81,7 +81,7 @@ input:not([type=checkbox]):not([type=range]), select { width: 100%; border: 1px 
 input[type=range] { width: 100%; accent-color: var(--sign); }
 input[type=checkbox] { accent-color: var(--sign); width: 17px; height: 17px; margin: 0; flex: none; }
 .field { margin-bottom: 12px; min-width: 0; flex: 1; }
-.field > label, .labrow label, legend { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; padding: 0; }
+.field > label, .labrow label, legend { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; padding: 0; } label:is([for=startInput], [for=destInput]), #condBox .usemore > b { font-size: 15px; font-weight: 700; } /* 出発地・目的地・条件適用の見出しは同じ大きさ（本人の希望） */ label[for=destInput] small { font-size: 12px; font-weight: 400; }
 .row { display: flex; gap: 10px; align-items: flex-end; }
 .row .field select, .row .field input { height: 44px; }
 /* 泊数・出発日・出発時間: 3つ並べると日付が切れる幅では、泊数を上の行にし、出発日と出発時間は1行に2列のままにする */
