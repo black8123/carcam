@@ -825,7 +825,7 @@
     ++busy; $('go').disabled = false; $('go').textContent = '旅程を作成'; map.closePopup(); // 計算中なら、その結果は使わない
     if (cleared) { const c = cleared; dests = c.dests; plan = c.plan; redo = c.redo; ways = c.ways; drawDests(); say(''); if (plan) showPlan(plan, false); else drawPlanSpots(); return; }
     cleared = { plan, dests: plan && $('planOut').hasAttribute('aria-busy') ? plan.req.dests.slice() : dests, redo, ways }; const c = cleared; redo = null; ways = new Map(); alt = wayDay = null;
-    plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); mealLayer.clearLayers(); sightLayer.clearLayers(); drawWays(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
+    plan = null; dests = []; $('destInput').value = ''; $('planOut').innerHTML = ''; planLayer.clearLayers(); mealLayer.clearLayers(); sightLayer.clearLayers(); drawWays(); drawButler(); say(''); cleared = c; drawDests(); drawPlanSpots(); $('panel').scrollTop = 0;
   };
   drawStart();
   // 目的地が多く、固定すると下の旅程がほとんど見えなくなるときは、固定を外す
@@ -1752,14 +1752,14 @@
 
   function showPlan(p, fit) {
     if (fit) { folded.clear(); bathShut.clear(); spareShut.clear(); shopShut.clear(); shopMax.clear(); nearShut.clear(); nearGroup.clear(); sightMax = WAYFIRST; aroundMax.clear(); festMax = 5; } plan = p; spares = P.spare(p, sights, 4); say(''); drawPicks(); const rate = realRate(p.req.date), asks = p.days.filter(d => d.night && P.season(d.night.spot, monthOf(d.off + d.ship)) === 'ask'), rests = p.days.filter(d => d.night && P.shut(d.night.spot, p.req.date, d.off + d.ship));
-    $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `${tripHtml(p, rate)}<div id="butler"></div>
+    $('planOut').style.paddingBottom = ''; $('planOut').innerHTML = `${tripHtml(p, rate)}
       ${roadWarn(p)}${shutWarn(p)}${snowWarn(p)}
       ${p.approx ? '<p class="warn">道路経路を取得できなかったため、直線距離からの概算です。時間をおいて作り直してください。</p>' : ''}${p.ferry ? '<p class="warn">フェリーを使う経路です。船の時間は距離からの見積もりです。時刻表と車の予約を確認してください。</p>' : ''}
       ${(p.far || []).filter(x => !p.req.dests.some(d => d.name === x.name && ruleOf(d))).map(x => `<p class="warn">「${esc(x.name)}」は、いちばん近い車の道路から約${Math.round(x.km)}km離れています。車で行けるのは道路の所までです。</p>`).join('')}${rests.length ? `<p class="warn">定休日に当たる宿があります（${rests.map(d => esc(d.night.spot.name)).join('、')}）。宿か出発日を変えてください。</p>` : ''}
       ${overHtml(p)}${asks.length ? `<p class="warn">冬の営業を確認できていない宿が${asks.length}か所あります（${asks.map(d => esc(d.night.spot.name)).join('、')}）。休業のことが多いので、先に施設へ確かめてください。</p>` : ''}
       ${p.widened ? `<p class="warn">近くに候補が少なく、ルートから${p.widened}kmまで広げて探しました。</p>` : ''}
       ${p.chosen.length && !p.dayOk ? '' : `<div class="actions">${p.chosen.length ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '<button data-act="nights" data-n="1">1泊2日にする</button>'}</div>`}${p.days.map(dayHtml).join('')}<div id="sightBox"></div>`;
-    if (fit) tipNo = 0; drawButler(); drawSave(); drawPlan(fit); drawWays(); fillMeals(); fillShops();
+    if (fit) butlerNew(); drawButler(); drawSave(); drawPlan(fit); drawWays(); fillMeals(); fillShops();
   }
   /* ---- 執事 ---- 旅程の計算結果から、決まりに沿って助言を選ぶ（AIは使わない）。直せるものはボタンで直し、元に戻せる。絵は本人が作ったもの（icon/butler-a.webp、butler-b.webp） */
   let tipNo = 0, tipDone = null, tipSwap = new Set(); // tipSwap: 入れ替えで後ろに回した場所。元の順番に戻す助言を続けて出さない
@@ -1786,13 +1786,39 @@
     if (wet.length) out.push({ t: `${wet.slice(0, 3).join('、')}${wet.length > 3 ? 'など' : ''}は、雨の予報でございます。雨具をお持ちください。　${SKYBY}` });
     return out;
   }
+  // 執事は地図の左下に立つ。key: いま話している内容、shut: 吹き出しを閉じた、gone: 歩いて去った。新しく旅程を作ると戻ってくる
+  const bt = { key: null, shut: false, gone: false, timer: 0 };
+  const butlerNew = () => { clearTimeout(bt.timer); Object.assign(bt, { key: null, shut: false, gone: false, timer: 0 }); tipNo = 0; };
   function drawButler() {
-    const box = $('butler'), who = store.butler; document.querySelectorAll('#butlerSet input').forEach(x => { x.checked = x.value === who; }); if (!box) return; if (who === 'off') { box.innerHTML = ''; return; }
-    if (tipDone && tipDone.plan !== plan) tipDone = null; const l = advise(plan), warn = !!$('planOut').querySelector('.warn'); tipNo = l.length ? tipNo % l.length : 0; const a = l[tipNo], done = tipDone;
-    const text = done ? done.t : a ? a.t : warn ? 'わたくしからの助言はございません。下の注意書きを、ご出発の前にご確認ください。' : '気になる所は見当たりません。どうぞよい旅を。';
+    const box = $('butler'), who = store.butler; document.querySelectorAll('#butlerSet input').forEach(x => { x.checked = x.value === who; }); if (!plan || who === 'off') { butlerNew(); box.innerHTML = ''; return; }
+    if (tipDone && tipDone.plan !== plan) tipDone = null; const l = advise(plan), warn = !!$('planOut').querySelector('.warn'); tipNo = l.length ? tipNo % l.length : 0; const a = l[tipNo], done = tipDone, calm = !done && !a && !warn;
+    const key = who + (done ? done.t : calm ? 'calm' : l.map(x => x.t).join() + warn);
+    if (key === bt.key && calm) return; // 去る途中や去ったあとに、描き直しで戻さない
+    if (key !== bt.key) { clearTimeout(bt.timer); bt.timer = 0; bt.gone = false; bt.shut = !!window.PHONE && !done && !calm; bt.key = key; } // スマホは地図が狭いので、助言は件数だけを出し、押すと話す
+    if (bt.gone) return;
+    const text = done ? done.t : a ? a.t : warn ? 'わたくしからの助言はございません。旅程の中の注意書きを、ご出発の前にご確認ください。' : '気になる所は見当たりません。どうぞよい旅を。';
     const btn = done ? '<button type="button" data-butler="undo">元に戻す</button>' + (l.length ? '<button type="button" data-butler="next">ほかの助言</button>' : '') : a ? (a.fix ? `<button type="button" class="primary" data-butler="fix">${a.fix.label}</button>` : a.go ? '<button type="button" class="primary" data-butler="go">地図で見る</button>' : '') + (l.length > 1 ? `<button type="button" data-butler="next">次の助言</button><span>${tipNo + 1} / ${l.length}</span>` : '') : '';
-    box.innerHTML = `<button type="button" class="bface" data-butler="swap" aria-label="執事を交代する" title="執事を交代する"><img src="icon/butler-${who}.webp" alt=""></button><div class="bsay"><p role="status">${text}</p>${btn ? `<div class="bact">${btn}</div>` : ''}</div>`;
+    const pic = `<img src="icon/butler-${who}.webp" alt="">`;
+    box.innerHTML = `<div class="bman ${bt.shut ? 'shut' : ''}"><button type="button" class="bface" data-butler="talk" aria-expanded="${!bt.shut}" aria-label="執事の助言">${pic.repeat(3)}${l.length ? `<i class="bnum">${l.length}</i>` : ''}</button><div class="bsay"><p role="status">${text}</p>${btn ? `<div class="bact">${btn}</div>` : ''}${calm ? '' : '<button type="button" class="bclose" data-butler="close" aria-label="執事の吹き出しを閉じる">×</button>'}</div></div>`;
+    placeButler(); if (calm) bt.timer = setTimeout(butlerLeave, 4500);
   }
+  // 吹き出しを消し、地図の右端まで歩いて、枠の外へ消える
+  function butlerLeave() {
+    const box = $('butler'), man = box.querySelector('.bman'); if (!man) return; clearTimeout(bt.timer); bt.gone = true; const end = () => { box.innerHTML = ''; bt.timer = 0; };
+    if (man.contains(document.activeElement)) document.activeElement.blur();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { man.style.transition = 'opacity .6s'; man.style.opacity = 0; bt.timer = setTimeout(end, 700); return; }
+    const far = box.clientWidth + 20, ms = Math.max(3500, Math.min(9000, far * 10)); man.classList.add('walk'); man.style.transition = `transform ${ms}ms linear .4s`; man.getBoundingClientRect(); man.style.transform = `translateX(${far}px)`; bt.timer = setTimeout(end, ms + 500);
+  }
+  // 地図の著作権の表示と縮尺を隠さない高さに立たせる
+  function placeButler() {
+    const box = $('butler'), w = $('mapWrap').getBoundingClientRect(); if (!box.firstChild) return; const tops = ['.leaflet-control-attribution', '.leaflet-control-scale'].map(q => $('map').querySelector(q)).filter(Boolean).map(x => x.getBoundingClientRect()).filter(r => r.height).map(r => r.top);
+    const low = Math.min($('map').getBoundingClientRect().bottom, ...tops) - w.top - 4; box.style.height = Math.max(0, low) + 'px'; box.classList.toggle('tiny', low < 150);
+  }
+  new ResizeObserver(placeButler).observe($('map')); { const c = $('map').querySelector('.leaflet-control-attribution'); if (c) new ResizeObserver(placeButler).observe(c); }
+  // 場所の吹き出しと重なるときは、閉じるまで隠れる
+  map.on('popupopen', e => setTimeout(() => { const p = e.popup.getElement(), m = $('butler').querySelector('.bman'); if (!p || !p.isConnected || !m) return; const a = p.getBoundingClientRect(), hit = [...m.children].some(x => { const r = x.getBoundingClientRect(); return r.width && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; }); $('butler').classList.toggle('duck', hit); }, 350));
+  map.on('popupclose', () => $('butler').classList.remove('duck'));
+  map.on('dragstart', () => { if (window.PHONE && !bt.shut && bt.key && !bt.key.endsWith('calm') && $('butler').firstChild) { bt.shut = true; drawButler(); } }); // スマホは地図が狭いので、地図を動かしたら吹き出しを閉じる
   // 直す前の状態を控えてから、目的地の順番・出発時間・泊数のどれかを変えて作り直す
   async function butlerFix(f) {
     if (busyPlan()) return; const was = { plan, dests: dests.slice(), nights: $('nights').value, depart: $('depart').value, meals: { ...meals }, apart: new Set(apart), eats: new Map(eats), ways: new Map(ways), no: tipNo };
@@ -1803,14 +1829,14 @@
     if (f.see) { let hit; plan.days.forEach(d => d.events.forEach(e => { if (!hit && e.type === 'dest' && samePt(e.stop, f.see)) hit = { e, set: sunsetOf(e.stop, isoDay(plan.req.date, d.off)) }; })); if (hit) t += `「${esc(shortName(f.see.name))}」には${clock(hit.e.clock)}に着く見込みです。日の入りは${clock(hit.set)}ごろで${hit.e.clock > hit.set ? '、まだ間に合いません' : 'ございます'}。`; }
     else if (f.nights) t += `${plan.days.filter(d => d.night).length}泊にいたしました。1日の運転は、長い日で${dur(Math.max(...plan.days.map(d => d.min)))}でございます。`;
     else if (f.night != null) { const d = plan.days.find(x => x.off === f.night && x.night); if (d) t += `お宿には${clock(d.arriveClock - d.ship * 1440)}に着く見込みです。`; }
-    if (f.after) tipSwap.add(f.after); tipDone = { plan, t, back: () => { tipSwap.delete(f.after); back(); showPlan(was.plan, true); } }; tipNo = 0; drawButler(); seeButler();
+    if (f.after) tipSwap.add(f.after); tipDone = { plan, t, back: () => { tipSwap.delete(f.after); back(); showPlan(was.plan, true); } }; butlerNew(); drawButler();
   }
-  const seeButler = () => { const b = $('butler'), p = $('panel'); if (!b) return; const top = (getComputedStyle($('route')).position === 'sticky' ? $('route') : $('ptabs')).getBoundingClientRect().bottom, r = b.getBoundingClientRect(); if (r.top < top || r.bottom > p.getBoundingClientRect().bottom) p.scrollTop += r.top - top - 10; };
-  $('planOut').addEventListener('click', e => {
-    const b = e.target.closest('[data-butler]'); if (!b || !plan) return; const k = b.dataset.butler, a = advise(plan)[tipNo];
-    if (k === 'swap') { store.butler = store.butler === 'a' ? 'b' : 'a'; save(); drawButler(); } else if (k === 'next') { if (tipDone) tipDone = null; else tipNo++; drawButler(); }
-    else if (k === 'undo' && tipDone) { tipDone.back(); seeButler(); } else if (k === 'go' && a && a.go) { map.setView([a.go.lat, a.go.lon], Math.max(map.getZoom(), 12), { animate: false }); return openEv(a.go); } else if (k === 'fix' && a && a.fix) return void butlerFix(a.fix);
-    const n = $('planOut').querySelector(`[data-butler="${k}"]`) || $('planOut').querySelector('[data-butler="next"],[data-butler="fix"],.bface'); if (n) n.focus({ preventScroll: true });
+  $('butler').addEventListener('click', e => {
+    const b = e.target.closest('[data-butler]'); if (!b || !plan || bt.gone) return; const k = b.dataset.butler, a = advise(plan)[tipNo];
+    if (k === 'talk' || k === 'close') { if (bt.key.endsWith('calm')) return butlerLeave(); if (k === 'close' && !a) return butlerLeave(); bt.shut = k === 'close' || !bt.shut; drawButler(); } // 残りの助言がなければ、閉じると去る
+    else if (k === 'next') { if (tipDone) tipDone = null; else tipNo++; drawButler(); } else if (k === 'undo' && tipDone) tipDone.back();
+    else if (k === 'go' && a && a.go) { map.setView([a.go.lat, a.go.lon], Math.max(map.getZoom(), 12), { animate: false }); return openEv(a.go); } else if (k === 'fix' && a && a.fix) return void butlerFix(a.fix);
+    const n = $('butler').querySelector(`[data-butler="${k}"]`), m = n && n.offsetParent ? n : $('butler').querySelector('.bface'); if (m) m.focus({ preventScroll: true });
   });
   $('butlerSet').addEventListener('change', e => { store.butler = e.target.value; save(); drawButler(); });
   drawButler();
