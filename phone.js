@@ -61,8 +61,7 @@
   panel.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) settle(); }, 250));
 
   // 現在地。旅程は町内の精度で足りるので、約100mに丸めて使う
-  const where = document.createElement('button'); where.type = 'button'; where.id = 'here'; where.innerHTML = svg('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') + '現在地を取得';
-  const row = document.createElement('div'), lab = document.querySelector('label[for=startInput]'); row.className = 'labrow'; lab.before(row); row.append(lab, where);
+  // 出発地の横のボタンは置かない（本人の希望）。自分で現在地を出発地にするときは、地図の丸いボタンから
   const why = document.createElement('p'); why.className = 'note'; why.id = 'hereNote'; why.setAttribute('role', 'status'); why.hidden = true; $('homeAsk').after(why);
   const note = t => { why.hidden = !t; why.textContent = t || ''; };
   const spot = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { timeout: 15000, maximumAge: 60000 }) : no(new Error('none')));
@@ -70,11 +69,10 @@
   let going = null; // 調べている途中なら、その結果を待つ
   const startHere = () => going = going || locate().finally(() => { going = null; });
   async function locate() {
-    const inp = $('startInput'), hint = inp.placeholder; where.disabled = true; note(''); inp.value = ''; inp.placeholder = '現在地を調べています';
+    const inp = $('startInput'), hint = inp.placeholder; note(''); inp.value = ''; inp.placeholder = '現在地を調べています';
     try { const p = await spot(), r = v => Math.round(v * 1000) / 1000, s = { name: '現在地', lat: r(p.lat), lon: r(p.lon), point: true, here: true }; if (inp.value.trim()) return; /* 待つ間に入力された */ window.APP.setStart(s); if (!window.APP.plan()) window.APP.map.setView([s.lat, s.lon], 9, { animate: false }); }
-    catch (e) { note(reason(e)); const s = window.APP.start(); if (s && !inp.value) inp.value = s.name; } finally { inp.placeholder = hint; where.disabled = false; }
+    catch (e) { note(reason(e)); const s = window.APP.start(); if (s && !inp.value) inp.value = s.name; } finally { inp.placeholder = hint; }
   }
-  where.onclick = startHere;
   // 出発地が空のまま「旅程を作成」を押したら、現在地を調べてから進む
   document.addEventListener('submit', e => { if (e.target.id !== 'planForm' || $('startInput').value.trim()) return; e.preventDefault(); e.stopImmediatePropagation(); startHere().then(() => { if ($('startInput').value.trim()) $('planForm').requestSubmit(); else $('hereNote').scrollIntoView({ block: 'center' }); }); }, true);
 
@@ -85,10 +83,12 @@
     map.on('popupclose', () => setTimeout(() => { if (!eat || map._popup && map._popup.isOpen()) return; const e = eat; eat = null; if (!eating()) return; webPx = e.px; setSheet('web'); map.setView(e.at, e.zoom, { animate: false }); }, 90));
     map.on('popupopen', () => { if (eating()) { if (!eat) { eat = { px: webPx, at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { if (eat) { webPx = 120; setSheet('web'); } }); } return; } if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
     let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
-    // いまいる場所を地図に出すボタン。出発地は変えない
+    // いまいる場所を地図に出すボタン。出発地は、吹き出しの「出発地にする」を押したときだけ変える
     const me = L.control({ position: 'bottomright' }); let dot = null;
+    const hereBox = p => { const d = document.createElement('div'); d.innerHTML = '<h3>いまいる場所</h3><div class="actions"><button type="button">出発地にする</button></div>';
+      d.querySelector('button').onclick = () => { const r = v => Math.round(v * 1000) / 1000; window.APP.setStart({ name: '現在地', lat: r(p.lat), lon: r(p.lon), point: true, here: true }); note(''); map.closePopup(); setSheet(last === 'low' ? 'base' : last); panel.scrollTop = 0; }; return d; };
     me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.setAttribute('aria-label', 'いまいる場所を表示'); b.innerHTML = svg('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'); L.DomEvent.disableClickPropagation(b);
-      b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
+      b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').bindPopup(hereBox(p)).addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); dot.openPopup(); setTimeout(() => map.setView([p.lat, p.lon], map.getZoom(), { animate: false }), 200); /* 下の画面がたたまれてから、真ん中に置き直す */ } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
     me.addTo(map);
     // 検索を開いている間は地図を広げ、閉じたら元の高さに戻す
     let findBack = null; $('findBtn').addEventListener('click', () => { findBack = null; if (prev) return shutWeb('low'); if (size !== 'low') { raised = null; findBack = size; setSheet('low'); } });
