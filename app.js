@@ -1392,7 +1392,7 @@
       <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
       <svg class="scene" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="690" cy="13" r="9" fill="#f6c544"/><path d="${HILL}" fill="#fff" opacity=".16"/><g fill="#fff">${art}</g><path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><path d="M502 28h34a5 5 0 0 1 5 5v14h-46V34a6 6 0 0 1 7-6z" fill="#fff"/><path d="M500 32h11v7h-11zM515 32h11v7h-11z" fill="var(--tc)"/><path d="M530 32h5l3 7h-8z" fill="var(--tc)"/><circle cx="505" cy="48" r="4.5" fill="#1c2622"/><circle cx="531" cy="48" r="4.5" fill="#1c2622"/></svg></div>
       <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>
-      <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button><button type="button" data-trip="share">${line(ACTICON.share)}リンクで送る</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}</div>
+      <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button><button type="button" data-trip="share">${line(ACTICON.share)}リンクで送る</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button></div>
       ${costHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
   }
   /* ---- 天気 ----
@@ -1446,7 +1446,7 @@
     if (act !== 'cancel') { const v = act === 'auto' ? '' : inp.value.trim().slice(0, 40); tripName = v && v !== auto ? { key: tripKey(plan.req.dests), name: v } : null; drawSave(); keepLast(); }
     const now = ownName(plan) || auto; row.querySelector('h2').textContent = now; inp.value = now; edit.hidden = true; row.hidden = false; row.querySelector('button').focus();
   }
-  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (!b || !plan) return; const t = b.dataset.trip; if (t === 'share') openShare(); else if (t === 'today') openToday(); else setTrip(t); });
+  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (!b || !plan) return; const t = b.dataset.trip; if (t === 'share') openShare(); else if (t === 'cal') openCal(); else if (t === 'today') openToday(); else setTrip(t); });
   $('planOut').addEventListener('keydown', e => { if (!e.target.closest('.tripedit input') || e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); setTrip('ok'); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTrip('cancel'); } });
   /* ---- 昼食のお店 ----
      Googleの部品（Places UI Kit）の一覧から選ぶ。Googleの決まりで、店名や位置は保存できないので、場所の番号（place ID）だけを持ち、名前と星は毎回Googleの部品で出す。
@@ -2287,6 +2287,42 @@
     const qr = window.PHONE ? null : window.makeQR(u), n = qr && qr.length + 8, warn = '<p class="note">リンクには、出発地の場所も入っています。ほかの人に送るときは気をつけてください。</p>';
     openBox(`<h2 id="shareTitle">${window.PHONE ? 'リンクで送る' : 'スマホに送る'}</h2>${qr ? `<svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="この旅のQRコード" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path d="${qr.map((l, y) => l.map((c, x) => c ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('')}"/></svg><p>スマホのカメラで読み取ってリンクを開くと、この旅がスマホ版に入ります。</p>` : window.PHONE ? '<p>PCでは、受け取ったリンクを「保存した旅」の画面に貼り付けると開けます。</p>' : '<p>旅が長くてQRコードに入りません。リンクをコピーして、メールなどでスマホに送ってください。</p>'}<div class="gotrow"><input readonly aria-label="この旅のリンク" value="${esc(u)}"><button type="button" data-s="copy">コピー</button></div>${warn}<div class="actions">${window.PHONE && navigator.share ? '<button type="button" class="primary" data-s="send">送る</button>' : ''}<button type="button" data-s="x">閉じる</button></div>`);
     shareBox.onclick = async e => { const k = e.target.dataset.s, inp = shareBox.querySelector('input'); if (k === 'x') shareBox.close(); if (k === 'copy') e.target.textContent = await copyText(u, inp) ? 'コピーしました' : 'コピーできません'; if (k === 'send') navigator.share({ title: 'CarCamPlanner', url: u }).catch(() => { /* やめただけ */ }); };
+  }
+  /* ---- カレンダーに入れる ---- 1日を1件としてGoogleカレンダーの入力画面を開くか、予定を1件ずつのファイル（.ics）にする。出発地の名前は入れない（カレンダーを家族などと共有していることがあるため） */
+  const CALPIC = '<path d="M4 5.5h16v15H4zM4 10h16M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/>';
+  // その日の0時からの分を、世界標準時の書き方にする。画面の時刻と同じく5分きざみ
+  const calAt = (d, m) => { const [y, mo, da] = plan.req.date.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, da + d.off, -9, Math.round(m / 5) * 5)).toISOString().replace(/[-:]|\.\d+/g, ''); };
+  function calSteps(d) {
+    const out = [], home = s => s.kind === 'goal' && samePt(s.p, plan.req.start);
+    todaySteps(d).forEach(s => {
+      const i = s.e ? d.events.indexOf(s.e) : -1, eat = i >= 0 && (d.events[i + 1] || {}).type === 'lunch' && d.events[i + 1].at ? d.events[i + 1] : null;
+      const name = { night: '泊: ', bath: '入浴: ', charge: s.eat ? '充電と昼食: ' : '充電: ', rest: '休憩: ' }[s.kind] || '';
+      out.push({ ...s, name: home(s) ? '帰着' : name + s.name, dep: eat ? eat.at - (eat.hopMin || 0) : s.dep });
+      if (eat && eat.hop === 'both') out.push({ kind: 'dest', name: s.name + '（続き）', p: s.p, arr: eat.at + eat.eat + eat.hopMin, dep: s.e.clock + s.e.stay + eat.stay });
+    });
+    d.events.forEach(e => { if (e.type === 'again') out.push({ kind: 'dest', name: e.name + '（続き）', p: e.stop, arr: e.clock, dep: e.clock + e.stay }); });
+    return out.map((s, i) => [s, i]).sort((a, b) => a[0].arr == null || b[0].arr == null ? a[1] - b[1] : a[0].arr - b[0].arr || a[1] - b[1]).map(x => x[0]);
+  }
+  const calDay = d => { const l = calSteps(d); return [`${clock(d.depart)} 出発`, ...l.filter(s => s.arr != null).map(s => `${clock(s.arr)}${s.dep != null && s.dep > s.arr ? '〜' + clock(s.dep) : ''} ${s.name}`), ...l.filter(s => s.arr == null).map(s => s.name), `走行 約${Math.round(d.km)}km・運転 ${dur(d.min)}`]; };
+  const calTitle = d => packPlan().name + (plan.days.length > 1 ? `（${d.off + 1}日目）` : ''), calPlace = d => { const s = calSteps(d).find(x => x.kind === 'dest'); return s ? s.name.replace(/（続き）$/, '') : ''; };
+  const calUrl = d => 'https://calendar.google.com/calendar/render?action=TEMPLATE&ctz=Asia%2FTokyo&dates=' + calAt(d, d.depart) + '%2F' + calAt(d, d.arriveClock) + '&text=' + encodeURIComponent(calTitle(d)) + '&location=' + encodeURIComponent(calPlace(d)) + '&details=' + encodeURIComponent(calDay(d).join('\n').slice(0, 600));
+  function calFile() {
+    const t = s => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n'), out = [], now = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), key = plan.req.date + '-' + Date.now().toString(36);
+    // 1行は75バイトまで。日本語は1文字3〜4バイトなので、18文字ごとに折り返す
+    const put = s => { const c = Array.from(s); for (let i = 0; i < c.length; i += 18) out.push((i ? ' ' : '') + c.slice(i, i + 18).join('')); };
+    const add = (d, from, to, name, p, memo) => { out.push('BEGIN:VEVENT'); put(`UID:${key}-${out.length}@carcamplanner`); out.push('DTSTAMP:' + now, 'DTSTART:' + from, 'DTEND:' + to); put('SUMMARY:' + t(name)); if (p) put('LOCATION:' + t(p)); if (memo) put('DESCRIPTION:' + t(memo)); out.push('END:VEVENT'); };
+    out.push('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CarCamPlanner//JA', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'); const trip = packPlan().name;
+    plan.days.forEach((d, i) => {
+      const l = calSteps(d), baths = l.filter(s => s.kind === 'bath').map(s => s.name), next = plan.days[i + 1], first = l.find(s => s.arr != null);
+      add(d, calAt(d, d.depart), calAt(d, first ? Math.max(d.depart + 5, first.arr) : d.arriveClock), (i ? '' : '旅の') + '出発', '', trip + '\n' + calDay(d).join('\n'));
+      l.filter(s => s.arr != null).forEach(s => add(d, calAt(d, s.arr), s.kind === 'night' && next ? calAt(next, next.depart) : calAt(d, Math.max(s.arr + 15, s.dep || 0)), s.name, s.kind === 'goal' || (s.p && s.p.point) || (s.kind === 'charge' && !s.st) ? '' : s.p && s.p.name || '', [/^(lunch|charge|ferry)$/.test(s.kind) && s.sub, s.kind === 'night' && baths.join('、')].filter(Boolean).join('\n')));
+    });
+    out.push('END:VCALENDAR'); return out.join('\r\n') + '\r\n';
+  }
+  function openCal() {
+    const sp = window.PHONE;
+    openBox(`<h2 id="shareTitle">カレンダーに入れる</h2><h3>Googleカレンダーに1日ずつ</h3><p>押すと、その日の旅程が入った入力画面が開きます。内容を見て「保存」を押すと入ります。</p><ul class="callist">${plan.days.map(d => `<li><a href="${esc(calUrl(d))}" target="_blank" rel="noopener"><b>${d.off + 1}日目 ${dateOf(plan.req.date, d.off)}</b><span>${clock(d.depart)}〜${clock(d.arriveClock)}</span></a></li>`).join('')}</ul><details><summary>目的地・昼食・宿を別々の予定にする</summary><p>${sp ? '予定のファイルを保存します。保存したファイルを開き、カレンダーのアプリを選んでください。開けないときは、上の「1日ずつ」を使ってください。' : '予定のファイルを保存します。Googleカレンダーの「設定」→「インポート / エクスポート」で、そのファイルを選ぶと入ります。'}</p><button type="button" data-s="ics">予定のファイルを保存</button></details><p class="note">旅程を作り直しても、入れた予定は変わりません。古い予定を消してから、入れ直してください。</p><div class="actions"><button type="button" data-s="x">閉じる</button></div>`);
+    shareBox.onclick = e => { const k = e.target.dataset.s; if (k === 'x') shareBox.close(); if (k === 'ics') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([calFile()], { type: 'text/calendar' })); a.download = `CarCamPlanner_${plan.req.date}.ics`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); e.target.textContent = '保存しました'; } };
   }
   // リンクから旅を受け取る。開く前に必ず確かめる
   async function takeShare(text) {
