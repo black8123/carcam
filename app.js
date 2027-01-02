@@ -695,15 +695,24 @@
     const see = n.length > 1 ? places.filter(s => norm(s.name).includes(n) && !hit.some(h => P.km(h.lat, h.lon, s.lat, s.lon) < 3)).sort((a, b) => (norm(b.name) === n) - (norm(a.name) === n)).slice(0, 5).map(s => ({ name: s.name, lat: s.lat, lon: s.lon, sub: s.pref + '・' + s.sub })) : [];
     return hit.concat(see, out);
   }
+  // 市区町村そのもの（s が -1）は、同じ字を含む施設や、よその県の同名の小さな地名より先に出す。「松本」だけでも松本市とみなす
+  const PREF = /^(北海道|東京都|京都府|大阪府|.{2,3}県)/, unpref = s => s.replace(PREF, '');
+  function cityOf(t, n) {
+    const a = t.match(PREF), b = n.match(PREF); if (!a || (b && a[0] !== b[0])) return '';
+    const r = unpref(t), m = unpref(n), hit = x => x === m || (m && /^[市区町村]$/.test(x.startsWith(m) ? x.slice(m.length) : ''));
+    return (!r && !m) || /[市区町村]$/.test(r) ? [r, r.replace(/^.+?郡(?=.)/, '')].find(hit) || (!r && !m ? t : '') : '';
+  }
   async function geocode(q) {
     const r = await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q));
-    const n = norm(q), score = t => t === n ? 0 : t.endsWith(n) ? 1 : t.startsWith(n) ? 2 : t.includes(n) ? 3 : 9;
+    const n = norm(q), score = t => cityOf(t, n) ? -1 : t === n ? 0 : t.endsWith(n) ? 1 : t.startsWith(n) ? 2 : t.includes(n) ? 3 : 9;
     return (await r.json()).map(f => ({ name: f.properties.title, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], s: score(norm(f.properties.title)) }))
-      .filter(x => x.s < 9 || /\d/.test(n)).sort((a, b) => a.s - b.s || a.name.length - b.name.length).slice(0, 8)
+      .filter(x => x.s < 9 || /\d/.test(n)).sort((a, b) => a.s - b.s || a.name.length - b.name.length)
+      .filter((x, i, l) => x.s >= 0 || !l.slice(0, i).some(y => y.s < 0 && cityOf(norm(y.name), n) === cityOf(norm(x.name), n) && P.km(x.lat, x.lon, y.lat, y.lon) < 30)).slice(0, 8) // 「岐阜県白川村」と「岐阜県大野郡白川村」は同じ村
       .map(x => { const p = P.nearest(base, x, 80, 1)[0]; return { ...x, sub: (p && !x.name.startsWith(p.x.pref) ? p.x.pref + '付近・' : '') + '地名・住所' }; });
   }
+  const cityFirst = (l, g) => g.filter(x => x.s < 0).concat(l, g.filter(x => x.s >= 0)).slice(0, 12);
   function combo(input, pick) {
-    const ul = input.parentElement.querySelector('.suggest'); let items = [], cur = -1, timer, seq = 0;
+    const ul = input.parentElement.querySelector('.suggest'); let items = [], cur = -1, timer, seq = 0, fresh = false; // fresh: 一覧が、いまの文字に対するものか
     ul.id = input.id + 'List'; ul.setAttribute('role', 'listbox');
     Object.entries({ role: 'combobox', 'aria-controls': ul.id, 'aria-autocomplete': 'list', 'aria-expanded': 'false' }).forEach(a => input.setAttribute(...a));
     const show = () => {
@@ -715,15 +724,17 @@
     const choose = x => { close(); pick({ name: x.name, lat: x.lat, lon: x.lon }); };
     const look = async () => {
       const q = input.value.trim(), my = ++seq; if (!q) return close();
-      items = localHits(q); cur = -1; show();
-      try { const g = await geocode(q); if (my !== seq) return; items = items.concat(g).slice(0, 12); show(); } catch (e) { /* 通信できなくても手元の候補は使える */ }
+      // 押す直前に並びが変わらないよう、地名の答えを少し待ってから一度に出す。遅いときや通信できないときは、手元の候補を先に出す
+      const l = localHits(q), put = x => { if (my !== seq) return; items = x; cur = -1; fresh = true; show(); }, late = setTimeout(() => put(l), 700);
+      let g = []; try { g = await geocode(q); } catch (e) { /* 通信できなくても手元の候補は使える */ }
+      clearTimeout(late); put(cityFirst(l, g));
     };
-    input.addEventListener('input', e => { clearTimeout(timer); seq++; if (!e.isComposing) timer = setTimeout(look, 300); });
+    input.addEventListener('input', e => { clearTimeout(timer); seq++; fresh = false; if (!e.isComposing) timer = setTimeout(look, 300); });
     input.addEventListener('compositionend', () => { clearTimeout(timer); timer = setTimeout(look, 300); });
     input.addEventListener('keydown', e => {
       if (e.isComposing) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (items.length) { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; show(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); if (items.length) choose(items[Math.max(0, cur)]); else look(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (items.length && (fresh || cur >= 0)) choose(items[Math.max(0, cur)]); else { clearTimeout(timer); look(); } }
       else if (e.key === 'Escape' && items.length) { e.preventDefault(); close(); }
     });
     ul.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); choose(items[+li.dataset.i]); } });
@@ -732,7 +743,7 @@
       let g = []; try { g = await geocode(q); } catch (e) { /* 手元の候補だけで判断 */ }
       // 候補が1つに決まるときだけ自動で使う。同名の地名が複数あれば選んでもらう。
       const strong = g.filter(x => x.s <= 1), all = l.concat(g); if (strong.length === 1 && !l.length) return strong[0]; if (all.length === 1) return all[0];
-      if (all.length) { input.focus(); items = all.slice(0, 12); cur = -1; show(); return 'many'; } return null; };
+      if (all.length) { input.focus(); items = cityFirst(l, g); cur = -1; fresh = true; show(); return 'many'; } return null; };
   }
 
   /* ---- 旅程フォーム ---- */
@@ -1008,6 +1019,9 @@
   }
   // 吹き出しの中の入浴施設にマウスを合わせたら、その吹き出しは開いたまま、場所を地図に示す。名前は吹き出しに重ならない側へ出す
   map.createPane('peekTop').style.zIndex = 760; map.getPane('peekTop').style.pointerEvents = 'none'; const peekTop = L.svg({ pane: 'peekTop' });
+  // 吹き出しは、地図のボタン・出典の文字・案内・執事より上に出す（本人の希望）。地図の層の中では上に出せないので、外へ出した入れ物に移し、動きだけを地図に合わせる
+  { const mp = map.getPane('mapPane'), top = document.createElement('div'), same = () => { top.className = mp.className; top.style.transform = mp.style.transform; top.style.left = mp.style.left; top.style.top = mp.style.top; };
+    top.style.zIndex = 1100; top.append(map.getPane('popupPane'), map.getPane('peekTop')); map.getContainer().append(top); same(); new MutationObserver(same).observe(mp, { attributes: true, attributeFilter: ['style', 'class'] }); }
   function peekBath(b) {
     if (b === peeked) return; peeked = b; peekLayer.clearLayers(); document.querySelectorAll('.leaflet-popup.see').forEach(x => x.classList.remove('see')); if (!b || !openPop) return;
     const la = +b.dataset.la, lo = +b.dataset.lo, from = openPop.getLatLng(), far = P.km(from.lat, from.lng, la, lo), m = $('map').getBoundingClientRect(), r = b.closest('.leaflet-popup').getBoundingClientRect(), box = { l: r.left - m.left, r: r.right - m.left, t: r.top - m.top, b: r.bottom - m.top };
