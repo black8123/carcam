@@ -308,3 +308,4 @@ b.ready { color: var(--accent, #125a43); } #shareBox { max-height: 94vh; overflo
 #butlerSet { display: flex; flex-wrap: wrap; gap: 8px; } #butlerSet label { display: grid; justify-items: center; align-content: end; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; } #butlerSet label:has(:checked) { border-color: #155b45; box-shadow: inset 0 0 0 1px #155b45; background: #f1f6f3; } #butlerSet img { height: 96px; order: -1; } #butlerSet span { order: -1; }
 .waymenu .waycard:is(:hover, :focus-visible) { border-color: var(--dc); background: #f1f6f3; }
 #butlerSet input { width: 20px; height: 20px; min-height: 0; margin: 2px; }
+/* 日ごとの枠の行の隙間 */ .dayfacts .waydist { row-gap: 6px; padding-block: 7px 8px; } .waydist .bar { margin: 8px 0 7px; } .dayfacts .sky { margin-top: 6px; padding-block: 8px; } .sky em b { margin-bottom: 3px; } .dayfacts .sky small { line-height: 1.65; }
