@@ -180,12 +180,16 @@
   const FEAT = { p: '電源', s: 'シャワー', t: 'トイレ', w: '水道', r: '近くにRVパーク' };
   const caution = s => { const c = ((window.UPDATE || {}).check || {})[s.id]; return c ? `<p class="warn">${esc(c)}</p>` : ''; };
   const feats = s => [...(s.f || '')].map(c => FEAT[c]).filter(Boolean).join('・');
-  const gmap = s => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(s.name + ' ' + (s.pref || ''));
+  // 名前で、その場所のまわりを探すリンク。1か所に決まれば、Googleマップの詳細（公式サイト・営業時間など）が開く。位置がおおよその所は広めに探す
+  const gname = s => (s.name + ' ' + (s.pref || '')).trim(), gmap = s => Number.isFinite(s.lat) ? `https://www.google.com/maps/search/${encodeURIComponent(gname(s))}/@${s.lat.toFixed(5)},${s.lon.toFixed(5)},${s.rough ? 14 : 17}z` : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(gname(s));
+  // 「タイムズ」「第1駐車場」「急速充電器」のように、名前だけでは1か所に決まらない所。位置で地図を開く
+  const sameName = new Set(), nameless = s => !s.name || s.point || s.shop === 3 || /名称未登録/.test(s.name) || (s.pk >= 0 && sameName.has(s.name)) || /^(EV|電気自動車)?[\s・]*(急速|普通)?充電(器|所|スタンド|スポット|ステーション|設備)?$|^(第?[\dA-Z一二三四五六七八九十]+|東|西|南|北|中央|公共|観光|[市町村県区]営|来客用?|お客様|臨時|無料|有料|専用|\s)*(駐車場|パーキング|parking)$/i.test(s.name);
+  { const seen = new Set(); parks.forEach(s => { if (seen.has(s.name)) sameName.add(s.name); seen.add(s.name); }); }
   // 星の数と口コミ（Places UI Kit）を入れる枠。キーを使っていれば、どの地図でも出す
   let googleOn = false;
   const ptUrl = p => 'https://www.google.com/maps/search/?api=1&query=' + p.lat.toFixed(5) + ',' + p.lon.toFixed(5);
   // Googleマップへのリンク。本体は埋め込みを断っているので、右側には、キーがあれば施設情報（showPlace）、なければ共有用の簡易版の地図を出す
-  const gLink = (p, pt) => `<p><a href="${esc(pt ? ptUrl(p) : gmap(p))}" data-web="${esc(p.name || 'この地点')}" data-embed="${esc('https://www.google.com/maps?q=' + encodeURIComponent(pt ? p.lat.toFixed(5) + ',' + p.lon.toFixed(5) : p.name + ' ' + (p.pref || '')) + '&hl=ja&z=16&output=embed')}" target="_blank" rel="noopener">Googleマップ</a></p>`;
+  const gLink = (p, pt) => `<p><a href="${esc(pt ? ptUrl(p) : gmap(p))}" data-web="${esc(p.name || 'この地点')}" data-embed="${esc('https://www.google.com/maps?q=' + encodeURIComponent(pt ? p.lat.toFixed(5) + ',' + p.lon.toFixed(5) : gname(p)) + (!pt && Number.isFinite(p.lat) ? '&ll=' + p.lat.toFixed(5) + ',' + p.lon.toFixed(5) : '') + '&hl=ja&z=16&output=embed')}" target="_blank" rel="noopener">Googleマップ</a></p>`;
   // 公式サイト。data/sites.js で補ったURLを優先し、空ならつながらなかったURLなので出さない
   const SITES = window.SITES || {}, GUIDES = { ...CAMPS.guide, ...window.GUIDES }, NOFRAME = new Set(window.NOFRAME || []); // NOFRAME: 埋め込み表示を断っているサイト
   const siteOf = p => { const s = p.id && base.find(b => b.id === p.id) || base.find(b => b.name === p.name && Math.abs(b.lat - p.lat) < .001 && Math.abs(b.lon - p.lon) < .001), g = !s && sights.find(x => x.name === p.name && P.km(x.lat, x.lon, p.lat, p.lon) < 3), k = s ? s.id : p.name + '|' + (g || p).lat; const u = safeUrl(k in SITES ? SITES[k] : p.url || (s && s.url)), d = !u && GUIDES[k]; return d ? { u: safeUrl(d[0]), guide: !d[1] } : { u }; };
@@ -197,6 +201,8 @@
   // 右側に出すことをサイトが断っている所は、ふつうのリンクにして別のタブで直接開く（Googleマップでは代用しない）
   const mixed = u => location.protocol === 'https:' && /^http:/i.test(u); // https で公開したアプリの中には、http のページを出せない
   const siteHtml = (p, ask) => { const { u, guide } = siteOf(p), out = NOFRAME.has(u) || mixed(u); return u ? `<p class="site"><span>${guide ? '案内ページ' : '公式サイト'}:</span> <a href="${esc(u)}" ${out ? '' : `data-web="${esc(p.name)}" `}target="_blank" rel="noopener" title="${esc(u)}">${esc(siteText(u))}</a></p>` : ask && googleOn ? '<p class="site"><span>公式サイト:</span> <button type="button" class="link" data-act="gsite">Googleの施設情報で見る</button></p>' : ''; };
+  // 充電器の公式サイト。充電器そのものに無ければ、同じ施設（道の駅・SA・名所など）のものを使う
+  const evSite = e => { if (siteOf(e).u) return e; const n = norm(e.name), h = base.concat(places).find(b => b.name.length > 3 && P.km(b.lat, b.lon, e.lat, e.lon) < .6 && n.includes(norm(b.name)) && siteOf(b).u); return h || e; };
   const gbox = (p, q) => googleOn && q ? `<div class="grate" data-q="${esc(q)}" data-lat="${p.lat}" data-lon="${p.lon}"></div>` : '';
   const popMax = () => Math.max(200, map.getSize().y - 130);
   // 開くときの移動の途中で呼ぶと、Leafletは移動を止めて何もしない。印を消してから位置を直す
@@ -318,7 +324,7 @@
   function openPark(s, from) {
     bathFrom = from && from.again ? from : null; if (from) map.setView([s.lat, s.lon], Math.max(map.getZoom(), 16), { animate: false });
     const fav = store.favs.includes(s.id), by = from || sights.find(x => P.km(x.lat, x.lon, s.lat, s.lon) <= .5), id = esc(s.id);
-    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3>${parkFacts(s)}${by ? `<p>${esc(by.name)}まで${Math.max(.1, P.km(by.lat, by.lon, s.lat, s.lon)).toFixed(1)}km（直線）</p>` : ''}${bathLine(s)}${gLink(s, true)}<div class="actions"><button data-act="dest" data-id="${id}">目的地に追加</button><button data-act="start" data-id="${id}">出発地にする</button><button data-act="fav" data-id="${id}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${bathFrom ? `<button data-act="bathBack">${esc(from.name)}に戻る</button>` : ''}</div>`);
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3>${parkFacts(s)}${by ? `<p>${esc(by.name)}まで${Math.max(.1, P.km(by.lat, by.lon, s.lat, s.lon)).toFixed(1)}km（直線）</p>` : ''}${bathLine(s)}${nameless(s) ? gLink(s, true) : siteHtml(s, true) + gLink(s) + gbox(s, s.name)}<div class="actions"><button data-act="dest" data-id="${id}">目的地に追加</button><button data-act="start" data-id="${id}">出発地にする</button><button data-act="fav" data-id="${id}" aria-pressed="${fav}">${fav ? '★ お気に入り' : '☆ お気に入り'}</button>${bathFrom ? `<button data-act="bathBack">${esc(from.name)}に戻る</button>` : ''}</div>`);
     backTo(s, () => openPark(s, from)); if (from) { const m = parkMark(s).addTo(map); openPop.on('remove', () => m.remove()); }
   }
   // 入浴施設の吹き出しの下に目的地の札が隠れるときは、吹き出しを透かす。札に重なる枠やボタンはその間しまう。
@@ -453,7 +459,7 @@
   const shopIn = s => dests.some(d => d.shop === s.shop && sameVia(d, s));
   function openShop(s) {
     const near = shopDay(s), into = plan && s.k >= 0 && (shopIn(s) || near), m = shopMark(s);
-    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p><span class="shopk" style="--c:${SHOPK[s.shop].c}">${line(SHOPK[s.shop].pic)}</span> ${SHOPK[s.shop].n}${s.hours ? '・' + s.hours : ''}</p>${near ? `<p>${esc(near.d.night.spot.name)}まで約${Math.max(.1, near.k).toFixed(1)}km（直線）</p>` : ''}${parkLine(s)}${bathLine(s)}${gLink(s, true)}${s.shop === 3 ? '' : gbox(s, s.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button>${into ? `<button class="primary" data-act="shopVia" data-k="${s.k}">${shopIn(s) ? '旅程から外す' : '宿の前に寄る'}</button>` : ''}</div>`);
+    popup([s.lat, s.lon], `<h3>${esc(s.name)}</h3><p><span class="shopk" style="--c:${SHOPK[s.shop].c}">${line(SHOPK[s.shop].pic)}</span> ${SHOPK[s.shop].n}${s.hours ? '・' + s.hours : ''}</p>${near ? `<p>${esc(near.d.night.spot.name)}まで約${Math.max(.1, near.k).toFixed(1)}km（直線）</p>` : ''}${parkLine(s)}${bathLine(s)}${nameless(s) ? gLink(s, true) : siteHtml(s, true) + gLink(s) + gbox(s, s.name)}<div class="actions"><button data-act="geoDest">目的地に追加</button><button data-act="geoStart">出発地にする</button>${into ? `<button class="primary" data-act="shopVia" data-k="${s.k}">${shopIn(s) ? '旅程から外す' : '宿の前に寄る'}</button>` : ''}</div>`);
     openPop.geo = { name: s.name, lat: s.lat, lon: s.lon }; backTo(s, () => openShop(s)); if (!shopIn(s)) { m.addTo(map); openPop.on('remove', () => m.remove()); }
   }
   // 宿に着く前に寄る。入浴場所を選んである日は、その前に入れる。もう入っていれば外す
@@ -479,7 +485,7 @@
     if (!e.base) e.base = [e.lat, e.lon]; putFix(e); try { localStorage.setItem(EVFIX, JSON.stringify(evFix)); } catch (x) { /* この回だけ */ }
     drawEv(); if (plan && plan.days.some(d => d.charges.some(c => c.station === e))) retime(); openEv(e);
   }
-  function openEv(e) { popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3>${e.src === 'p' ? `<p>${[e.quick && `急速（CHAdeMO） ${mix(e.quick)}`, e.slow && `普通 ${mix(e.slow)}`, e.hours && !e.info && `利用時間 ${esc(e.hours)}`, e.hw && '高速道路の中の充電器'].filter(Boolean).join('<br>')}</p>${e.rough ? '<p class="meta">位置はおおよそです。Googleマップなどで店名を確かめ、「位置を直す」を押してから、地図の正しい場所を押すと直せます。</p>' : e.fixed ? '<p class="meta">位置は、自分で直した場所です。</p>' : ''}` : `<p>${evLabel(e)}</p>`}${e.info ? `<p>${esc(e.info)}</p>` : ''}${e.src === 'o' && +e.year < 2024 ? `<p class="meta">${esc(e.year)}年の登録です。いまも使えるかは確認してください。</p>` : ''}${bathLine(e)}${siteHtml(e)}${gLink(e, !e.rough)}${e.rough || e.fixed ? GEOACTS.replace(/<\/div>$/, `<button type="button" class="evfix">位置を直す</button>${e.fixed ? '<button type="button" class="evback">元の位置に戻す</button>' : ''}</div>`) : GEOACTS}`); openPop.geo = e;
+  function openEv(e) { popup([e.lat, e.lon], `<h3>${esc(e.name)}</h3>${e.src === 'p' ? `<p>${[e.quick && `急速（CHAdeMO） ${mix(e.quick)}`, e.slow && `普通 ${mix(e.slow)}`, e.hours && !e.info && `利用時間 ${esc(e.hours)}`, e.hw && '高速道路の中の充電器'].filter(Boolean).join('<br>')}</p>${e.rough ? '<p class="meta">位置はおおよそです。Googleマップなどで店名を確かめ、「位置を直す」を押してから、地図の正しい場所を押すと直せます。</p>' : e.fixed ? '<p class="meta">位置は、自分で直した場所です。</p>' : ''}` : `<p>${evLabel(e)}</p>`}${e.info ? `<p>${esc(e.info)}</p>` : ''}${e.src === 'o' && +e.year < 2024 ? `<p class="meta">${esc(e.year)}年の登録です。いまも使えるかは確認してください。</p>` : ''}${bathLine(e)}${nameless(e) ? siteHtml(evSite(e)) + gLink(e, true) : siteHtml(evSite(e), true) + gLink(e) + gbox(e, e.name)}${e.rough || e.fixed ? GEOACTS.replace(/<\/div>$/, `<button type="button" class="evfix">位置を直す</button>${e.fixed ? '<button type="button" class="evback">元の位置に戻す</button>' : ''}</div>`) : GEOACTS}`); openPop.geo = e;
     const el = openPop.getElement(), fx = el.querySelector('.evfix'), bk = el.querySelector('.evback'); if (fx) fx.onclick = () => { map.closePopup(); arm('ev:' + e.id); showMap(); }; if (bk) bk.onclick = () => setFix(e.id, null);
     backTo(e, () => openEv(e)); }
   // 旅程の充電。候補がないときは、充電が必要になる付近を示す
@@ -2263,7 +2269,7 @@
       <p class="note">${inns.near ? '現在地が分からないため、予定の宿から近い順です。' : 'いまいる所から近い順です。'}距離は直線です。空きと受付時間は、行く前に確かめてください。</p>
       ${l.length ? `<ul class="tdinns">${l.map(({ s, km, ask }) => { const u = safeUrl(s.id in SITES ? SITES[s.id] : s.url); return `<li><h3>${placePic(s)}<span>${esc(s.name)}</span><b>${kmText(km)}</b></h3><p>${esc(isRv(s.kind) ? 'RVパーク' : s.kind === 'other' ? '車中泊できる所' : KINDS[s.kind].n)}${feats(s) ? '・' + feats(s) : ''}${ask ? '・冬の営業は要確認' : ''}</p><div>${telLink(s.tel)}${u ? `<a class="tdlink" href="${esc(u)}" target="_blank" rel="noopener">サイト</a>` : ''}<a class="tdlink" href="${esc(mapUrl(s))}" target="_blank" rel="noopener">地図</a><button type="button" class="primary" data-td="innok" data-id="${esc(s.id)}">ここに変える</button></div></li>`; }).join('')}</ul>${all.length > l.length ? '<button type="button" data-td="innmore">さらに表示</button>' : ''}` : '<p class="tdnow">80km以内に見つかりませんでした。別の種類を選んでください。</p>'}`;
   }
-  const mapUrl = p => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ' ' + p.lat.toFixed(5) + ',' + p.lon.toFixed(5))}`;
+  const mapUrl = gmap;
   async function openInns(b) {
     const d = plan.days[td.day]; b.disabled = true; b.textContent = '現在地を調べています'; let at = null; try { at = await where(); } catch (e) { /* 予定の宿から探す */ }
     if (!todayBox.open) return; inns = { at: at || d.night.spot, near: !at, k: 'car', n: 6, bad: [d.night.spot.id, ...(td.bad || [])] }; drawInns(); todayBox.scrollTop = 0;
