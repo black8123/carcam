@@ -490,10 +490,12 @@
       : `${s.memo2 ? `<p>${esc(s.memo2)}</p>` : ''}<p>この店の充電器は、確かめた情報がありません。${web('https://www.subaru.jp/bev/charging/', 'スバル公式の設置店一覧')}で確認できます。</p>${n ? `<p>近くの急速: ${esc(n.x.name)}${n.x.kw ? ' ' + n.x.kw + 'kW' : ''}（約${n.d.toFixed(1)}km）</p>` : ''}`)
       + (s.rough ? '<p class="meta">位置はおおよそです。ナビでは店名で探してください。</p>' : s.osm ? '<p class="meta">地図の登録をもとにした店です。営業しているかは、行く前に確かめてください。</p>' : '');
   }
+  // 泊まる所の標高（data/elev.js）。約90m四方の平均なので、10m単位の目安で出す
+  const highText = s => { const e = (window.ELEV || {})[s.id]; return Number.isFinite(e) ? e < 10 ? '標高10m未満' : `標高約${(Math.round(e / 10) * 10).toLocaleString()}m` : ''; };
   function popupHtml(s) {
     const fav = store.favs.includes(s.id);
     return `<h3>${esc(s.name)}</h3>
-      ${KINDS[s.kind].rule ? `<p class="prule">${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${s.sight >= 0 ? ruleLine(s) + openLine(s) : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${feats(s) ? fact('設備', feats(s)) : ''}${s.chg ? fact('充電器', esc(s.chg)) : ''}${s.memo ? fact('メモ', esc(s.memo)) : ''}${s.tel ? fact('電話', esc(s.tel)) : ''}
+      ${KINDS[s.kind].rule ? `<p class="prule">${KINDS[s.kind].rule}</p>` : ''}${s.kind === 'subaru' ? shopHtml(s) : ''}${caution(s)}${s.sight >= 0 ? ruleLine(s) + openLine(s) : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}${feats(s) ? fact('設備', feats(s)) : ''}${s.chg ? fact('充電器', esc(s.chg)) : ''}${highText(s) ? fact('標高', `${highText(s).slice(2)}　${SKYBY}`) : ''}${s.memo ? fact('メモ', esc(s.memo)) : ''}${s.tel ? fact('電話', esc(s.tel)) : ''}
       ${bathLine(s)}
       ${siteHtml(s, true)}${s.nc ? '<p class="meta">公式サイトと電話は未登録です。下の「Googleマップ」で確認してください。</p>' : ''}
       ${gLink(s)}
@@ -1404,7 +1406,7 @@
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: 'o', mark: placePic(s), html: '<small>宿泊</small> ' + (s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}${nightSky(d, night)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: 'o', mark: placePic(s), html: '<small>宿泊</small> ' + (s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}${highText(s) ? `<br>${highText(s)}${nightSky(d, night) ? '' : '　' + SKYBY}` : ''}${nightSky(d, night)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
     } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(true);
     const R = Math.round, added = d.charges.reduce((s, x) => s + R(x.to) - R(x.from), 0), used = R(d.socStart) - R(d.socEnd) + added, ac = n && d.acPct ? R(d.socEnd) - R(d.morning) : 0; // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない。丸めた数字どうしで計算し、画面の足し引きを合わせる
@@ -1417,7 +1419,7 @@
       ${d.min > plan.req.maxMin * 1.05 ? `<p class="warn">運転が1日の上限（${plan.req.maxMin / 60}時間）を超えます。</p>` : ''}${d.arriveClock - d.ship * 1440 > 20 * 60 ? '<p class="warn">到着が20時を過ぎます。チェックイン締切に注意してください。</p>' : ''}
       <ol class="tl">${h}</ol><div class="nearBox"></div>${bathsHtml(d)}${n ? `<div class="shopslot" data-d="${d.index}"></div>` : ''}${spareHtml(d)}
       <div class="actions"><a href="${esc(gdir(d))}" target="_blank" rel="noopener">この日のルートをGoogleマップで開く</a></div>
-      ${alts.length ? `<details class="alts"><summary>宿を変える（候補${alts.length}件）</summary><ul>${alts.map(a => `<li><div>${spotBtn(a.spot)}<p class="meta">${kindDot(a.spot.kind)} ${kindText(a.spot)}・ルートから約${a.off.toFixed(0)}km${a.onsen ? '・近くに入浴施設' : ''}${seasonTag(a.spot, night)}${a.spot.nc ? '<br>連絡先は未登録' : ''}</p></div><button data-act="swap" data-night="${d.last.night}" data-id="${esc(a.spot.id)}">ここにする</button></li>`).join('')}</ul></details>` : ''}
+      ${alts.length ? `<details class="alts"><summary>宿を変える（候補${alts.length}件）</summary><ul>${alts.map(a => `<li><div>${spotBtn(a.spot)}<p class="meta">${kindDot(a.spot.kind)} ${kindText(a.spot)}・ルートから約${a.off.toFixed(0)}km${highText(a.spot) ? '・' + highText(a.spot) : ''}${a.onsen ? '・近くに入浴施設' : ''}${seasonTag(a.spot, night)}${a.spot.nc ? '<br>連絡先は未登録' : ''}</p></div><button data-act="swap" data-night="${d.last.night}" data-id="${esc(a.spot.id)}">ここにする</button></li>`).join('')}</ul></details>` : ''}
       </div></article>`;
   }
   /* ---- 旅の名前と、旅程の頭の帯 ----
@@ -2821,7 +2823,7 @@
     if (!o || o.v !== 1 || !Array.isArray(o.d) || !Array.isArray(o.r) || !Array.isArray(o.p) || !o.d.length || o.d.length > 40 || o.p.length > 20 || !/^\d{4}-\d\d-\d\d$/.test(o.r[0])) throw new Error('旅の形が違う'); const r = o.r;
     const dests = o.d.map(a => { const f = festById.get(a[6]), b = num(a[3], 0, 15, 0); return { ...pt(a), ...(b & 1 ? { via: true } : {}), ...(b & 2 ? { bath: true } : {}), ...(b & 4 ? { sleep: true } : {}), ...(b & 8 ? { point: true } : {}), ...(num(a[4], 5, 1440, 0) ? { stay: a[4] } : {}), ...(SHOPK[a[5]] ? { shop: a[5] } : {}), ...(f ? { fest: festSpot(f).fest } : {}) }; });
     const spots = o.p.map(a => { const q = pt([a[1], a[3], a[4]]), id = str(a[0], 200), dest = a[2] === 'dest'; if (!id || (!dest && !KINDS[newKind({ id, kind: a[2] }).kind])) throw new Error('宿の形が違う'); return { id, name: q.name, leg: num(a[6], 0, 40, 0) | 0, t: num(a[7], 0, 1e5, 0), off: num(a[8], 0, 200, 0), ...(a[9] ? { fixed: true } : {}), spot: { id, kind: a[2], ...(dest ? { dest: true } : {}), ...q, pref: str(a[5], 10), f: '', cap: '' } }; });
-    const p = { id: 'p' + Date.now(), name: str(o.n, 40), named: o.m === 1, title: '', meals: o.e && typeof o.e === 'object' ? o.e : {}, apart: Array.isArray(o.a) ? o.a.filter(Number.isInteger) : [], ...(o.l && typeof o.l === 'object' ? { eats: o.l } : {}), ...(o.w && typeof o.w === 'object' ? { ways: o.w } : {}), spots, req: { start: pt(o.s), ...(o.g ? { goal: pt(o.g) } : {}), dests, date: r[0], departMin: num(r[1], 0, 1439, 540), round: !!r[2], more: !!r[3], maxMin: num(r[4], 60, 900, 300), stayMin: num(r[5], 5, 1440, 120), detourKm: num(r[6], 1, 100, 15), onsen: !!r[7], noToll: !!r[8], rvev: !!r[9], kinds: str(r[10], 200).split(' ').filter(k => KINDS[k]), arrive: [1020, 1080, 1140].includes(r[11]) ? r[11] : 0, restMin: [90, 120].includes(r[12]) ? r[12] : 0, cold: !!r[13], favs: [], nights: spots.length || -1 } };
+    const p = { id: 'p' + Date.now(), name: str(o.n, 40), named: o.m === 1, title: '', meals: o.e && typeof o.e === 'object' ? o.e : {}, apart: Array.isArray(o.a) ? o.a.filter(Number.isInteger) : [], ...(o.l && typeof o.l === 'object' ? { eats: o.l } : {}), ...(o.w && typeof o.w === 'object' ? { ways: o.w } : {}), spots, req: { start: pt(o.s), ...(o.g ? { goal: pt(o.g) } : {}), dests, date: r[0], departMin: num(r[1], 0, 1439, 540), round: !!r[2], more: !!r[3], maxMin: num(r[4], 60, 900, 300), stayMin: num(r[5], 5, 1440, 120), detourKm: num(r[6], 1, 100, 15), onsen: !!r[7], noToll: !!r[8], rvev: !!r[9], kinds: str(r[10], 200).split(' ').filter(k => KINDS[k]), arrive: [900, 1020, 1080, 1140, 1260].includes(r[11]) ? r[11] : 0, restMin: [90, 120].includes(r[12]) ? r[12] : 0, cold: !!r[13], favs: [], nights: spots.length || -1 } };
     p.title = destNames(dests) + ' ' + (spots.length ? spots.length + '泊' : '日帰り');
     return { p: clean({ plans: [p] }).plans[0], yen: (Array.isArray(o.y) ? o.y : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && num(x[1], 0, 1e7, null) !== null).slice(0, 40) };
   }
