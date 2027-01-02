@@ -1269,7 +1269,6 @@
     if (data.ev.some(o => samePt(o, p))) return out(PLACEPIC.電, 'var(--ev)', '充電器');
     return out(PLACEPIC.場所, 'var(--sub)', '場所');
   }
-  const named = (p, html) => `<span class="dotname">${placePic(p)}<span>${html}</span></span>`;
   const BACKC = DAYC[1], BATHC = '#0a8fe0';
   function turnOf(d) {
     if (plan.days.length > 1 || d.last.role !== 'goal') return null;
@@ -1298,7 +1297,7 @@
     d.events.forEach((e, k) => {
       const next = d.events[k + 1], span = { from: e.clock, to: e.clock + e.stay }, range = { ...span, stay: gap(e.clock, e.clock + e.stay) };
       const eat = next && next.type === 'lunch' && next.at ? next : null; // 滞在の途中で昼食をとるときは、滞在を昼食の前と後に分けて出す
-      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), see: seeKey(e.stop), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : '', html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : named(e.stop, (e.stop.via && e.stop.shop == null ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name))), sub: (e.stop.bath ? '' : ((eat && eat.hop === 'both') || e.full ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) + (e.stop.bath ? '' : openNote(e, d)) });
+      if (e.type === 'dest' && !e.stop.slept && !(e.stop.bath && n)) stop(e.t, e.clock, { ...span, ...(e.stop.bath ? { mute: true } : eat ? { to: eat.at - eat.hopMin, stay: gap(span.from, eat.at - eat.hopMin) } : range), see: seeKey(e.stop), cls: e.stop.bath ? 'soakm' : 'o', mark: e.stop.bath ? '♨\uFE0E' : placePic(e.stop), html: e.stop.bath ? '入浴: ' + goBtn(d, k, esc(e.name)) : (e.stop.via && e.stop.shop == null ? '<small>経由</small> ' : '') + goBtn(d, k, esc(e.name)), sub: (e.stop.bath ? '' : ((eat && eat.hop === 'both') || e.full ? '滞在の合計 ' : '滞在 ') + planStay(d, k, e)) + (e.stop.via ? `　<button type="button" class="link" data-act="via" data-lat="${e.stop.lat}" data-lon="${e.stop.lon}"${e.stop.fest ? ` data-f="${esc(e.stop.fest.id)}"` : ''}>外す</button>` : '') + festNote(e, d) + (e.stop.bath ? '' : openNote(e, d)) });
       if (e.type === 'ferry') stop(e.t, e.clock, { ...range, cls: 'ship', mark: '船', html: goBtn(d, k, esc(e.ship.name || 'フェリー')), sub: `約${Math.round(e.ship.km)}km。所要時間は見積もり。時刻表と車の予約を確認。` });
       if (e.type === 'toll') tolls.push({ km: e.toll.km, html: on => `<p><span class="way">${e.toll.k === 'L' ? '有料道路' : '高速'}</span> ${goBtn(d, k, esc(e.toll.name || '高速道路'))}</p><p class="meta">約${e.toll.yen.toLocaleString()}円（${Math.round(e.toll.km)}km${on ? '、この先の区間も含む' : ''}）</p>` });
       if (e.type === 'lunch') {
@@ -1306,16 +1305,16 @@
         if (e.hop === 'to' || e.hop === 'both') hop(e.t, e.hopMin, '昼食場所へ移動');
         stop(e.t, on, { from: on, to: off, stay: gap(on, off), eat: true, cls: 'eat', mark: '食', html: `<span class="eatrow">${eatGrab}<span class="mealttl" data-k="${d.index}-${k}">昼食</span></span>`, sub: e.place ? `${esc(e.place)}の周辺で` : '', nest: mealHtml(d, k, e) + (eats.has(d.off) ? `<div class="mealbtns"><button type="button" data-eatauto="${d.off}">昼食を自動の位置に戻す</button></div>` : apart.has(d.off) && d.charges.length ? `<div class="mealbtns"><button type="button" data-apart="${d.off}">充電と一緒にとる</button></div>` : '') });
         if (e.hop === 'back' || e.hop === 'both') hop(e.t, e.hopMin, `${esc(e.place)}へ移動`);
-        if (e.hop === 'both') { const from = off + e.hopMin, to = was.clock + was.stay + e.stay; stop(e.t, from, { from, to, stay: gap(from, to), see: seeKey(was.stop), cls: 'o', mark: '', html: named(was.stop, goBtn(d, k - 1, esc(was.name))), sub: '滞在の続き' }); }
+        if (e.hop === 'both') { const from = off + e.hopMin, to = was.clock + was.stay + e.stay; stop(e.t, from, { from, to, stay: gap(from, to), see: seeKey(was.stop), cls: 'o', mark: placePic(was.stop), html: goBtn(d, k - 1, esc(was.name)), sub: '滞在の続き' }); }
       }
-      if (e.type === 'again') stop(e.t, e.clock, { ...range, see: seeKey(e.stop), cls: 'o', mark: '', html: named(e.stop, goBtn(d, k, esc(e.name))), sub: '滞在の続き' });
-      if (e.type === 'rest') stop(e.t, e.clock, { ...range, cls: 'rest', mark: '休', html: named(e.spot, spotBtn(e.spot)), sub: `${KINDS[e.spot.kind].n}で休憩` });
+      if (e.type === 'again') stop(e.t, e.clock, { ...range, see: seeKey(e.stop), cls: 'o', mark: placePic(e.stop), html: goBtn(d, k, esc(e.name)), sub: '滞在の続き' });
+      if (e.type === 'rest') stop(e.t, e.clock, { ...range, cls: 'o', mark: placePic(e.spot), html: spotBtn(e.spot), sub: `${KINDS[e.spot.kind].n}で休憩` });
       if (e.type === 'charge' && e.charge.eat) { const x = e.charge; stop(e.t, e.clock, { ...range, eat: true, cls: 'plug', mark: '電', html: `<span class="eatrow">${eatGrab}<span><small>充電と昼食</small> ${goBtn(d, k, esc(x.station.name))}</span></span>`, sub: `${evLabel(x.station)}${x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : ''} ${pct(x.from)} → ${pct(x.to)}（約${dur(x.min)}）${x.exit ? '<br>高速を降りて寄ります' : ''}`, nest: `<div class="mealbtns"><button type="button" data-apart="${d.off}">昼食を別の所でとる</button></div>` }); }
       else if (e.type === 'charge') { const x = e.charge; stop(e.t, e.clock, x.station ? { ...range, cls: 'plug', mark: '電', html: goBtn(d, k, esc(x.station.name)), sub: `${x.unsure ? '充電器の有無は未確認の候補。出発前に確認。' : evLabel(x.station) + (x.station.hours && x.station.hours !== '24時間' ? '・利用時間 ' + x.station.hours : '')} ${pct(x.from)} → ${pct(x.to)}${x.exit ? '<br>高速を降りて寄ります。この付近のSA・PAには、使える充電器の登録がありません' : ''}` } : { from: e.clock, bare: true, cls: 'plug', mark: '電', html: goBtn(d, k, '<span style="color:var(--warn)">この付近で充電が必要</span>'), sub: `残量 ${pct(x.from)}。この時刻に使える候補が、手元のデータにありません。<a href="https://www.google.com/maps/search/${encodeURIComponent('EV 急速充電 CHAdeMO')}/@${x.pos.lat.toFixed(4)},${x.pos.lon.toFixed(4)},12z" target="_blank" rel="noopener">この付近の充電器を探す</a>` }); }
     });
     if (n) {
       const s = n.spot, bk = d.events.findIndex(e => e.type === 'dest' && e.stop.bath), be = d.events[bk];
-      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '泊', html: named(s, s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}${nightSky(d, night)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
+      stop(d.min, d.arriveClock, { from: d.arriveClock, cls: 'o', mark: placePic(s), html: '<small>宿泊</small> ' + (s.dest ? goBtn(d, 'last', esc(s.name)) : spotBtn(s)), sub: `${n.fixed ? '目的地に宿泊' + (s.dest ? '（泊まれるかは施設に確認）' : '') : ''}${seasonTag(s, night)}${ncText(s)}${nightSky(d, night)}`.replace(/^<br>/, ''), nest: be ? soakBox(goBtn(d, bk, esc(be.name)), be.name, `data-act="bathPick" data-d="${d.index}"`) : '' }); // 種類は絵だけで示す（本人の希望。県や設備は吹き出しにある）
     } else if (d.last.role !== 'dest' || d.last.bath || d.min - at >= 1) stop(d.min, d.arriveClock, { from: d.arriveClock, cls: '', mark: '着', html: goBtn(d, 'last', esc(d.last.name)), sub: '' });
     flush(true);
     const used = d.socStart - d.socEnd + d.charges.reduce((s, x) => s + x.to - x.from, 0); // 走って使う分。途中の充電で足した分も含め、夜のエアコンは含めない
