@@ -16,7 +16,12 @@
     clearTimeout(tabsT); tabs.classList.toggle('off', !on); const stay = on && inSet(), was = tabs.classList.contains('stay'); tabs.classList.toggle('stay', stay); if (stay !== was) window.dispatchEvent(new Event('resize')); more.setAttribute('aria-expanded', String(on));
     more.innerHTML = svg(on ? '<path d="M6 9l6 6 6-6"/>' : '<path d="M6 15l6-6 6 6"/>') + (on ? '隠す' : 'メニュー'); if (on && !inSet()) tabsT = setTimeout(() => showTabs(inSet()), 5000);
   }
-  more.onclick = () => showTabs(tabs.classList.contains('off'));
+  // 続けて2回押すと、「メニュー」の行の罫線を消す・戻す（本人の希望）。端末に覚える。2回の押しで、開いて閉じるので、メニューは元のまま
+  const NOLINE = 'carcam.noline', line = on => document.body.classList.toggle('noline', on); let tapAt = -1000; try { line(localStorage.getItem(NOLINE) === '1'); } catch (e) { /* 罫線を出す */ }
+  more.onclick = e => {
+    showTabs(tabs.classList.contains('off')); if (e.timeStamp - tapAt > 400) { tapAt = e.timeStamp; return; }
+    tapAt = -1000; const on = !document.body.classList.contains('noline'); line(on); try { localStorage.setItem(NOLINE, on ? '1' : '0'); } catch (x) { /* 閉じるまで有効 */ }
+  };
   tabs.addEventListener('click', e => { if (e.target.closest('[data-tab]')) setTimeout(() => showTabs(inSet())); });
   document.addEventListener('pointerdown', e => { if (!tabs.classList.contains('off') && !inSet() && !tabs.contains(e.target) && !more.contains(e.target)) showTabs(false); }, true);
   new MutationObserver(() => showTabs(inSet())).observe(tabs.querySelector('[data-tab=car]'), { attributes: true, attributeFilter: ['aria-selected'] });

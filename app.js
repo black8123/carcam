@@ -1536,7 +1536,7 @@
       <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
       <svg class="scene" style="--t:-${(performance.now() / 1000 % 3600).toFixed(2)}s" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle class="halo" cx="690" cy="13" r="12" fill="#f6c544" opacity=".25"/><circle cx="690" cy="13" r="9" fill="#f6c544"/><g fill="#fff" opacity=".32"><path class="cloud" d="M0 17a5 5 0 0 1 5-5 8 8 0 0 1 15-2 6 6 0 0 1 9 7z"/><path class="cloud c2" d="M0 9a4 4 0 0 1 4-4 6 6 0 0 1 11-1 5 5 0 0 1 7 5z"/></g><path d="${HILL}" fill="#fff" opacity=".16"/>${sc.sub ? `<g opacity=".82" transform="translate(-69 8) scale(.85)">${art(sc.sub)}</g>` : ''}${art(sc.main)}<path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><g class="drive">${TRAIL}</g>${fallOf(p)}</svg></div>
       <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>${p.approx ? '<p class="warn guessed">道のりを取得できなかったため、直線距離からの概算です。距離・時間・電池・充電は、実際と大きく違うことがあります。時間をおいて作り直してください。</p>' : ''}
-      <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button>${nightBtn(p, true)}` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button>${window.PHONE ? `<button type="button" data-trip="clear">${line('<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>')}旅程を取り消す</button>` : ''}</div>
+      <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button></div>
       ${costHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
   }
   /* ---- 天気 ----
@@ -1586,8 +1586,8 @@
   const skyNote = p => { if (!skyIn(p.req)) return ''; const l = skyPts(p.days, p.req).map(s => !!(sky.get(skyKey(s)) || {}).daily), none = l.includes(false); return `${none ? `<p class="skynote">天気を取れなかった${l.includes(true) ? '所があります。その夜の' : 'ため、'}エアコンの電池は、設定の値で計算しています。</p>` : ''}`; };
   $('planOut').addEventListener('toggle', e => { if (e.target.matches('.how') && e.target.isConnected) howOpen = e.target.open; }, true);
   $('planOut').addEventListener('change', e => { if (e.target.id !== 'skyOn') return; store.car.wx = e.target.checked; save(); if (!retime()) stale(); });
-  // 日帰りと1泊の切り替え。スマホ版は旅のボタンの並びに置く（本人の希望。「リンクで送る」はスマホ版では出さない）。泊まらないと帰れない旅では出さない
-  const nightBtn = (p, pic) => p.chosen.length && !p.dayOk ? '' : p.chosen.length ? `<button type="button" data-act="nights" data-n="-1">${pic ? line('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>') : ''}日帰りにする</button>` : `<button type="button" data-act="nights" data-n="1">${pic ? line('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>') : ''}${pic ? '1泊にする' : '1泊2日にする'}</button>`;
+  // 日帰りと1泊の切り替え（PC版）。スマホ版は出さず、「泊数」の欄で変える（本人の希望）。泊まらないと帰れない旅では出さない
+  const nightBtn = p => p.chosen.length && !p.dayOk ? '' : p.chosen.length ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '<button data-act="nights" data-n="1">1泊2日にする</button>';
   const ACTICON = { phone: '<path d="M7 2.5h10v19H7zM10.5 18.5h3"/>', share: '<path d="M12 15V3M8 7l4-4 4 4M6 11H4.5v10h15V11H18"/>', today: '<path d="M3 11l18-8-8 18-2-8z"/>' };
   function setTrip(act) {
     const box = $('planOut').querySelector('.trip'), edit = box.querySelector('.tripedit'), row = box.querySelector('.tripline'), inp = edit.querySelector('input'), auto = tripOf(plan).name;
@@ -1595,7 +1595,7 @@
     if (act !== 'cancel') { const v = act === 'auto' ? '' : inp.value.trim().slice(0, 40); tripName = v && v !== auto ? { key: tripKey(plan.req.dests), name: v } : null; drawSave(); keepLast(); }
     const now = ownName(plan) || auto; row.querySelector('h2').textContent = now; inp.value = now; edit.hidden = true; row.hidden = false; row.querySelector('button').focus();
   }
-  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (!b || !plan) return; const t = b.dataset.trip; if (t === 'share') openShare(); else if (t === 'cal') openCal(); else if (t === 'today') openToday(); else if (t === 'clear') $('clearPlan').click(); else setTrip(t); });
+  $('planOut').addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (!b || !plan) return; const t = b.dataset.trip; if (t === 'share') openShare(); else if (t === 'cal') openCal(); else if (t === 'today') openToday(); else setTrip(t); });
   $('planOut').addEventListener('keydown', e => { if (!e.target.closest('.tripedit input') || e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); setTrip('ok'); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTrip('cancel'); } });
   /* ---- 昼食のお店 ----
      Googleの部品（Places UI Kit）の一覧から選ぶ。Googleの決まりで、店名や位置は保存できないので、場所の番号（place ID）だけを持ち、名前と星は毎回Googleの部品で出す。
