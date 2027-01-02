@@ -1539,7 +1539,7 @@
       <p>${esc(destNames(p.req.dests))}</p>${via.length ? `<p>経由: ${esc(via.map(d => d.name).join('・'))}</p>` : ''}
       <svg class="scene" style="--t:-${(performance.now() / 1000 % 3600).toFixed(2)}s" viewBox="0 0 720 58" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle class="halo" cx="690" cy="13" r="12" fill="#f6c544" opacity=".25"/><circle cx="690" cy="13" r="9" fill="#f6c544"/><g fill="#fff" opacity=".32"><path class="cloud" d="M0 17a5 5 0 0 1 5-5 8 8 0 0 1 15-2 6 6 0 0 1 9 7z"/><path class="cloud c2" d="M0 9a4 4 0 0 1 4-4 6 6 0 0 1 11-1 5 5 0 0 1 7 5z"/></g><path d="${HILL}" fill="#fff" opacity=".16"/>${sc.sub ? `<g opacity=".82" transform="translate(-69 8) scale(.85)">${art(sc.sub)}</g>` : ''}${art(sc.main)}<path d="M0 51q180-5 360 0t360 0v7H0z" fill="#000" opacity=".4"/><g class="drive">${TRAIL}</g>${fallOf(p)}</svg></div>
       <div class="facts">${facts.map(f => `<div style="--c:${f[3]}">${line(factPic[f[0]])}<b>${f[1]}</b><small>${f[2]}</small></div>`).join('')}</div>${p.approx ? '<p class="warn guessed">道のりを取得できなかったため、直線距離からの概算です。距離・時間・電池・充電は、実際と大きく違うことがあります。時間をおいて作り直してください。</p>' : ''}
-      <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${line(ACTICON.today)}当日モード</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button></div>
+      <div class="tripacts">${window.PHONE ? `<button type="button" class="primary" data-trip="today">${ACTICON.drive}旅を進める</button>` : `<button type="button" data-trip="share">${line(ACTICON.phone)}スマホに送る</button>`}<button type="button" data-trip="cal">${line(CALPIC)}カレンダー</button></div>
       ${costHtml(p)}${skyNote(p)}<details class="how" ${howOpen ? 'open' : ''}><summary>計算のめやす</summary><label class="check"><input type="checkbox" id="skyOn" ${store.car.wx ? 'checked' : ''}> 夜の気温の予報に合わせて、エアコンの電池を計算する</label><p>天気の予報は、16日先まで出ます。夜の気温は21時から${store.car.acHours}時間の平均です。気温とエアコンの消費の関係は仮の式なので、実際の減り方に合わせて設定の「平均消費」を直してください。</p><p>${p.yen && !p.approx ? '高速・有料道路の料金は、普通車・ETC・割引なしの目安です。' : ''}${p.shipMin ? '船の運賃は含みません。' : ''}電池は実走航続 約${Math.round(GRADE.range * rate / 100)}km（カタログの${rate}%）で概算しています。坂道の分は標高から計算し、上りで多く使い、下りで一部が戻るとみています（車の重さなどは仮の値）。時刻は信号などを見込んだ目安で、渋滞は含みません。</p></details></div>`;
   }
   /* ---- 天気 ----
@@ -1591,7 +1591,9 @@
   $('planOut').addEventListener('change', e => { if (e.target.id !== 'skyOn') return; store.car.wx = e.target.checked; save(); if (!retime()) stale(); });
   // 日帰りと1泊の切り替え（PC版）。スマホ版は出さず、「泊数」の欄で変える（本人の希望）。泊まらないと帰れない旅では出さない
   const nightBtn = p => p.chosen.length && !p.dayOk ? '' : p.chosen.length ? '<button data-act="nights" data-n="-1">日帰りにする</button>' : '<button data-act="nights" data-n="1">1泊2日にする</button>';
-  const ACTICON = { phone: '<path d="M7 2.5h10v19H7zM10.5 18.5h3"/>', share: '<path d="M12 15V3M8 7l4-4 4 4M6 11H4.5v10h15V11H18"/>', today: '<path d="M3 11l18-8-8 18-2-8z"/>' };
+  const ACTICON = { phone: '<path d="M7 2.5h10v19H7zM10.5 18.5h3"/>', share: '<path d="M12 15V3M8 7l4-4 4 4M6 11H4.5v10h15V11H18"/>', today: '<path d="M3 11l18-8-8 18-2-8z"/>',
+    /* 走っている車（「旅を進める」。本人の希望）。小さくても車と分かるように、横長の塗りの絵にする */
+    drive: '<svg class="drive" viewBox="0 0 32 20" aria-hidden="true"><path d="M1.5 6h6M.9 10h4.6M2.5 14h3.2"/><path class="f" fill-rule="evenodd" d="M8 15V9.6L11.4 4q.6-1 1.8-1h7.4q1 0 1.7.8l4.1 4.8 3 .8q1.6.5 1.6 2.1V15h-1.8a3.4 3.4 0 0 0-6.8 0h-5.6a3.4 3.4 0 0 0-6.8 0zM13.3 5.2L11.1 8.8h5.5V5.2zM18.4 5.2v3.6h5.7l-3.1-3.6z"/><circle class="f" cx="25.8" cy="15.2" r="2.3"/><circle class="f" cx="13.4" cy="15.2" r="2.3"/></svg>' };
   function setTrip(act) {
     const box = $('planOut').querySelector('.trip'), edit = box.querySelector('.tripedit'), row = box.querySelector('.tripline'), inp = edit.querySelector('input'), auto = tripOf(plan).name;
     if (act === 'edit') { row.hidden = true; edit.hidden = false; inp.focus(); inp.select(); return; }
@@ -2871,10 +2873,10 @@
   async function fromHash() { const h = location.hash; if (!h.startsWith('#t=')) return; history.replaceState(null, '', location.pathname + location.search); await window.APP.ready; const e = await takeShare(h); if (e) alert(e); }
   window.addEventListener('hashchange', fromHash);
 
-  /* ---- 当日モード（スマホ版） ---- 次の行き先とナビのボタンだけを大きく出す。遅れたときは、いまの場所と時刻から残りを組み直す */
+  /* ---- 「旅を進める」の画面（スマホ版。もとの名前は当日モード） ---- 次の行き先とナビのボタンだけを大きく出す。遅れたときは、いまの場所と時刻から残りを組み直す */
   const TODAY = 'carcam.today'; let td = { sig: '', day: 0, at: 0, delay: 0, orig: null }; try { const t = JSON.parse(localStorage.getItem(TODAY)); if (t && typeof t.sig === 'string' && Number.isInteger(t.day) && Number.isInteger(t.at)) td = { ...td, ...t, delay: +t.delay || 0 }; } catch (e) { /* 最初から */ }
   const keepToday = () => { try { localStorage.setItem(TODAY, JSON.stringify(td)); } catch (e) { /* 閉じるまで有効 */ } }, daySig = () => JSON.stringify([plan.req.date, plan.req.first ?? '', tripKey(plan.req.dests), plan.chosen.map(c => c.spot.id)]);
-  const todayBox = document.createElement('dialog'); todayBox.id = 'today'; todayBox.setAttribute('aria-label', '当日モード'); document.body.append(todayBox);
+  const todayBox = document.createElement('dialog'); todayBox.id = 'today'; todayBox.setAttribute('aria-label', '旅を進める'); document.body.append(todayBox);
   const evKey = s => s.name + '|' + s.lat.toFixed(3), nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
   // その日の0時からの、いまの時刻（分）。夜中の4時までは前の日の続きとみる。旅のその日でなければ null
   const dayNow = d => { const t = iso(new Date()), m = nowMin(); return t === isoDay(plan.req.date, d.off) ? m : m < 240 && t === isoDay(plan.req.date, d.off + 1) ? m + 1440 : null; }, onDay = d => dayNow(d) != null;
@@ -2928,7 +2930,7 @@
     const d = plan.days[td.day] || plan.days[0], steps = todaySteps(d), live = onDay(d), at = Math.min(td.at, steps.length), x = steps[at], was = steps[at - 1], now = dayNow(d), late = live && x && x.arr != null ? Math.max(td.delay, now - x.arr) : td.delay, est = m => clock(m + (live ? Math.max(0, late) : 0)), over = live && !!x && x.arr != null && now > x.arr + td.delay + 5;
     const plans = live && x && late >= 10 ? `<p class="late">予定より約${dur(late)}${over ? '以上' : ''}遅れています</p>` : '';
     const gap = x && x.e && !x.e.stop.bath ? openState({ ...x.e, clock: x.arr + Math.max(0, late) }, d) : null;
-    todayBox.innerHTML = `<div class="tdhead"><b>当日モード</b>${plan.days.length > 1 ? `<select data-td="day" aria-label="日">${plan.days.map((y, i) => `<option value="${i}" ${i === td.day ? 'selected' : ''}>${y.off + 1}日目 ${dateOf(plan.req.date, y.off)}</option>`).join('')}</select>` : `<span>${dateOf(plan.req.date, d.off)}</span>`}<button type="button" class="tdsos" data-td="sos">もしもの時</button><button type="button" data-td="x">閉じる</button></div>
+    todayBox.innerHTML = `<div class="tdhead"><b>旅を進める</b>${plan.days.length > 1 ? `<select data-td="day" aria-label="日">${plan.days.map((y, i) => `<option value="${i}" ${i === td.day ? 'selected' : ''}>${y.off + 1}日目 ${dateOf(plan.req.date, y.off)}</option>`).join('')}</select>` : `<span>${dateOf(plan.req.date, d.off)}</span>`}<button type="button" class="tdsos" data-td="sos">もしもの時</button><button type="button" data-td="x">閉じる</button></div>
       ${msg ? `<p class="warn" role="status">${esc(msg)}</p>` : ''}${live ? '' : '<p class="note">今日は、この日の旅の日ではありません。時刻は予定のまま出しています。</p>'}${plans}
       ${at ? `<p class="tdnow">いま：${esc(was.name)}${was.dep != null && x ? `<br>${est(was.dep)}に出発の予定` : ''}</p>` : `<p class="tdnow">${clock(d.depart)}に出発：${esc(d.from.name)}</p>`}
       ${x ? `<div class="tdcard"><small>次の行き先</small><h2>${x.pic || ''}<span>${esc(x.name)}</span></h2>${x.sub ? `<p>${esc(x.sub)}</p>` : ''}${x.arr != null ? `<p class="tdtime">${over ? `<b>${clock(x.arr + td.delay)}</b> に着く予定でした` : `<b>${est(x.arr)}</b> に着く予定`}</p>` : ''}${gap ? `<p class="ask">${gap.text}</p>` : ''}
