@@ -11,7 +11,7 @@
     rv2: { n: 'RVパーク 第二規模', s: '第二（2〜4台）', r: 7, rule: RV_RULE },
     rv3: { n: 'RVパーク 第三規模', s: '第三（1台）', r: 5, rule: RV_RULE },
     rv0: { n: 'RVパーク 規模不明', s: '規模不明', r: 6, rule: RV_RULE },
-    conv: { n: 'RVパーク（コンビニ）', s: 'コンビニ', rule: 'コンビニの駐車場。1日1台、予約必須（カード払いのみ）。チェックイン15〜22時、チェックアウト10時まで。電源でのEV充電の可否は要確認。' },
+    conv: { n: 'RVパーク（コンビニ）', s: 'コンビニ', rule: 'コンビニの駐車場。1泊2,500〜3,000円。1日1台、予約必須（カード払いのみ）。チェックイン15〜22時、チェックアウト10時まで。電源でのEV充電の可否は要確認。' },
     auto: { n: 'オートキャンプ場', rule: '車を横付けできる区画があるキャンプ場。営業期間と予約を確認。' },
     camp: { n: 'キャンプ場', rule: '車の乗り入れや車中泊の可否は施設ごとに違うため、予約時に確認。' },
     other: { n: 'その他の車中泊できる場所', s: 'その他', rule: '' },
@@ -2089,26 +2089,28 @@
   /* ---- 費用のめやす ---- 高速代・充電代は計算し、宿代・入浴代は本人が入れる（値段は場所ごとに覚える） */
   let costOpen = false; ['date', 'depart'].forEach(k => $(k).addEventListener('change', () => { if (redo) redo = { goal: redo.goal, badEv: redo.badEv }; }));
   const yenText = v => `約${(Math.round(v / 10) * 10).toLocaleString()}円`;
+  const CONVYEN = 2500; // コンビニRVパークの宿代の初めの値。ローソンの発表（2026-11-06）は、1回1区画 2,500〜3,000円
+  const yenOf = o => store.cost.yen[o.k] ?? o.def; // 本人が入れた金額が先
   function costOf(p) {
     const fast = p.days.flatMap(d => d.charges).filter(c => c.station).reduce((a, c) => a + c.min, 0), last = p.days[p.days.length - 1], used = last.last.role === 'goal' ? Math.max(0, p.days[0].socStart - last.socEnd) * BATT / 100 : 0, key = tripKey(p.req.dests);
     const auto = [['高速・有料道路', p.approx ? 0 : p.yen, p.approx ? '計算できませんでした' : ''], fast > 0 && ['急速充電', fast * store.cost.min, dur(fast)], used >= 1 && ['帰ってからの自宅の充電', used * store.cost.home, `${Math.round(used)}kWh`]].filter(Boolean), asks = [], at = new Map();
-    p.days.forEach(d => { if (!d.night || d.night.spot.kind === 'michi') return; const s = d.night.spot, k = 's:' + s.id, was = at.get(k); if (was) was.x++; else { const o = { k, n: '宿代　' + s.name, x: 1 }; at.set(k, o); asks.push(o); } });
+    p.days.forEach(d => { if (!d.night || d.night.spot.kind === 'michi') return; const s = d.night.spot, k = 's:' + s.id, was = at.get(k); if (was) was.x++; else { const o = { k, n: '宿代　' + s.name, x: 1, ...(s.kind === 'conv' ? { def: CONVYEN, sub: '2,500〜3,000円。予約の金額に直せます' } : {}) }; at.set(k, o); asks.push(o); } });
     p.days.forEach(d => d.stops.forEach(s => { if (s.role === 'dest' && s.bath) asks.push({ k: 'b:' + s.lat + ',' + s.lon, n: '入浴　' + s.name, x: 1 }); }));
     if (p.shipMin) asks.push({ k: 'f:' + key, n: '船の運賃', x: 1 }); asks.push({ k: 'o:' + key, n: '食事・入場料・駐車場など', x: 1, free: true });
-    const yen = store.cost.yen, sum = auto.reduce((a, x) => a + x[1], 0) + asks.reduce((a, o) => a + (yen[o.k] || 0) * o.x, 0), blank = asks.filter(o => !o.free && yen[o.k] == null).length;
+    const sum = auto.reduce((a, x) => a + x[1], 0) + asks.reduce((a, o) => a + (yenOf(o) || 0) * o.x, 0), blank = asks.filter(o => !o.free && yenOf(o) == null).length;
     return { auto, asks, sum, blank };
   }
   const costHead = c => `費用のめやす：<b>${yenText(c.sum)}</b>${c.blank ? `<small>（未入力${c.blank}件を除く）</small>` : ''}`;
   function costHtml(p) {
     const c = costOf(p), num = (attr, v, label) => `<input type="number" inputmode="numeric" min="0" max="9999999" ${attr} value="${v ?? ''}" aria-label="${esc(label)}" placeholder="円">`;
-    return `<details class="costs" ${costOpen ? 'open' : ''}><summary>${costHead(c)}</summary><ul>${c.auto.map((x, i) => `<li><span>${x[0]}${x[2] ? `<small>${x[2]}</small>` : ''}</span><b data-auto="${i}">${yenText(x[1])}</b></li>`).join('')}${c.asks.map(o => `<li><span>${esc(o.n)}${o.x > 1 ? `<small>1泊分。${o.x}泊で計算</small>` : ''}</span>${num(`data-yen="${esc(o.k)}"`, store.cost.yen[o.k], o.n + '（円）')}</li>`).join('')}</ul><p class="rates"><span>急速充電 1分 ${num('data-rate="min"', store.cost.min, '急速充電の1分あたりの料金')}円</span> <span>自宅の電気 1kWh ${num('data-rate="home"', store.cost.home, '自宅の電気の1kWhあたりの料金')}円</span></p><p>充電の単価は仮の値です。お使いの充電カードの料金に直してください。宿代などは、入れると場所ごとに覚えます。</p></details>`;
+    return `<details class="costs" ${costOpen ? 'open' : ''}><summary>${costHead(c)}</summary><ul>${c.auto.map((x, i) => `<li><span>${x[0]}${x[2] ? `<small>${x[2]}</small>` : ''}</span><b data-auto="${i}">${yenText(x[1])}</b></li>`).join('')}${c.asks.map(o => `<li><span>${esc(o.n)}${o.x > 1 ? `<small>1泊分。${o.x}泊で計算</small>` : ''}${o.sub ? `<small>${o.sub}</small>` : ''}</span>${num(`data-yen="${esc(o.k)}"`, yenOf(o), o.n + '（円）')}</li>`).join('')}</ul><p class="rates"><span>急速充電 1分 ${num('data-rate="min"', store.cost.min, '急速充電の1分あたりの料金')}円</span> <span>自宅の電気 1kWh ${num('data-rate="home"', store.cost.home, '自宅の電気の1kWhあたりの料金')}円</span></p><p>充電の単価は仮の値です。お使いの充電カードの料金に直してください。宿代などは、入れると場所ごとに覚えます。</p></details>`;
   }
   $('planOut').addEventListener('input', e => {
     const { yen, rate } = e.target.dataset; if (!plan || (!yen && !rate)) return; const v = e.target.value === '' ? null : +e.target.value; if (v != null && !e.target.checkValidity()) return;
     if (yen) { if (v == null) delete store.cost.yen[yen]; else store.cost.yen[yen] = v; } else if (v != null) store.cost[rate] = v;
     const c = costOf(plan), box = e.target.closest('.costs'); box.querySelector('summary').innerHTML = costHead(c); c.auto.forEach((x, i) => { box.querySelector(`[data-auto="${i}"]`).textContent = yenText(x[1]); });
   });
-  $('planOut').addEventListener('change', e => { if (e.target.dataset.yen || e.target.dataset.rate) save(); });
+  $('planOut').addEventListener('change', e => { const k = e.target.dataset.yen; if (k && e.target.value === '') e.target.value = (costOf(plan).asks.find(o => o.k === k) || {}).def ?? ''; /* 消したら初めの値に戻す */ if (k || e.target.dataset.rate) save(); });
   $('planOut').addEventListener('toggle', e => { if (e.target.isConnected && e.target.matches('.costs')) costOpen = e.target.open; }, true);
 
   /* ---- 旅の受け渡し ---- 旅の中身を縮めてリンクの # の後ろに入れる。# の後ろはサーバーへ送られない。QRコードは端末の中で作る（qr.js） */
