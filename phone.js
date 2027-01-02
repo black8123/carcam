@@ -51,16 +51,21 @@
   setSheet('base'); window.addEventListener('resize', () => setSheet(size));
   new ResizeObserver(() => { if (size === 'base' && !down && height('base') !== sheet.offsetHeight) setSheet('base'); }).observe(route); // 目的地が増えたとき
   // つまみのドラッグは、旅程のタイトルの絵だけが入る高さと、その下の4つの数字まで入る高さでピタッと止める（本人の希望。ほかは地図を眺められる）
-  let y0 = 0, h0 = 0, moved = false, down = false, stops = [], held = 0;
+  let y0 = 0, h0 = 0, moved = false, down = false, stops = [], held = 0, goAt = 0;
   const trip = () => document.querySelector('#planOut .trip'), tripGap = t => t.getBoundingClientRect().top - panel.getBoundingClientRect().top;
   function tripStops() {
     const t = trip(); if (prev || !t || !t.offsetHeight) return []; const g = tripGap(t), r = t.getBoundingClientRect(), over = bar.offsetHeight + 6; /* 6 は、旅程の上のすき間（toTrip） */ if (g > 120 || g < -r.height * .7) return [];
     // 絵の下は少しあける。数字の下は、すぐ下のボタンの頭が見えないように、ちょうどで切る
     return [['.triptop', 6], ['.facts', 0]].map(([q, more]) => [t.querySelector(q), more]).filter(x => x[0]).map(([x, more]) => x.getBoundingClientRect().bottom - r.top + more).map(x => Math.ceil(x + over)).filter(x => x < full());
   }
+  // 「旅程を作成」のボタンだけが入る高さでも止める（本人の希望）。ボタンの行が見えているときだけ
+  function goStop() {
+    const g = document.querySelector('.gorow'); if (prev || !g || !g.offsetHeight) return 0; const r = g.getBoundingClientRect(), p = panel.getBoundingClientRect(); if (size !== 'low' && (r.bottom < p.top + 10 || r.top > p.bottom - 10)) return 0;
+    return Math.ceil(bar.offsetHeight + r.height + parseFloat(getComputedStyle(sheet).paddingTop) + (down2 ? 10 : 0));
+  }
   const toTrip = () => { const t = trip(); if (t) panel.scrollTop += tripGap(t) - 6; };
-  grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; held = 0; stops = tripStops(); y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (!down) return; const d = (y0 - e.clientY) * (down2 && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? -1 : 1); if (Math.abs(d) > 6) moved = true; if (!moved) return; const h = Math.max(LOW, Math.min(full(), h0 + d)); held = stops.find(s => Math.abs(s - h) <= 26) || 0; look(held || h); if (held) toTrip(); };
+  grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; held = 0; stops = tripStops(); goAt = goStop(); y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
+  grip.onpointermove = e => { if (!down) return; const d = (y0 - e.clientY) * (down2 && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? -1 : 1); if (Math.abs(d) > 6) moved = true; if (!moved) return; const h = Math.max(LOW, Math.min(full(), h0 + d)); held = stops.find(s => Math.abs(s - h) <= 26) || 0; const go = !held && goAt && Math.abs(goAt - h) <= 24; look(held || (go ? goAt : h)); if (held) toTrip(); else if (go) panel.scrollTop = 0; };
   grip.onpointerup = grip.onpointercancel = () => {
     if (!down) return; down = false; document.body.classList.remove('resizing'); if (!moved) return;
     const h = sheet.offsetHeight; raised = null; if (prev) { if (h < 70) return shutWeb(); webPx = h; return setSheet('web'); } if (h < 70) return setSheet('low'); // ほとんど閉じたら、つまみだけにする

@@ -1256,9 +1256,9 @@
       const kinds = [...planKinds()];
       const own = sleepIdx().length; let note = '';
       if (+$('nights').value > 0 && own > +$('nights').value) { $('nights').value = String(Math.min(10, own)); note = `泊まる目的地が${own}か所あるので、${own}泊にしました。`; }
-      if (!kinds.length && +$('nights').value > own) { say('泊まる場所の種類を1つ以上選んでください。'); return; }
+      const less = !kinds.length && +$('nights').value > own; // 泊まる場所の種類を選んでいなければ、泊数は「おまかせ」として扱い、日帰りできる道のりなら日帰りにする（本人の希望）
       const [h, m] = $('depart').value.split(':'), date = $('date').value || iso(new Date()); $('date').value = date;
-      const req = { start, dests: bare, round: $('round').checked, nights: +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), rvev: rvEv(), ...cond(), favs: new Set(store.favs), ...redo, car: { ...carFor(date), ...(redo && Number.isFinite(redo.soc0) ? { startSoc: redo.soc0 } : {}) } };
+      const req = { start, dests: bare, round: $('round').checked, nights: less ? 0 : +$('nights').value, date, departMin: h * 60 + +m, kinds: new Set(kinds), rvev: rvEv(), ...cond(), favs: new Set(store.favs), ...redo, car: { ...carFor(date), ...(redo && Number.isFinite(redo.soc0) ? { startSoc: redo.soc0 } : {}) } };
       let p = await P.plan(req, data); if (my !== busy) return; alt = wayDay = null; // 条件が変わると、比べていたルートも変わる
       if (p.error) { drawWays(); say(p.error); $('planMsg').insertAdjacentHTML('beforeend', fixBtn(p.fix)); $('planMsg').insertAdjacentHTML('afterbegin', ruleBox(dests.map((d, i) => ({ p: d, date, day: dateOf(date, 0), i })))); return; }
       if (soaks.length) {
@@ -1269,6 +1269,7 @@
         if (snap.length === dests.length && snap.every((d, i) => d === dests[i])) { dests = p.req.dests.slice(); drawDests(); }
         if (out.length) note += `宿の近くではなくなったため、入浴の「${out.map(d => d.name).join('」「')}」を外しました。`;
       }
+      if (less) { $('nights').value = String(p.nights || -1); note = (p.nights ? `泊まる場所の種類が選ばれていないので、${p.nights}泊にしました。` : '泊まる場所の種類が選ばれていないので、日帰りにしました。') + note; }
       made = true; const pos = $('panel').scrollTop; showPlan(p, true); if (note) say(note); if (auto) $('panel').scrollTop = pos; else if (!window.PHONE) seePlan();
     } catch (err) { console.error(err); if (my === busy) say('旅程を計算できませんでした。通信状態を確認して、もう一度お試しください。'); }
     finally { if (my === busy) { if (!made) ways = hadWays; $('planOut').removeAttribute('aria-busy'); $('go').disabled = false; $('go').textContent = '旅程を作成'; if (!made && !auto) setTimeout(() => { if (my === busy) seeMsg(!planKinds().length); }, 350); /* スマホで、入力のあとに画面の高さが戻るのを待つ */ } }

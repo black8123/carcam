@@ -563,9 +563,9 @@
     const lost = far.find(x => x.d > 10); if (lost) return { error: `「${lost.p.name}」は、車の道路から約${Math.round(lost.d)}km離れています。車では行けないので外すか、船が出る港を目的地にしてください。` };
     const total = r.legs.reduce((a, l) => a + l.min, 0);
     const more = { far: far.map(x => ({ name: x.p.name, km: x.d })), total, baseLegs: r.legs, baseRoutes: log };
-    // 日帰り（nights が -1）。おまかせ（0）でも、運転が1日の上限に収まり、20時までに着けるなら日帰りにする
+    // 日帰り（nights が -1）。おまかせ（0）でも、運転が1日の上限に収まり、20時までに着けるなら日帰りにする。泊まる場所の種類がないときは、着くのが20時を過ぎても日帰りにする
     const own = sleeps(req), day = req.nights < 0 || (!own.length && total <= req.maxMin) ? await finalize(req, [], data) : null, dayOk = !!day && total <= req.maxMin && !day.days[0].ship && day.days[0].arriveClock <= 1200;
-    if (day && (req.nights < 0 || (!req.nights && dayOk))) return Object.assign(day, more, { cands: [], widened: 0, suggestNights: dayOk ? 0 : nightsFor(total, req.maxMin), dayOk, lack: false, fix: [] });
+    if (day && (req.nights < 0 || (!req.nights && (dayOk || (!req.kinds.size && !day.days[0].ship))))) return Object.assign(day, more, { cands: [], widened: 0, suggestNights: dayOk ? 0 : nightsFor(total, req.maxMin), dayOk, lack: false, fix: [] });
     const least = Math.max(req.nights || nightsFor(total, req.maxMin), own.length);
     if (!req.kinds.size && least > own.length) return { error: '泊まる場所の種類を1つ以上選んでください。日帰りにはできない道のりです。' };
     let from = least, most = req.nights ? least : least + 2; const ends = [];
