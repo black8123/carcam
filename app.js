@@ -742,8 +742,8 @@
     // 目的地は、左の一覧と同じ番号の札で出す。同じ場所を2度訪ねるときは1つの札にまとめ、泊まる所では「泊」の丸の上に立てる
     const mark = (p, txt, label) => { const w = Math.max(34, 16 + txt.length * 11), up = plan && plan.days.some(d => d.night && P.km(d.night.spot.lat, d.night.spot.lon, p.lat, p.lon) < .05) ? 12 : 0;
       L.marker([p.lat, p.lon], { title: label + ': ' + p.name, zIndexOffset: 6000 - parseInt(txt, 10) * 10 || 4000, icon: L.divIcon({ className: '', html: `<div class="numpin" style="--dc:${p.shop >= 0 ? SHOPK[p.shop].c : p.via ? color('sight') : '#1c2622'}">${txt}</div>`, iconSize: [w, 42], iconAnchor: [w / 2, 42 + up] }) }).on('click', () => { if (!fillArmed(p)) openPlace(p); }).addTo(pickLayer); };
-    const s = start;
-    if (s) L.marker([s.lat, s.lon], { title: '出発地: ' + s.name, zIndexOffset: 5000, icon: L.divIcon({ className: '', html: '<div class="startpin">出発地</div>', iconSize: [76, 42], iconAnchor: [38, 42] }) }).on('click', () => { if (!fillArmed(s)) openPlace(s); }).addTo(startLayer);
+    const s = start; // 出発地は文字を出さず、自宅なら家、ほかの場所なら入力欄の見出しと同じ矢印の札にする（本人の希望）
+    if (s) L.marker([s.lat, s.lon], { title: '出発地: ' + s.name, zIndexOffset: 5000, icon: L.divIcon({ className: '', html: `<div class="startpin">${line(samePt(s, home) ? '<path d="M3 11.5L12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6"/>' : '<path d="M3 11l18-8-8 18-2-8z"/>')}</div>`, iconSize: [36, 42], iconAnchor: [18, 42] }) }).on('click', () => { if (!fillArmed(s)) openPlace(s); }).addTo(startLayer);
     const l = dests.filter(d => !d.bath), nums = d => l.flatMap((x, i) => samePt(x, d) ? [i + 1] : []);
     l.forEach((d, i) => { const n = nums(d); if (n[0] === i + 1) mark(d, l.length > 1 ? n.join('・') : '目', l.length > 1 ? (d.via ? '経由地' : '目的地') + n.join('・') : '目的地'); });
   }
