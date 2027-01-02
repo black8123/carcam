@@ -49,8 +49,9 @@
   let y0 = 0, h0 = 0, moved = false, down = false, stops = [], held = 0;
   const trip = () => document.querySelector('#planOut .trip'), tripGap = t => t.getBoundingClientRect().top - panel.getBoundingClientRect().top;
   function tripStops() {
-    const t = trip(); if (prev || !t || !t.offsetHeight) return []; const g = tripGap(t), r = t.getBoundingClientRect(), over = bar.offsetHeight + 12; if (g > 120 || g < -r.height * .7) return [];
-    return ['.triptop', '.facts'].map(q => t.querySelector(q)).filter(Boolean).map(x => x.getBoundingClientRect().bottom - r.top).map(x => Math.ceil(x + over)).filter(x => x < full());
+    const t = trip(); if (prev || !t || !t.offsetHeight) return []; const g = tripGap(t), r = t.getBoundingClientRect(), over = bar.offsetHeight + 6; /* 6 は、旅程の上のすき間（toTrip） */ if (g > 120 || g < -r.height * .7) return [];
+    // 絵の下は少しあける。数字の下は、すぐ下のボタンの頭が見えないように、ちょうどで切る
+    return [['.triptop', 6], ['.facts', 0]].map(([q, more]) => [t.querySelector(q), more]).filter(x => x[0]).map(([x, more]) => x.getBoundingClientRect().bottom - r.top + more).map(x => Math.ceil(x + over)).filter(x => x < full());
   }
   const toTrip = () => { const t = trip(); if (t) panel.scrollTop += tripGap(t) - 6; };
   grip.onpointerdown = e => { down = true; document.body.classList.add('resizing'); /* サイトの表示に操作を取られないようにする */ moved = false; held = 0; stops = tripStops(); y0 = e.clientY; h0 = sheet.offsetHeight; grip.setPointerCapture(e.pointerId); };
