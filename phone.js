@@ -9,6 +9,18 @@
   const tabs = $('ptabs'), panel = $('panel'), main = document.querySelector('main');
   [['car', '設定', '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>']].forEach(([k, n, d]) => { const b = document.querySelector(`#head [data-tab=${k}]`); b.innerHTML = svg(d) + n; tabs.append(b); });
   document.body.append(tabs);
+  // 下のタブの行はふだん隠す（本人の希望）。下端の「メニュー」で出し入れし、使わなければ自動で隠す。「設定」を開いている間は、戻れるように出したままにする
+  const more = document.createElement('button'); more.type = 'button'; more.id = 'tabsBtn'; more.setAttribute('aria-controls', 'ptabs'); tabs.after(more);
+  let tabsT = 0; const inSet = () => tabs.querySelector('[data-tab=car]').getAttribute('aria-selected') === 'true';
+  function showTabs(on) {
+    clearTimeout(tabsT); tabs.classList.toggle('off', !on); const stay = on && inSet(), was = tabs.classList.contains('stay'); tabs.classList.toggle('stay', stay); if (stay !== was) window.dispatchEvent(new Event('resize')); more.setAttribute('aria-expanded', String(on));
+    more.innerHTML = svg(on ? '<path d="M6 9l6 6 6-6"/>' : '<path d="M6 15l6-6 6 6"/>') + (on ? '隠す' : 'メニュー'); if (on && !inSet()) tabsT = setTimeout(() => showTabs(inSet()), 5000);
+  }
+  more.onclick = () => showTabs(tabs.classList.contains('off'));
+  tabs.addEventListener('click', e => { if (e.target.closest('[data-tab]')) setTimeout(() => showTabs(inSet())); });
+  document.addEventListener('pointerdown', e => { if (!tabs.classList.contains('off') && !inSet() && !tabs.contains(e.target) && !more.contains(e.target)) showTabs(false); }, true);
+  new MutationObserver(() => showTabs(inSet())).observe(tabs.querySelector('[data-tab=car]'), { attributes: true, attributeFilter: ['aria-selected'] });
+  showTabs(false);
 
   // 地図の下の画面。最初は出発地と目的地までの高さ（base）。つまみのドラッグで好きな高さ（free）にできる
   const grip = document.createElement('button'); grip.type = 'button'; grip.id = 'grip'; grip.setAttribute('aria-label', '下の画面の大きさ');
@@ -82,14 +94,18 @@
     let eat = null; const eating = () => prev && $('webBody').querySelector('.mealpane');
     map.on('popupclose', () => setTimeout(() => { if (!eat || map._popup && map._popup.isOpen()) return; const e = eat; eat = null; if (!eating()) return; webPx = e.px; setSheet('web'); map.setView(e.at, e.zoom, { animate: false }); }, 90));
     map.on('popupopen', () => { if (eating()) { if (!eat) { eat = { px: webPx, at: map.getCenter(), zoom: map.getZoom() }; setTimeout(() => { if (eat) { webPx = 120; setSheet('web'); } }); } return; } if (prev) return void setTimeout(() => shutWeb('low')); if (size !== 'low') setTimeout(() => { raised = null; setSheet('low'); }); }); // 吹き出しの登録が済んでから、地図を広げて位置を直す
-    let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
+    let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => refit(), 80); $('butler').classList.toggle('flat', $('map').clientHeight < (down2 ? 295 : 275)); /* 地図が低いときは、執事が＋−ボタンに重ならない位置にする */ }).observe($('map')); // 写真の欄が出入りして地図の高さが変わったとき
     // いまいる場所を地図に出すボタン。出発地は、吹き出しの「出発地にする」を押したときだけ変える
-    const me = L.control({ position: 'bottomright' }); let dot = null;
+    const me = L.control({ position: 'topleft' }); let dot = null;
     const hereBox = p => { const d = document.createElement('div'); d.innerHTML = '<h3>いまいる場所</h3><div class="actions"><button type="button">出発地にする</button></div>';
       d.querySelector('button').onclick = () => { const r = v => Math.round(v * 1000) / 1000; window.APP.setStart({ name: '現在地', lat: r(p.lat), lon: r(p.lon), point: true, here: true }); note(''); map.closePopup(); setSheet(last === 'low' ? 'base' : last); panel.scrollTop = 0; }; return d; };
-    me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.setAttribute('aria-label', 'いまいる場所を表示'); b.innerHTML = svg('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'); L.DomEvent.disableClickPropagation(b);
+    me.onAdd = () => { const b = L.DomUtil.create('button', 'mebtn'); b.type = 'button'; b.setAttribute('aria-label', 'いまいる場所を表示'); b.innerHTML = svg('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') + '<span>現在地</span>'; L.DomEvent.disableClickPropagation(b);
       b.onclick = async () => { b.disabled = true; try { const p = await spot(); if (dot) dot.remove(); dot = L.circleMarker([p.lat, p.lon], { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).bindTooltip('いまいる場所').bindPopup(hereBox(p)).addTo(map); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 13), { animate: false }); dot.openPopup(); setTimeout(() => map.setView([p.lat, p.lon], map.getZoom(), { animate: false }), 200); /* 下の画面がたたまれてから、真ん中に置き直す */ } catch (e) { alert(reason(e)); } finally { b.disabled = false; } }; return b; };
     me.addTo(map);
+    // 地図の種類の切り替えは、いまの種類だけを出してたたむ。押すと開き、選ぶか外を押すとたたむ（本人の希望）
+    const sw = document.querySelector('.mapswitch'), fold = on => { sw.classList.toggle('shut', on); sw.querySelectorAll('button').forEach(b => b.getAttribute('aria-pressed') === 'true' ? b.setAttribute('aria-expanded', String(!on)) : b.removeAttribute('aria-expanded')); }; fold(true);
+    sw.addEventListener('click', e => { if (sw.classList.contains('shut')) { e.stopPropagation(); fold(false); } }, true); sw.addEventListener('click', e => { if (e.target.closest('button')) fold(true); });
+    document.addEventListener('pointerdown', e => { if (!sw.contains(e.target)) fold(true); }, true); sw.addEventListener('keydown', e => { if (e.key === 'Escape') fold(true); });
     // 検索を開いている間は地図を広げ、閉じたら元の高さに戻す
     let findBack = null; $('findBtn').addEventListener('click', () => { findBack = null; if (prev) return shutWeb('low'); if (size !== 'low') { raised = null; findBack = size; setSheet('low'); } });
     new MutationObserver(() => { if (!$('findPane').hidden) return; const k = findBack; findBack = null; if (k && size === 'low' && !prev && !document.querySelector('.leaflet-popup')) setSheet(k); }).observe($('findPane'), { attributes: true, attributeFilter: ['hidden'] });

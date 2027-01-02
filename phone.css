@@ -16,7 +16,10 @@ main, main.closed, main.web { flex: 1; min-height: 0; display: flex; flex-direct
 #web .phead { padding: 0 8px 6px 14px; gap: 8px; } #web .phead a { font-size: 13px; white-space: nowrap; } #webClose { min-height: 40px; } #webName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 下のタブ */
-#ptabs { position: static; margin: 0; flex: none; background: var(--bg); border: 0; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 3; }
+#ptabs { position: fixed; top: auto; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); margin: 0; background: var(--bg); border: 0; border-top: 1px solid var(--line); z-index: 1100; transition: transform .2s, visibility .2s; }
+#ptabs.off { transform: translateY(100%); visibility: hidden; } @media (prefers-reduced-motion: reduce) { #ptabs { transition: none; } }
+#tabsBtn { flex: none; position: relative; z-index: 1101; height: calc(24px + env(safe-area-inset-bottom)); min-height: 0; padding: 0 0 env(safe-area-inset-bottom); display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--sub); font-size: 11px; line-height: 1; } #tabsBtn svg { width: 15px; height: 15px; } #tabsBtn::after { content: ''; position: absolute; inset: -8px 30% 0; }
+#ptabs.stay { position: static; flex: none; } /* 出したままの間は、ほかの物に重ねず場所を取る */ body:has(#ptabs:not(.off, .stay)) #panel { padding-bottom: 84px; }
 #ptabs button, #ptabs button[aria-selected=true] { flex: 1 1 0; min-width: 0; height: 54px; flex-direction: column; gap: 1px; padding: 0 2px; font-size: 11px; font-weight: 400; line-height: 1.3; border: 0; background: none; color: var(--sub); }
 #ptabs button[aria-selected=true] { color: var(--sign); font-weight: 700; }
 
@@ -35,7 +38,10 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 .leaflet-touch .leaflet-control-zoom.leaflet-bar { border: 0; border-radius: 0; box-shadow: none; display: grid; gap: 8px; }
 .leaflet-touch .leaflet-control-zoom.leaflet-bar a { width: 42px; height: 42px; display: grid; place-items: center; font-size: 0; text-indent: 0; border: 0; border-radius: 6px; background: #fff; color: var(--sign); box-shadow: 0 1px 5px #0006; }
 .leaflet-control-zoom a span { display: none; } .leaflet-control-zoom a::before { content: ''; width: 16px; height: 16px; background: linear-gradient(currentColor 0 0) center / 16px 2px no-repeat; } .leaflet-control-zoom-in::before { background: linear-gradient(currentColor 0 0) center / 16px 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 16px no-repeat !important; } .leaflet-control-zoom a.leaflet-disabled::before { opacity: .35; }
-.mebtn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; color: var(--sign); box-shadow: 0 1px 5px #0006; border-color: transparent; }
+.mebtn { height: var(--mapbtn); min-height: 0; min-width: 44px; padding: 0 11px 0 9px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; color: var(--sign); box-shadow: 0 1px 5px #0006; border: 0; border-radius: 6px; }
+.leaflet-top.leaflet-left { display: flex; } .leaflet-left .mebtn { margin: 10px 0 0 8px; }
+/* 地図の種類は、たたんでいる間はいまの種類だけ。開いている間は、現在地のボタンを絵だけにして場所をゆずる */
+.mapswitch.shut button:not([aria-pressed=true]) { display: none; } .mapswitch.shut button::after { content: ''; width: 6px; height: 6px; margin: -3px 1px 0 8px; display: inline-block; vertical-align: middle; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } .mapswitch:not(.shut) + .mebtn { padding: 0; } .mapswitch:not(.shut) + .mebtn span { display: none; }
 #find { left: 10px; right: 10px; bottom: 56px; width: auto; max-width: none; } main:has(#sheet.high) #find { display: none; } .leaflet-top.leaflet-right { top: 50px; } main:has(#findPane:not([hidden])) .leaflet-top.leaflet-right { top: 64px; }
 .fbar { flex-wrap: nowrap; } .fpref { order: 0; flex: 0 0 92px; } .fpref span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .fpref select { padding-inline: 6px 2px; } #findClose { width: 44px; } #hits li { padding: 9px 12px; }
 :root { --mapbtn: 42px; } .mapswitch button { padding: 0 11px; min-height: 0; }
@@ -44,7 +50,7 @@ input[type=range] { height: 34px; } #go { min-height: 50px; } #saveBox button { 
 #photos { padding-bottom: 16px; }
 @media (orientation: landscape) and (max-height: 520px) { main, main.closed, main.web { flex-direction: row-reverse; } #sheet { width: 46%; height: auto; border-radius: 0; margin: 0; } #sheet.low { width: 30px; } #ptabs button, #ptabs button[aria-selected=true] { height: 42px; flex-direction: row; } }
 #map:has(.leaflet-popup) .leaflet-control-zoom { visibility: hidden; } /* 吹き出しの×に重なるため */ .leaflet-control-attribution { font-size: 10px; line-height: 1.4; }
-.pstrip:has(> .note) { height: auto; } .leaflet-right .mebtn { margin: 0 10px 8px 0; }
+.pstrip:has(> .note) { height: auto; }
 #festTabs button, .ktabs button, .fold { min-height: 44px; } .fall { min-height: 0; height: 26px; position: relative; } .fall::after { content: ''; position: absolute; inset: -9px -7px; }
 #ptabs:has([data-tab=plan][aria-selected=true]) { display: flex; } #ptabs button svg { display: block; } #ptabs button span::before, #ptabs button span::after { content: none; }
 #findPart { --gap: 14px; } #findPart::before, #planPart:has(#planOut:empty) + #findPart::before { height: 18px; margin-top: 8px; }
@@ -74,5 +80,5 @@ main.mapdown .leaflet-top { top: 12px; } main.mapdown .leaflet-top.leaflet-right
 .calls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 6px; } .call { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 60px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; } .call b { font-size: 18px; overflow-wrap: anywhere; } .call span { color: var(--sub); font-size: 13px; line-height: 1.4; } .call.big { background: #b3261e; border-color: #b3261e; color: #fff; text-align: center; } .call.big b { font-size: 30px; line-height: 1.1; } .call.big span { color: #fff; font-size: 15px; } .sosat { margin: 4px 0; }
 .waymenu .wayopen { min-height: 40px; } .waymenu .waycard { grid-template-columns: minmax(0, 1fr); padding: 9px 10px; } .waymenu .waycard b, .waymenu .waycard span { word-break: keep-all; overflow-wrap: anywhere; }
 .wayrow { grid-template-columns: minmax(0, 1fr); gap: 6px 0; } .wayrow p { word-break: keep-all; overflow-wrap: anywhere; }
-#butler { --bw: 52px; --bh: 92px; } .bman { right: 60px; gap: 9px; max-width: calc(100% - 64px); max-height: calc(100% - 6px); } .bsay { margin-bottom: 8px; padding: 7px 30px 8px 10px; font-size: 12px; line-height: 1.5; } .bpic { float: left; width: 74px; margin: 2px 7px 2px 0; } .bpic img { height: 56px; } .bpic figcaption { font-size: 10px; line-height: 1.25; }
+#butler { --bw: 52px; --bh: 92px; } #butler.flat .bman { right: 60px; max-width: calc(100% - 64px); } .bman { right: 6px; gap: 9px; max-width: min(400px, calc(100% - 12px)); max-height: calc(100% - 6px); } .bsay { margin-bottom: 8px; padding: 7px 30px 8px 10px; font-size: 12px; line-height: 1.5; } .bpic { float: left; width: 74px; margin: 2px 7px 2px 0; } .bpic img { height: 56px; } .bpic figcaption { font-size: 10px; line-height: 1.25; }
 .bact { margin: 6px -24px 0 0; gap: 6px; } .bact button { min-height: 40px; padding: 2px 6px; } .bact small { margin-left: 4px; } .bsay .bclose { width: 40px; height: 40px; top: -4px; right: -4px; }
